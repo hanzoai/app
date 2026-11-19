@@ -3278,18 +3278,16 @@ function Thread({
         onBuyCredits={async () => {
           setActWrong("");
           const hasCreditsReady = Boolean(pause?.actions?.some((a) => a.kind === "credits"));
-          await setCreditsAfterAllowance(true).catch(() => {});
           if (hasCreditsReady) {
+            await setCreditsAfterAllowance(true).catch(() => {});
             setNeedMoreUsageOpen(false);
             reread();
             const q = [...turns.current].reverse().find((m) => m.role === "user");
             if (q) speak(words(q.content as Said), failures[q.id] ? q.id : undefined);
             return;
           }
-          const here = typeof window !== "undefined" ? window.location.href : undefined;
-          const url = payUrl("/amount/card", { org: org(), returnUrl: here });
           setNeedMoreUsageOpen(false);
-          if (typeof window !== "undefined") window.location.assign(url);
+          showSettings("usage:topup");
         }}
         onSetupTeam={() => {
           const here = typeof window !== "undefined" ? window.location.href : undefined;

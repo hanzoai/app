@@ -39,6 +39,7 @@ import { usePref } from './pref'
 import { Experimental } from './experimental'
 import { site } from './where'
 import { named, ROWS } from './Settings'
+import { UsageTopup } from './UsageTopup'
 
 /** A choice among a few: a hairline edge and a corner. The fill and the edge's
  *  ink are the call site's, because they say which one is chosen. */
@@ -54,13 +55,16 @@ const CHOICE = { rounded: 8, borderWidth: 1, borderStyle: 'solid', cursor: 'poin
 export function SettingsPane({ id }: { id: string }) {
   const { t } = useI18n()
   const row = ROWS.find((r) => r.id === id)
+  const hideSectionHeading = id === 'usage:topup'
 
   return (
     <YStack flex={1} minH={0} overflowY="auto" overflowX="hidden">
       <YStack p="$5" gap="$4" maxW={860}>
-        <Text fontSize="$6" fontWeight="600" color="$ink">
-          {row ? named(row, t) : t('Settings')}
-        </Text>
+        {hideSectionHeading ? null : (
+          <Text fontSize="$6" fontWeight="600" color="$ink">
+            {row ? named(row, t) : t('Settings')}
+          </Text>
+        )}
         <Pane id={id} note={row?.note ? t(row.note) : undefined} />
       </YStack>
     </YStack>
@@ -82,6 +86,7 @@ function Pane({ id, note }: { id: string; note?: string }) {
   if (id === 'billing') return <Billing />
   if (id === 'referrals') return <Referrals />
   if (id === 'usage') return <Usage />
+  if (id === 'usage:topup') return <UsageTopup onBack={() => showSettings('usage')} />
   if (id === 'model') return <Model />
   if (id === 'models') return <Served />
   if (id === 'agent') return <AgentSettings />
@@ -696,7 +701,41 @@ function Usage() {
     return <Text fontSize="$3" color="$soft">{t('Sign in to see your usage.')}</Text>
   }
   const plan = <Plan target={target} onPlans={() => window.location.assign(site('/pricing'))} onBilling={() => showSettings('billing')} />
-  if (!spendShown(read)) return plan
+  const topupCard = (
+    <XStack
+      px={16}
+      py={14}
+      rounded={10}
+      bg="var(--surface-card-emphasis)"
+      borderWidth={1}
+      borderColor="var(--border)"
+      items="center"
+      justify="space-between"
+      gap="$3"
+      flexWrap="wrap"
+      data-slot="usage-buy-credits-card"
+    >
+      <YStack gap={2} flex={1} minW={200}>
+        <Text fontSize="$3" fontWeight="600" color="$ink">
+          {t('Usage credits')}
+        </Text>
+        <Text fontSize="$2" color="$soft">
+          {t('Top up credits anytime to keep working past your plan allowance, with up to 30% volume savings.')}
+        </Text>
+      </YStack>
+      <Button type="button" size="sm" variant="outline" onClick={() => showSettings('usage:topup')} data-slot="usage-open-topup">
+        {t('Buy usage credits')}
+      </Button>
+    </XStack>
+  )
+  if (!spendShown(read)) {
+    return (
+      <YStack gap="$5">
+        {plan}
+        {topupCard}
+      </YStack>
+    )
+  }
   // The address is read HERE rather than at import: the panel sends the bearer
   // with every read, and a credentialed read to an absolute address from a page
   // the gateway does not admit dies in preflight — which drew this panel as an
@@ -704,6 +743,7 @@ function Usage() {
   return (
     <YStack gap="$6">
       {plan}
+      {topupCard}
       <UsagePanel baseUrl={api()} token={accessToken} upgrade={payPage()} title={t('Spend')} />
     </YStack>
   )

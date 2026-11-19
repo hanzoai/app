@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle, Input, XStack, YStack } from '@hanz
 import { Search, X } from 'lucide-react'
 import { FIRST, SettingsList, type Row } from './Settings'
 import { SettingsPane } from './SettingsPane'
+import { showSettings, useOpen } from './open'
 
 export function PreferencesDialog({
   open,
@@ -17,6 +18,7 @@ export function PreferencesDialog({
   initialSection?: string
 }) {
   const { t } = useI18n()
+  const { settings } = useOpen()
   const [active, setActive] = useState(initialSection)
   const [filter, setFilter] = useState('')
 
@@ -24,11 +26,16 @@ export function PreferencesDialog({
     if (open) setActive(initialSection)
   }, [open, initialSection])
 
+  useEffect(() => {
+    if (open && settings) setActive(settings)
+  }, [open, settings])
+
   const pick = (row: Row) => {
     if (row.href) {
       window.open(row.href, '_blank', 'noopener,noreferrer')
       return
     }
+    showSettings(row.id)
     setActive(row.id)
   }
 

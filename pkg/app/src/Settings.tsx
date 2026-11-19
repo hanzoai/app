@@ -180,20 +180,23 @@ export function SettingsList({
       ) : null}
       {groups.map((g) => (
         <SidebarSection key={g.label} label={t(g.label)}>
-          {g.rows.map((r) => (
-            <SidebarItem
-              key={r.id}
-              // The arrow says this row LEAVES. Without it a row that navigates
-              // away and one that draws a pane in place look identical until
-              // pressed.
-              icon={r.href ? <ArrowUpRight size={13} aria-hidden /> : undefined}
-              active={r.id === active}
-              aria-current={r.id === active ? 'true' : undefined}
-              onPress={() => onPick(r)}
-            >
-              {named(r, t)}
-            </SidebarItem>
-          ))}
+          {g.rows.map((r) => {
+            const isActive = r.id === active || (r.id === 'usage' && active === 'usage:topup')
+            return (
+              <SidebarItem
+                key={r.id}
+                // The arrow says this row LEAVES. Without it a row that navigates
+                // away and one that draws a pane in place look identical until
+                // pressed.
+                icon={r.href ? <ArrowUpRight size={13} aria-hidden /> : undefined}
+                active={isActive}
+                aria-current={isActive ? 'true' : undefined}
+                onPress={() => onPick(r)}
+              >
+                {named(r, t)}
+              </SidebarItem>
+            )
+          })}
         </SidebarSection>
       ))}
     </>

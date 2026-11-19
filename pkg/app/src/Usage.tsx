@@ -145,10 +145,8 @@ export function UsageControl({ context, read }: { context?: ContextUsage; read?:
                 {t('Upgrade plan')}
               </Anchor>
             </Button>
-            <Button asChild size="sm" variant="outline" {...LINK_BOX}>
-              <Anchor href={payPage('/amount/card')} data-slot="composer-buy-credits" {...LINK_LINE}>
-                {t('Buy credits')}
-              </Anchor>
+            <Button type="button" size="sm" variant="outline" onClick={() => { setOpen(false); showSettings('usage:topup') }} data-slot="composer-buy-credits">
+              {t('Buy credits')}
             </Button>
           </XStack>
         </YStack>
