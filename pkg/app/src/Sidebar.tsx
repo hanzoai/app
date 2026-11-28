@@ -124,6 +124,12 @@ const HEAD = { width: 28, height: 28, rounded: 8, $touchable: { width: TOUCH, he
 const SUB_HEAD = HEAD
 
 function resolvePlaceHref(id: string, mode: Place['mode']): string | null {
+  if (mode === 'design') {
+    if (id === 'new-canvas' || id === 'open-file' || id === NEW) return design('')
+    if (id === 'saved-components') return design('components')
+    if (id === 'hanzo-studio') return studio('')
+    return null
+  }
   if (mode === 'flow') {
     return id === 'canvas' || id === 'flows' ? flow('') : flow(id)
   }
@@ -152,7 +158,7 @@ function resolvePlaceHref(id: string, mode: Place['mode']): string | null {
   }
   switch (id) {
     case NEW:
-      return mode === 'dev' ? app('') : mode === 'design' ? design('') : mode === 'studio' ? studio('') : mode === 'tabs' ? TERMINALS : talk()
+      return mode === 'dev' ? app('') : mode === 'studio' ? studio('') : mode === 'tabs' ? TERMINALS : talk()
     case 'projects':
       return app('-/projects')
     case 'issues':

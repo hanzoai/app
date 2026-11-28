@@ -97,6 +97,7 @@ import { useMaking } from './Confirm'
 import { app, CHAT, CYBER, cyber, design, flow, go, hosted, LEARN, learn, place, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
 import { cyberNav } from './cyber/nav'
 import { parseCyberTab } from './cyber/types'
+import { designNav, parseDesignView } from './design/nav'
 import { flowNav } from './flow/nav'
 import { parseFlowRoute } from './flow/types'
 import { learnNav } from './learn/nav'
@@ -114,7 +115,9 @@ type StudioMode = 'design' | 'studio'
 type StudioComponentProps = { host: Host & { spend?: unknown }; rail?: boolean; mode?: StudioMode }
 const studioPlaces = places as unknown as (host: Host, go: (p: string) => void, mode?: StudioMode) => ReturnType<typeof places>
 
-/** Design & Studio (@hanzo/studio's `Studio`), fetched the first time the reader stands in either. */
+/** Design: native Hanzo Design AI-native vector editor (`/design`). */
+const DesignPane = lazy(() => import('./DesignPane'))
+/** Studio (@hanzo/studio's `Studio`), fetched the first time the reader stands in `/studio`. */
 const Studio = lazy(() => import('@hanzo/studio').then((m) => ({ default: m.Studio as unknown as ComponentType<StudioComponentProps> })))
 /** Flow: native Hanzo Flow visual agentic workflow builder & scheduler (`/flow`). */
 const FlowPane = lazy(() => import('./flow/FlowPane'))
@@ -297,24 +300,10 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   // The hosted app the address names (lib/hosted), for the rail to light.
   const inside = at.mode === 'hosted' ? at.id : null
   const where = at.mode === 'dev' ? at.at : null
-  // Design's and Studio's hosts: Dev's host scoped to /design or /studio, both using the shared spend confirm.
+  // Studio's host: Dev's host scoped to /studio using the shared spend confirm.
   const making = useMaking()
   const designAt = at.mode === 'design' ? at.at : ''
   const studioAt = at.mode === 'studio' ? at.at : ''
-  const designMaker = useMemo<Host & { spend: typeof making.spend }>(
-    () => ({
-      ...host,
-      name: 'Design',
-      path: designAt,
-      go: (to, how) => depart((replace) => go(design(to), replace || how?.replace)),
-      chooseOrg: (next) => {
-        pick(next)
-        window.location.assign(design(''))
-      },
-      spend: making.spend,
-    }),
-    [host, designAt, depart, making.spend],
-  )
   const studioMaker = useMemo<Host & { spend: typeof making.spend }>(
     () => ({
       ...host,
@@ -329,7 +318,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
     }),
     [host, studioAt, depart, making.spend],
   )
-  const maker = mode === 'studio' ? studioMaker : designMaker
+  const maker = mode === 'studio' ? studioMaker : undefined
   // A run floats two panes of its own, so the pane it stands in is not cut.
   const run = where !== null && route(where).kind === 'run'
   const asked = at.mode === 'chat' ? at.thread : null
@@ -487,7 +476,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
         : mode === 'cyber'
           ? cyberNav(parseCyberTab(here), move, t)
           : mode === 'design'
-            ? studioPlaces(designMaker, (p) => designMaker.go(p), 'design')
+            ? designNav(parseDesignView(here), move, t)
             : mode === 'studio'
               ? studioPlaces(studioMaker, (p) => studioMaker.go(p), 'studio')
               : mode === 'flow'
@@ -803,9 +792,18 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                   </YStack>
                 ) : mode === 'design' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <YStack flex={1} minH={0} height="100%">
+                    <YStack flex={1} minW={0} minH={0} height="100%">
                       <Suspense fallback={null}>
-                        <Studio host={designMaker} mode="design" rail={false} />
+                        <DesignPane
+                          apiBase={host.api}
+                          org={host.org}
+                          token={host.token?.() ?? null}
+                          theme={host.theme}
+                          at={designAt}
+                          onOpenInChat={(item) => move(`${talk()}?a2ui=${encodeURIComponent(item.id)}`)}
+                          onOpenStudio={toStudio}
+                          onNavigate={move}
+                        />
                       </Suspense>
                     </YStack>
                   </YStack>
