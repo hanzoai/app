@@ -39,4 +39,39 @@ describe('what Chat tells the model about the app', () => {
     expect(about('Hanzo Team', TEAM)).toMatch(/^You are answering in Hanzo Team Chat\./)
     expect(ABOUT).toBe('about')
   })
+
+  test('teaches Chat and Research to emit on-demand A2UI 1.0 surfaces with the 19 @hanzo/ui catalog components', () => {
+    expect(text).toContain('INTERACTIVE UI (A2UI).')
+    expect(text).toContain('```a2ui')
+    expect(text).toContain('"version":"v1.0"')
+    expect(text).toContain('createSurface')
+    expect(text).toContain('https://hanzo.ai/a2ui/catalog/v1')
+    expect(text).toContain('"@path"')
+    expect(text).toContain('action: { event: { name, context } }')
+    expect(text).toContain('Do not emit A2UI for trivial one-line answers')
+    expect(text).toContain('in the Preview')
+    for (const component of [
+      'Card',
+      'Column',
+      'Row',
+      'List',
+      'Tabs',
+      'Modal',
+      'Divider',
+      'Text',
+      'Image',
+      'Icon',
+      'Badge',
+      'Progress',
+      'Button',
+      'TextField',
+      'DateTimeInput',
+      'CheckBox',
+      'Switch',
+      'ChoicePicker',
+      'Slider',
+    ]) {
+      expect(text).toContain(component)
+    }
+  })
 })
