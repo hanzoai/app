@@ -1,10 +1,15 @@
 'use client'
 
-import React, { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Check, FileCode, MessageSquare, Save, X } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, Check, Code2, Copy, Eye, FileCode, MessageSquare, Save, X } from 'lucide-react'
 import { Button, Text, XStack, YStack } from '@hanzo/ui'
+import { A2UISurface, compileA2UIToJSX, parseA2UI, type A2UIActionEvent } from '@hanzo/ui/a2ui'
 import { useI18n } from '@hanzo/i18n/react'
 import { readLocalFile, writeLocalFile } from './lib/local-fs'
+
+const A2UI_FILE_RE = /\.a2ui\.jsonl?$/i
+
+type A2UISplitView = 'none' | 'preview' | 'tsx'
 
 export interface EditorProps {
   filePath: string
@@ -23,13 +28,43 @@ export function Editor({ filePath, fileName, onClose, onAskInChat }: EditorProps
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [a2uiView, setA2uiView] = useState<A2UISplitView>(() => (A2UI_FILE_RE.test(name) ? 'preview' : 'none'))
+  const [lastA2UIEvent, setLastA2UIEvent] = useState<A2UIActionEvent | null>(null)
+  const [copiedTsx, setCopiedTsx] = useState(false)
 
   const isDirty = content !== initialContent
+
+  const parsedA2UI = useMemo(() => (content.trim() ? parseA2UI(content) : []), [content])
+  const firstA2UISurface = useMemo(
+    () => parsedA2UI.find((s) => Boolean(s.rootId && s.components[s.rootId])) ?? null,
+    [parsedA2UI],
+  )
+  const isA2UI = A2UI_FILE_RE.test(name) || Boolean(firstA2UISurface)
+
+  const compiledTsx = useMemo(() => {
+    if (!firstA2UISurface) return '// Fix A2UI JSONL to generate @hanzo/ui TSX.\n'
+    const baseName = name.replace(A2UI_FILE_RE, '') || firstA2UISurface.surfaceId
+    return compileA2UIToJSX(firstA2UISurface, { componentName: baseName })
+  }, [firstA2UISurface, name])
+
+  const handleCopyTsx = useCallback(async () => {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(compiledTsx)
+      }
+      setCopiedTsx(true)
+      setTimeout(() => setCopiedTsx(false), 1800)
+    } catch {
+      setCopiedTsx(false)
+    }
+  }, [compiledTsx])
 
   useEffect(() => {
     let live = true
     setLoading(true)
     setError(null)
+    setLastA2UIEvent(null)
+    setA2uiView(A2UI_FILE_RE.test(name) ? 'preview' : 'none')
     readLocalFile(filePath)
       .then((text) => {
         if (!live) return
@@ -45,7 +80,7 @@ export function Editor({ filePath, fileName, onClose, onAskInChat }: EditorProps
     return () => {
       live = false
     }
-  }, [filePath])
+  }, [filePath, name])
 
   const handleSave = useCallback(async () => {
     if (saving || !isDirty) return
@@ -134,6 +169,31 @@ export function Editor({ filePath, fileName, onClose, onAskInChat }: EditorProps
             </Text>
           ) : null}
 
+          {isA2UI ? (
+            <XStack items="center" gap="$1" data-slot="editor-a2ui-toggles">
+              <Button
+                variant={a2uiView === 'preview' ? 'secondary' : 'ghost'}
+                size="sm"
+                data-slot="editor-a2ui-preview-toggle"
+                aria-pressed={a2uiView === 'preview'}
+                onClick={() => setA2uiView((v) => (v === 'preview' ? 'none' : 'preview'))}
+              >
+                <Eye size={14} aria-hidden />
+                {t('Split Preview')}
+              </Button>
+              <Button
+                variant={a2uiView === 'tsx' ? 'secondary' : 'ghost'}
+                size="sm"
+                data-slot="editor-a2ui-tsx-toggle"
+                aria-pressed={a2uiView === 'tsx'}
+                onClick={() => setA2uiView((v) => (v === 'tsx' ? 'none' : 'tsx'))}
+              >
+                <Code2 size={14} aria-hidden />
+                {t('TSX')}
+              </Button>
+            </XStack>
+          ) : null}
+
           {onAskInChat ? (
             <Button
               variant="outline"
@@ -212,6 +272,7 @@ export function Editor({ filePath, fileName, onClose, onAskInChat }: EditorProps
 
           {/* The file, in the face and on the line its numbers are set in. */}
           <Text
+            data-slot="editor-textarea"
             render={
               <textarea
                 value={content}
@@ -236,6 +297,112 @@ export function Editor({ filePath, fileName, onClose, onAskInChat }: EditorProps
             whiteSpace="pre"
             $platform-web={{ resize: 'none', overflowWrap: 'normal', overflowX: 'auto', overflowY: 'auto' }}
           />
+
+          {/* Live A2UI split pane (rendered interactive surface or compiled @hanzo/ui TSX) */}
+          {isA2UI && a2uiView !== 'none' ? (
+            <YStack
+              data-slot="editor-a2ui-pane"
+              flex={1}
+              minW={0}
+              minH={0}
+              borderLeftWidth={1}
+              borderColor="$borderColor"
+              bg="$panel"
+              overflowY="auto"
+              overflowX="hidden"
+              p="$4"
+              gap="$3"
+            >
+              {a2uiView === 'preview' ? (
+                <>
+                  <XStack items="center" justify="space-between" gap="$2">
+                    <Text fontSize="$2" fontWeight="600" color="$ink">
+                      {t('Live A2UI Preview')}
+                    </Text>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      onClick={() => setA2uiView('tsx')}
+                    >
+                      <Code2 size={13} aria-hidden />
+                      {t('View TSX')}
+                    </Button>
+                  </XStack>
+                  {firstA2UISurface ? (
+                    <A2UISurface
+                      payload={parsedA2UI}
+                      onAction={(event) => setLastA2UIEvent(event)}
+                    />
+                  ) : (
+                    <YStack
+                      p="$3"
+                      rounded="$3"
+                      borderWidth={1}
+                      borderColor="$borderColor"
+                      bg="$background"
+                    >
+                      <Text fontSize="$2" color="$soft">
+                        {t('Waiting for a valid A2UI 1.0 createSurface envelope…')}
+                      </Text>
+                    </YStack>
+                  )}
+                  {lastA2UIEvent ? (
+                    <YStack
+                      data-slot="editor-a2ui-last-action"
+                      p="$3"
+                      rounded="$3"
+                      borderWidth={1}
+                      borderColor="$borderColor"
+                      bg="$background"
+                      gap="$1"
+                    >
+                      <Text fontSize="$1" fontWeight="600" color="$ink">
+                        {t('Last action')}: {lastA2UIEvent.name}
+                      </Text>
+                      <Text fontSize="$1" fontFamily="$mono" color="$soft" whiteSpace="pre-wrap">
+                        {JSON.stringify(lastA2UIEvent.context, null, 2)}
+                      </Text>
+                    </YStack>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <XStack items="center" justify="space-between" gap="$2">
+                    <Text fontSize="$2" fontWeight="600" color="$ink">
+                      {t('Compiled @hanzo/ui TSX')}
+                    </Text>
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      data-slot="editor-a2ui-copy-tsx"
+                      onClick={() => void handleCopyTsx()}
+                    >
+                      {copiedTsx ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+                      {copiedTsx ? t('Copied') : t('Copy TSX')}
+                    </Button>
+                  </XStack>
+                  <Text
+                    render="pre"
+                    data-slot="editor-a2ui-tsx-code"
+                    m={0}
+                    p="$3"
+                    rounded="$3"
+                    borderWidth={1}
+                    borderColor="$borderColor"
+                    bg="$background"
+                    color="var(--foreground)"
+                    fontFamily="$mono"
+                    fontSize={12}
+                    lineHeight={18}
+                    whiteSpace="pre"
+                    overflowX="auto"
+                  >
+                    {compiledTsx}
+                  </Text>
+                </>
+              )}
+            </YStack>
+          ) : null}
         </XStack>
       )}
     </YStack>

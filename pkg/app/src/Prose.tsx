@@ -8,10 +8,18 @@
 // No markup is made from the text: every leaf is a string React escapes, a
 // link carries only the href `destination` allows, and an image is its alt.
 
-import { useMemo, type ReactNode } from 'react'
+import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { Bookmark, Check, Copy, SlidersHorizontal } from 'lucide-react'
 import { Anchor, Text, View, XStack, YStack } from '@hanzo/gui'
-import { A2UISurface, extractA2UIBlocks, parseA2UI, type A2UIActionEvent } from '@hanzo/ui/a2ui'
+import {
+  A2UISurface,
+  compileA2UIToJSX,
+  extractA2UIBlocks,
+  parseA2UI,
+  type A2UIActionEvent,
+} from '@hanzo/ui/a2ui'
 import { Code } from '@hanzo/ui/chat'
+import { inferA2UITitle } from './lib/a2uiLibrary'
 import { destination, read, type Token, type Tokens } from './lib/prose'
 
 const INK = 'var(--foreground)'
@@ -169,6 +177,8 @@ function Line({ tokens, tone }: { tokens: Token[] | undefined; tone: Tone }) {
 
 interface A2UIRenderOptions {
   onAction?: (event: A2UIActionEvent) => void
+  onInspect?: (info: { payload: string; title: string }) => void
+  onSave?: (info: { payload: string; title: string }) => void
   readOnly?: boolean
 }
 
@@ -185,22 +195,56 @@ const RAW_A2UI_ENVELOPE_RE =
   /^\s*\{[^\n]*"(?:createSurface|updateComponents|updateDataModel|deleteSurface|surfaceUpdate|dataModelUpdate|beginRendering)"\s*:/m
 
 /**
- * Renders a Google A2UI 1.0 surface inline inside a message.
+ * Renders a Google A2UI 1.0 surface inline inside a message, paired with a
+ * restrained action bar to inspect/live-edit in Preview, copy compiled
+ * `@hanzo/ui` TSX, or save to the workspace component library.
  * While streaming the opening tokens (before a root component has parsed),
  * shows a calm, token-styled placeholder without throwing or flickering.
  */
 function A2UIBlock({
   code,
   onAction,
+  onInspect,
+  onSave,
   readOnly,
 }: {
   code: string
   onAction?: (event: A2UIActionEvent) => void
+  onInspect?: (info: { payload: string; title: string }) => void
+  onSave?: (info: { payload: string; title: string }) => void
   readOnly?: boolean
 }) {
   const surfaces = useMemo(() => parseA2UI(code), [code])
-  const ready = surfaces.some((s) => Boolean(s.rootId && s.components[s.rootId]))
-  if (!ready) {
+  const firstSurface = useMemo(
+    () => surfaces.find((s) => Boolean(s.rootId && s.components[s.rootId])) ?? null,
+    [surfaces],
+  )
+  const title = useMemo(() => inferA2UITitle(code), [code])
+  const [copiedTsx, setCopiedTsx] = useState(false)
+  const [savedNotice, setSavedNotice] = useState(false)
+
+  const handleCopyTsx = useCallback(async () => {
+    if (!firstSurface) return
+    const tsx = compileA2UIToJSX(firstSurface, { componentName: title })
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(tsx)
+      }
+      setCopiedTsx(true)
+      setTimeout(() => setCopiedTsx(false), 1800)
+    } catch {
+      setCopiedTsx(false)
+    }
+  }, [firstSurface, title])
+
+  const handleSave = useCallback(() => {
+    if (!onSave) return
+    onSave({ payload: code, title })
+    setSavedNotice(true)
+    setTimeout(() => setSavedNotice(false), 1800)
+  }, [code, onSave, title])
+
+  if (!firstSurface) {
     return (
       <YStack
         data-slot="prose-a2ui-loading"
@@ -223,9 +267,88 @@ function A2UIBlock({
       </YStack>
     )
   }
+
   return (
-    <YStack data-slot="prose-a2ui" width="100%" maxW="100%" minW={0}>
+    <YStack data-slot="prose-a2ui" width="100%" maxW="100%" minW={0} gap="$1.5">
       <A2UISurface payload={code} onAction={onAction} readOnly={readOnly} />
+      <XStack
+        data-slot="prose-a2ui-actions"
+        items="center"
+        justify="flex-end"
+        gap="$1"
+        flexWrap="wrap"
+        pt="$0.5"
+      >
+        {!readOnly && onInspect ? (
+          <XStack
+            render={<button type="button" />}
+            data-slot="prose-a2ui-inspect"
+            onClick={() => onInspect({ payload: code, title })}
+            items="center"
+            gap="$1"
+            px="$2"
+            py="$1"
+            rounded="$2"
+            borderWidth={0}
+            bg="transparent"
+            cursor="pointer"
+            hoverStyle={{ bg: '$hover' }}
+          >
+            <SlidersHorizontal size={12} color={QUIET} aria-hidden />
+            <Text fontSize={12} lineHeight={16} color={QUIET}>
+              Inspect &amp; Edit
+            </Text>
+          </XStack>
+        ) : null}
+        <XStack
+          render={<button type="button" />}
+          data-slot="prose-a2ui-copy-tsx"
+          onClick={() => void handleCopyTsx()}
+          items="center"
+          gap="$1"
+          px="$2"
+          py="$1"
+          rounded="$2"
+          borderWidth={0}
+          bg="transparent"
+          cursor="pointer"
+          hoverStyle={{ bg: '$hover' }}
+        >
+          {copiedTsx ? (
+            <Check size={12} color={INK} aria-hidden />
+          ) : (
+            <Copy size={12} color={QUIET} aria-hidden />
+          )}
+          <Text fontSize={12} lineHeight={16} color={copiedTsx ? INK : QUIET}>
+            {copiedTsx ? 'Copied TSX' : 'Copy @hanzo/ui TSX'}
+          </Text>
+        </XStack>
+        {!readOnly && onSave ? (
+          <XStack
+            render={<button type="button" />}
+            data-slot="prose-a2ui-save"
+            onClick={handleSave}
+            items="center"
+            gap="$1"
+            px="$2"
+            py="$1"
+            rounded="$2"
+            borderWidth={0}
+            bg="transparent"
+            cursor="pointer"
+            hoverStyle={{ bg: '$hover' }}
+          >
+            {savedNotice ? (
+              <Check size={12} color={INK} aria-hidden />
+            ) : (
+              <Bookmark size={12} color={QUIET} aria-hidden />
+            )}
+            <Text fontSize={12} lineHeight={16} color={savedNotice ? INK : QUIET}>
+              {savedNotice ? 'Saved' : 'Save'}
+            </Text>
+          </XStack>
+        ) : null}
+      </XStack>
     </YStack>
   )
 }
@@ -306,7 +429,14 @@ function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOption
               <YStack key={i} gap="$2" width="100%" maxW="100%" minW={0}>
                 {segments.map((seg, j) =>
                   seg.type === 'a2ui' ? (
-                    <A2UIBlock key={j} code={seg.raw} onAction={a2ui?.onAction} readOnly={a2ui?.readOnly} />
+                    <A2UIBlock
+                      key={j}
+                      code={seg.raw}
+                      onAction={a2ui?.onAction}
+                      onInspect={a2ui?.onInspect}
+                      onSave={a2ui?.onSave}
+                      readOnly={a2ui?.readOnly}
+                    />
                   ) : (
                     <YStack key={j} gap="$2" width="100%" maxW="100%" minW={0}>
                       {blocks(read(seg.content), tone, a2ui)}
@@ -349,7 +479,16 @@ function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOption
       case 'code': {
         const lang = (t as Tokens.Code).lang
         if (isA2UILang(lang)) {
-          return <A2UIBlock key={i} code={t.text} onAction={a2ui?.onAction} readOnly={a2ui?.readOnly} />
+          return (
+            <A2UIBlock
+              key={i}
+              code={t.text}
+              onAction={a2ui?.onAction}
+              onInspect={a2ui?.onInspect}
+              onSave={a2ui?.onSave}
+              readOnly={a2ui?.readOnly}
+            />
+          )
         }
         return (
           <YStack key={i} data-slot="prose-code-scroll" width="100%" maxW="100%" minW={0} overflow="hidden">
@@ -385,15 +524,24 @@ export interface ProseProps {
   text: string
   /** Dispatched when a user invokes an interactive Google A2UI 1.0 surface action. */
   onA2UIAction?: (event: A2UIActionEvent) => void
+  /** Opens an inline A2UI surface inside the Preview workbench for review & live editing. */
+  onInspectA2UI?: (info: { payload: string; title: string }) => void
+  /** Saves an inline A2UI surface to the workspace component library. */
+  onSaveA2UI?: (info: { payload: string; title: string }) => void
   /** Render embedded A2UI surfaces in read-only mode (e.g. shared transcripts or streaming turns). */
   a2uiReadOnly?: boolean
 }
 
 /** One message's markdown, drawn. Empty in, nothing out — a streaming turn
  *  asks on every token and the first is nothing. */
-export function Prose({ text, onA2UIAction, a2uiReadOnly }: ProseProps) {
+export function Prose({ text, onA2UIAction, onInspectA2UI, onSaveA2UI, a2uiReadOnly }: ProseProps) {
   if (!text) return null
-  const a2ui: A2UIRenderOptions = { onAction: onA2UIAction, readOnly: a2uiReadOnly }
+  const a2ui: A2UIRenderOptions = {
+    onAction: onA2UIAction,
+    onInspect: onInspectA2UI,
+    onSave: onSaveA2UI,
+    readOnly: a2uiReadOnly,
+  }
   return (
     <YStack data-slot="prose" gap="$2" width="100%" maxW="100%" minW={0}>
       {blocks(read(text), INK, a2ui)}

@@ -17,9 +17,9 @@
 // @hanzo/build (`useDeck`, scope `chat:<channel>`); the frame owns the column
 // it stands in (`Side` in `Shell.tsx`).
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
-import { FileCode, Globe, Image as ImageMark, Paperclip, Plug, Plus } from 'lucide-react'
+import { Bookmark, FileCode, Globe, Image as ImageMark, Paperclip, Plug, Plus, Sparkles } from 'lucide-react'
 import {
   Box,
   DropdownMenu,
@@ -35,6 +35,13 @@ import {
 } from '@hanzo/ui'
 import { useAi, type ChatMessage } from '@hanzo/ai/react'
 import { artifacts, name as titleOf, PAGE, type Deck, type Entry, type Section, type Tabs } from '@hanzo/dev/builder'
+import {
+  emptySavedA2UISnapshot,
+  inferA2UITitle,
+  listSavedA2UI,
+  subscribeA2UILibrary,
+  type SavedA2UIComponent,
+} from './lib/a2uiLibrary'
 import { said as told } from './lib/attach'
 import { download, fileOf, type Api } from './lib/files'
 import { live, org, scope } from './lib/session'
@@ -44,6 +51,17 @@ import { localOf, take, type Held } from './pane'
 import { useProviders, useSkills } from './tools'
 import { activate, startDevice } from './connect'
 import type { Say } from '@hanzo/i18n'
+
+/** Panel kind id for the interactive A2UI 1.0 workbench tab in Preview. */
+export const A2UI_KIND = 'a2ui'
+export const A2UI_MIME = 'application/json+a2ui'
+
+const A2UI_BLOCK_NAME_RE = /^(?:(?:a2ui|json\+a2ui|application\/json\+a2ui)\s+block|.*\.a2ui\.jsonl?)$/i
+
+/** Whether a fenced block name from `@hanzo/dev/builder#artifacts` represents an A2UI 1.0 surface. */
+export function isA2UIBlockName(name: string): boolean {
+  return A2UI_BLOCK_NAME_RE.test(name.trim())
+}
 
 /** A conversation's panel before anyone has arranged it. */
 export const SEED: Tabs = { tabs: [], at: null }
@@ -58,7 +76,7 @@ export const SEED: Tabs = { tabs: [], at: null }
 export interface Mark {
   id: string
   name: string
-  kind: 'image' | 'code' | 'file'
+  kind: 'image' | 'code' | 'file' | 'a2ui'
   href?: string
   body?: string
   /** The type a browser should take it as, so it renders rather than downloads. */
@@ -81,15 +99,32 @@ const pictures = (m: ChatMessage): string[] =>
     ? m.content.flatMap((p) => (p.type === 'image_url' && p.image_url?.url ? [p.image_url.url] : []))
     : []
 
-/** What the assistant made: fenced blocks and pictures, in the order they were said. */
-function outputs(said: ChatMessage[], t: Say): Mark[] {
+/** What the assistant made: A2UI interactive surfaces, fenced blocks, and pictures, in the order they were said. */
+function outputs(said: readonly ChatMessage[], t: Say): Mark[] {
   const out: Mark[] = []
   said.forEach((m, turn) => {
     if (m.role !== 'assistant') return
-    artifacts(words(m)).forEach((a, n) => out.push({ id: `o${turn}.${n}`, name: a.name, kind: 'code', body: a.body, mime: a.mime }))
+    artifacts(words(m)).forEach((a, n) => {
+      if (isA2UIBlockName(a.name)) {
+        out.push({
+          id: `oa${turn}.${n}`,
+          name: inferA2UITitle(a.body, t('Interactive UI')),
+          kind: 'a2ui',
+          body: a.body,
+          mime: A2UI_MIME,
+        })
+        return
+      }
+      out.push({ id: `o${turn}.${n}`, name: a.name, kind: 'code', body: a.body, mime: a.mime })
+    })
     pictures(m).forEach((href, i) => out.push({ id: `oi${turn}.${i}`, name: t('Generated image'), kind: 'image', href }))
   })
   return out
+}
+
+/** Extracts first-class A2UI interactive component artifacts from assistant turns. */
+export function extractA2UIOutputs(said: readonly ChatMessage[]): Mark[] {
+  return outputs(said, ((s: string) => s) as Say).filter((m) => m.kind === 'a2ui')
 }
 
 /**
@@ -181,7 +216,12 @@ function lookups(said: ChatMessage[]) {
     }))
 }
 
-const GLYPH: Record<Mark['kind'], typeof ImageMark> = { image: ImageMark, code: FileCode, file: Paperclip }
+const GLYPH: Record<Mark['kind'], typeof ImageMark> = {
+  image: ImageMark,
+  code: FileCode,
+  file: Paperclip,
+  a2ui: Sparkles,
+}
 
 /**
  * Opens a mark as a page tab: a row under Artifacts or Sources, or a file a
@@ -344,13 +384,35 @@ function Services() {
 
 /**
  * The conversation's summary as sections (@hanzo/build `Summary`): what it
- * produced (Outputs, led by Create file or site, which starts a Dev run) and
- * what went into it (Sources, with the `+` that brings more). Each row opens in
- * a tab beside the conversation.
+ * produced (Outputs, led by Create file or site, which starts a Dev run),
+ * reusable Saved Components, and what went into it (Sources, with the `+`
+ * that brings more). Each row opens in a tab beside the conversation.
  */
-export function useSections({ at, said, held, deck, onCreate }: { at: string; said: ChatMessage[]; held: Held[]; deck: Deck; onCreate: () => void }): Section[] {
+export function useSections({
+  at,
+  said,
+  held,
+  deck,
+  onCreate,
+  onInspectA2UI,
+  savedComponents,
+}: {
+  at: string
+  said: ChatMessage[]
+  held: Held[]
+  deck: Deck
+  onCreate: () => void
+  onInspectA2UI?: (info: { payload: string; title: string; savedId?: string }) => void
+  savedComponents?: readonly SavedA2UIComponent[]
+}): Section[] {
   const { t } = useI18n()
   const ai = useAi()
+  const storedSaved = useSyncExternalStore(
+    subscribeA2UILibrary,
+    () => listSavedA2UI(),
+    emptySavedA2UISnapshot,
+  )
+  const saved = savedComponents ?? storedSaved
   const made = useMemo(() => outputs(said, t), [said, t])
   const took = useMemo(() => sources(said, held, t), [said, held, t])
   const done = useMemo(() => lookups(said), [said])
@@ -358,6 +420,15 @@ export function useSections({ at, said, held, deck, onCreate }: { at: string; sa
   return useMemo(() => {
     const row = (m: Mark): Entry => {
       const Glyph = GLYPH[m.kind]
+      if (m.kind === 'a2ui' && onInspectA2UI && m.body !== undefined) {
+        return {
+          id: m.id,
+          title: m.name,
+          detail: t('Interactive UI'),
+          icon: <Glyph size={15} aria-hidden />,
+          open: () => onInspectA2UI({ payload: m.body!, title: m.name }),
+        }
+      }
       return { id: m.id, title: m.name, icon: <Glyph size={15} aria-hidden />, open: () => void look(deck, m, ai) }
     }
     const asked = done.map((call) => {
@@ -378,7 +449,16 @@ export function useSections({ at, said, held, deck, onCreate }: { at: string; sa
       open: () => deck.open({ kind: PAGE, title: c.title, url: c.url }),
     }))
     const sourceRows = [...citedRows, ...asked, ...took.map(row)]
-    return [
+    const savedRows: Entry[] = onInspectA2UI
+      ? saved.map((c) => ({
+          id: `saved-a2ui:${c.id}`,
+          title: c.name,
+          detail: c.surfaceId,
+          icon: <Bookmark size={15} aria-hidden />,
+          open: () => onInspectA2UI({ payload: c.payload, title: c.name, savedId: c.id }),
+        }))
+      : []
+    const out: Section[] = [
       {
         id: 'outputs',
         title: t('Outputs'),
@@ -390,15 +470,23 @@ export function useSections({ at, said, held, deck, onCreate }: { at: string; sa
         lead: { title: t('Create a file or site'), run: onCreate },
         entries: made.map(row),
       },
-      {
-        id: 'sources',
-        title: t('Sources'),
-        action: <Add at={at} />,
-        lead: sourceRows.length ? undefined : { title: t('Attach files or connect apps'), run: () => take(at, { api: ai, org: org() }) },
-        entries: sourceRows,
-      },
     ]
-  }, [at, made, took, done, cited, deck, ai, onCreate, t])
+    if (onInspectA2UI && savedRows.length > 0) {
+      out.push({
+        id: 'saved-components',
+        title: t('Saved Components'),
+        entries: savedRows,
+      })
+    }
+    out.push({
+      id: 'sources',
+      title: t('Sources'),
+      action: <Add at={at} />,
+      lead: sourceRows.length ? undefined : { title: t('Attach files or connect apps'), run: () => take(at, { api: ai, org: org() }) },
+      entries: sourceRows,
+    })
+    return out
+  }, [at, made, took, done, cited, saved, deck, ai, onCreate, onInspectA2UI, t])
 }
 
 /**

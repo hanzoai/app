@@ -2,9 +2,11 @@
 import { act } from 'react'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { formatA2UIActionMessage, HANZO_A2UI_CATALOG_ID, type A2UIActionEvent } from '@hanzo/ui/a2ui'
+import { listSavedA2UI, resetA2UILibraryCache } from './lib/a2uiLibrary'
 import { mount, tap, type Mounted } from '../vitest.real'
 import { ask, drawChat, platform, settle, signIn } from '../vitest.chat'
 import { Prose } from './Prose'
+import { Split } from './Shell'
 
 let mounted: Mounted | null = null
 
@@ -204,6 +206,48 @@ describe('Prose Google A2UI 1.0 integration', () => {
 
     await tap(submitBtn!)
     expect(onAction).not.toHaveBeenCalled()
+
+    // Copy @hanzo/ui TSX stays available even in read-only mode; Inspect & Save are hidden.
+    expect(mounted.box.querySelector('[data-slot="prose-a2ui-copy-tsx"]')).not.toBeNull()
+    expect(mounted.box.querySelector('[data-slot="prose-a2ui-inspect"]')).toBeNull()
+    expect(mounted.box.querySelector('[data-slot="prose-a2ui-save"]')).toBeNull()
+  })
+
+  it('exposes Inspect & Edit, Copy @hanzo/ui TSX, and Save actions on inline A2UI surfaces', async () => {
+    const onInspect = vi.fn()
+    const onSave = vi.fn()
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+
+    mounted = await mount()
+    await mounted.draw(
+      <Prose text={BOOKING_MARKDOWN} onInspectA2UI={onInspect} onSaveA2UI={onSave} />,
+    )
+
+    const inspectBtn = mounted.box.querySelector<HTMLButtonElement>('[data-slot="prose-a2ui-inspect"]')
+    const copyBtn = mounted.box.querySelector<HTMLButtonElement>('[data-slot="prose-a2ui-copy-tsx"]')
+    const saveBtn = mounted.box.querySelector<HTMLButtonElement>('[data-slot="prose-a2ui-save"]')
+    expect(inspectBtn).not.toBeNull()
+    expect(copyBtn).not.toBeNull()
+    expect(saveBtn).not.toBeNull()
+
+    await tap(inspectBtn!)
+    expect(onInspect).toHaveBeenCalledWith({
+      payload: BOOKING_CREATE_SURFACE,
+      title: 'Reserve Flight',
+    })
+
+    await tap(copyBtn!)
+    expect(writeText).toHaveBeenCalledTimes(1)
+    const copiedTsx = (writeText.mock.calls[0] as unknown as [string])[0]
+    expect(copiedTsx).toContain("from '@hanzo/ui'")
+    expect(copiedTsx).toContain('ReserveFlight')
+
+    await tap(saveBtn!)
+    expect(onSave).toHaveBeenCalledWith({
+      payload: BOOKING_CREATE_SURFACE,
+      title: 'Reserve Flight',
+    })
   })
 })
 
@@ -211,9 +255,10 @@ describe('Chat A2UI action round-trip', () => {
   it('submits formatA2UIActionMessage as the user next turn when clicking an A2UI action button in Chat', async () => {
     localStorage.clear()
     sessionStorage.clear()
+    resetA2UILibraryCache()
     signIn()
     const api = platform()
-    mounted = await drawChat()
+    mounted = await drawChat((node) => <Split>{node}</Split>)
 
     await ask('Book my flight')
     const firstTurn = await api.turn()
@@ -245,6 +290,65 @@ describe('Chat A2UI action round-trip', () => {
       content: '[A2UI Action "confirm_booking" on surface "booking-card"] date: 2026-12-20, guest: Alan Turing, windowSeat: true',
     })
     await secondTurn.say('Booked for Alan Turing on 2026-12-20.')
+    await secondTurn.end()
+    await settle(60)
+  }, 30_000)
+
+  it('opens A2UIWorkbench in Chat Preview via Inspect & Edit, compiles TSX, saves to library, and runs actions back to Chat', async () => {
+    localStorage.clear()
+    sessionStorage.clear()
+    resetA2UILibraryCache()
+    signIn()
+    const api = platform()
+    mounted = await drawChat((node) => <Split>{node}</Split>)
+
+    await ask('Show me an interactive flight card')
+    const firstTurn = await api.turn()
+    await firstTurn.say(BOOKING_MARKDOWN)
+    await firstTurn.end()
+    await settle(60)
+
+    const inspectBtn = document.querySelector<HTMLButtonElement>('[data-slot="prose-a2ui-inspect"]')
+    expect(inspectBtn).not.toBeNull()
+    await tap(inspectBtn!)
+    await settle(40)
+
+    const workbench = document.querySelector('[data-slot="a2ui-workbench"]')
+    expect(workbench).not.toBeNull()
+
+    // Switch to @hanzo/ui TSX tab and verify compiled output
+    const tsxTab = workbench!.querySelector<HTMLButtonElement>('[data-slot="a2ui-workbench-tab-tsx"]')
+    expect(tsxTab).not.toBeNull()
+    await tap(tsxTab!)
+    const tsxCode = workbench!.querySelector('[data-slot="a2ui-workbench-tsx-code"]')?.textContent ?? ''
+    expect(tsxCode).toContain("from '@hanzo/ui'")
+    expect(tsxCode).toContain('ReserveFlight')
+
+    // Save from workbench -> persisted to workspace library and displayed in Saved Components strip
+    const saveBtn = workbench!.querySelector<HTMLButtonElement>('[data-slot="a2ui-workbench-save"]')
+    expect(saveBtn).not.toBeNull()
+    await tap(saveBtn!)
+    await settle(30)
+
+    const saved = listSavedA2UI()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]?.name).toBe('Reserve Flight')
+    expect(document.querySelector('[data-slot="a2ui-library-strip"]')).not.toBeNull()
+
+    // Switch back to Preview tab inside the workbench and trigger the action button -> sends back into Chat
+    const previewTab = workbench!.querySelector<HTMLButtonElement>('[data-slot="a2ui-workbench-tab-preview"]')
+    await tap(previewTab!)
+    const wbSubmit = workbench!.querySelector<HTMLButtonElement>('[data-slot="a2ui-button"]')
+    expect(wbSubmit).not.toBeNull()
+    await tap(wbSubmit!)
+
+    const secondTurn = await api.turn()
+    const lastUserMessage = secondTurn.asked.messages?.at(-1)
+    expect(lastUserMessage).toMatchObject({
+      role: 'user',
+      content: '[A2UI Action "confirm_booking" on surface "booking-card"] date: 2026-12-01, guest: Grace Hopper, windowSeat: false',
+    })
+    await secondTurn.say('Confirmed from workbench.')
     await secondTurn.end()
     await settle(60)
   }, 30_000)

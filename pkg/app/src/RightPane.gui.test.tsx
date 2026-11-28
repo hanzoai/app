@@ -1,6 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest'
-import { classifySourceOrigin, extractCitations } from './RightPane'
+import { HANZO_A2UI_CATALOG_ID } from '@hanzo/ui/a2ui'
+import {
+  A2UI_MIME,
+  classifySourceOrigin,
+  extractA2UIOutputs,
+  extractCitations,
+  isA2UIBlockName,
+} from './RightPane'
 import type { ChatMessage } from '@hanzo/ai/react'
 
 describe('RightPane research source classification & citations', () => {
@@ -44,6 +51,53 @@ describe('RightPane research source classification & citations', () => {
       title: 'RFC 9110',
       url: 'https://www.rfc-editor.org/rfc/rfc9110',
       host: 'rfc-editor.org',
+    })
+  })
+
+  it('recognizes fenced a2ui and json+a2ui blocks as first-class interactive component outputs', () => {
+    expect(isA2UIBlockName('a2ui block')).toBe(true)
+    expect(isA2UIBlockName('json+a2ui block')).toBe(true)
+    expect(isA2UIBlockName('application/json+a2ui block')).toBe(true)
+    expect(isA2UIBlockName('panel.a2ui.jsonl')).toBe(true)
+    expect(isA2UIBlockName('json block')).toBe(false)
+    expect(isA2UIBlockName('ts block')).toBe(false)
+
+    const surface = JSON.stringify({
+      version: 'v1.0',
+      createSurface: {
+        surfaceId: 'research-tabs',
+        catalogId: HANZO_A2UI_CATALOG_ID,
+        root: 'card',
+        components: [
+          { id: 'card', component: 'Card', title: 'Benchmark Matrix', children: ['note'] },
+          { id: 'note', component: 'Text', text: 'Accuracy vs Latency' },
+        ],
+      },
+    })
+
+    const messages: ChatMessage[] = [
+      {
+        id: 'a1',
+        role: 'assistant',
+        content: [
+          'Compare results below:',
+          '```a2ui',
+          surface,
+          '```',
+          '',
+          '```json',
+          '{"plain": true}',
+          '```',
+        ].join('\n'),
+      },
+    ]
+
+    const a2uiOutputs = extractA2UIOutputs(messages)
+    expect(a2uiOutputs).toHaveLength(1)
+    expect(a2uiOutputs[0]).toMatchObject({
+      kind: 'a2ui',
+      name: 'Benchmark Matrix',
+      mime: A2UI_MIME,
     })
   })
 })

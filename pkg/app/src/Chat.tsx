@@ -29,11 +29,21 @@
 // pre-emptively refuses on the gateway's behalf.
 
 import { outward } from './lib/outward';
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { english, isolate, phrase, type Say } from "@hanzo/i18n";
 import { useI18n } from "@hanzo/i18n/react";
 import { billed, detail, familyOf, ours, planRequired, plainly, refused } from "./failure";
 import { Prose } from "./Prose";
+import { A2UIPreviewPane, type ActiveA2UI } from "./A2UIPreviewPane";
+import {
+  deleteA2UIComponent,
+  emptySavedA2UISnapshot,
+  inferA2UITitle,
+  listSavedA2UI,
+  renameA2UIComponent,
+  saveA2UIComponent,
+  subscribeA2UILibrary,
+} from "./lib/a2uiLibrary";
 import { formatA2UIActionMessage, type A2UIActionEvent } from "@hanzo/ui/a2ui";
 import {
   useAgent,
@@ -80,7 +90,7 @@ import { InfoHint } from "./lib/info-hint";
 import { ENSO } from "./lib/ai";
 import { openThread, empty as emptyOpen, useOpen } from "./open";
 import { Side } from "./Shell";
-import { OutputsCard, SEED, classifySourceOrigin, extractCitations, look, useSections, useSites, type CitedLink, type Mark } from "./RightPane";
+import { A2UI_KIND, OutputsCard, SEED, classifySourceOrigin, extractCitations, isA2UIBlockName, look, useSections, useSites, type CitedLink, type Mark } from "./RightPane";
 import { Share } from "./Share";
 import { useBuildSpend, useSpend } from "./Confirm";
 import { ended, why, type Failed } from "./lib/unanswered";
@@ -498,9 +508,6 @@ export function Ask({
  * accessible name does not move when the placeholder does.
  */
 const message = (): string => `Ask ${brand()}`;
-
-/** The panel offers no kinds of its own in Chat: its tabs are pages. */
-const NONE: readonly Kind[] = [];
 
 /** The id the conversation's system turn is held under in the thread. */
 const CAST = "cast";
@@ -1611,13 +1618,58 @@ function Thread({
     // Answers the frame's moves only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aside]);
-  /** What an answer wrote, open in the panel as a page rendered from its own bytes. */
-  const see = useCallback(
-    (a: Artifact) => {
-      deck.open({ kind: PAGE, title: a.name, body: a.body, type: a.mime });
+  const savedA2UI = useSyncExternalStore(
+    subscribeA2UILibrary,
+    () => listSavedA2UI(),
+    emptySavedA2UISnapshot,
+  );
+  const [activeA2UI, setActiveA2UI] = useState<ActiveA2UI | null>(null);
+  const a2uiVersionRef = useRef(0);
+  const inspectA2UI = useCallback(
+    (info: { payload: string; title: string; savedId?: string }) => {
+      a2uiVersionRef.current += 1;
+      const title = info.title.trim() || inferA2UITitle(info.payload);
+      setActiveA2UI({
+        payload: info.payload,
+        title,
+        savedId: info.savedId,
+        version: a2uiVersionRef.current,
+      });
+      deck.open({ kind: A2UI_KIND, title });
       setPanel(true);
     },
     [deck, setPanel],
+  );
+  const saveA2UI = useCallback(
+    (info: { id?: string; name?: string; title?: string; payload: string }) => {
+      const saved = saveA2UIComponent({
+        id: info.id,
+        name: info.name ?? info.title,
+        payload: info.payload,
+        sourceConversationId: at,
+      });
+      setActiveA2UI((cur) =>
+        cur && (cur.savedId === saved.id || cur.payload === info.payload)
+          ? { ...cur, savedId: saved.id, title: saved.name, payload: saved.payload }
+          : cur,
+      );
+      toast.success(t("Saved component {name}", { name: saved.name }));
+      return saved;
+    },
+    [at, t],
+  );
+
+  /** What an answer wrote, open in the panel as a page or interactive A2UI workbench. */
+  const see = useCallback(
+    (a: Artifact) => {
+      if (isA2UIBlockName(a.name)) {
+        inspectA2UI({ payload: a.body, title: inferA2UITitle(a.body, a.name) });
+        return;
+      }
+      deck.open({ kind: PAGE, title: a.name, body: a.body, type: a.mime });
+      setPanel(true);
+    },
+    [deck, inspectA2UI, setPanel],
   );
   const [lightbox, setLightbox] = useState<{ name: string; url: string; mime?: string } | null>(null);
   const downloadLightbox = useCallback(() => {
@@ -2576,10 +2628,10 @@ function Thread({
     const a = lead(artifacts(text));
     return a ? () => see(a) : undefined;
   };
-  /** Whether what `opener` opens is a page or a picture: its button is the Preview. */
+  /** Whether what `opener` opens is a page, picture, or interactive A2UI surface: its button is the Preview. */
   const previews = (text: string): boolean => {
     const a = lead(artifacts(text));
-    return Boolean(a && renders(a));
+    return Boolean(a && (renders(a) || isA2UIBlockName(a.name)));
   };
   const threadActions = useThreadActions();
   // The right-click Delete asks first (thread.tsx `Delete`), as the row menu's does.
@@ -3218,7 +3270,52 @@ function Thread({
   // Dev place goes from a host without it (hanzo.team).
   const pathed = useHost().path !== null;
   const create = () => (pathed ? go(app("")) : outward(dev()));
-  const sections = useSections({ at, said, held: files, deck, onCreate: create });
+  const sections = useSections({
+    at,
+    said,
+    held: files,
+    deck,
+    onCreate: create,
+    onInspectA2UI: inspectA2UI,
+    savedComponents: savedA2UI,
+  });
+
+  const panelKinds = useMemo<readonly Kind[]>(
+    () => [
+      {
+        id: A2UI_KIND,
+        label: activeA2UI?.title || t("Interactive UI"),
+        icon: <Sparkles size={14} aria-hidden />,
+        render: () => (
+          <A2UIPreviewPane
+            active={activeA2UI}
+            saved={savedA2UI}
+            onAction={handleA2UIAction}
+            onSelectSaved={(item) =>
+              inspectA2UI({ payload: item.payload, title: item.name, savedId: item.id })
+            }
+            onSave={(info) => saveA2UI(info)}
+            onRename={(id, name) => {
+              const updated = renameA2UIComponent(id, name);
+              if (updated) {
+                setActiveA2UI((cur) => (cur?.savedId === id ? { ...cur, title: updated.name } : cur));
+              }
+            }}
+            onDelete={(id) => {
+              deleteA2UIComponent(id);
+              setActiveA2UI((cur) => (cur?.savedId === id ? { ...cur, savedId: undefined } : cur));
+            }}
+            onChangePayload={(payload) => {
+              setActiveA2UI((cur) => (cur ? { ...cur, payload } : cur));
+            }}
+          />
+        ),
+      },
+    ],
+    // handleA2UIAction reads current closure; activeA2UI & savedA2UI drive the tab UI.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [activeA2UI, savedA2UI, inspectA2UI, saveA2UI, t],
+  );
 
   /** The tabs' browser, as this conversation offers it: the org's sites to start from, and a page asked about, captured or opened in Dev. */
   const browsing = {
@@ -3965,10 +4062,10 @@ function Thread({
           On a phone the panel is a sheet over the pane instead. */}
       {wide && aside !== null ? (
         <Side>
-          <Panel side={deck} kinds={NONE} onHide={() => setPanel(false)} label={t("Preview")} {...browsing} />
+          <Panel side={deck} kinds={panelKinds} onHide={() => setPanel(false)} label={t("Preview")} {...browsing} />
         </Side>
       ) : null}
-      {!wide && panel ? <Panel side={deck} kinds={NONE} sheet onHide={() => setPanel(false)} label={t("Preview")} {...browsing} /> : null}
+      {!wide && panel ? <Panel side={deck} kinds={panelKinds} sheet onHide={() => setPanel(false)} label={t("Preview")} {...browsing} /> : null}
 
       <XStack flex={1} minH={0} minW={0}>
         <YStack ref={talkRef} data-slot="talk" flex={1} minH={0} minW={0} position="relative">
@@ -4174,7 +4271,15 @@ function Thread({
                           </Text>
                         </XStack>
                       ) : null}
-                      <Prose text={part.text} onA2UIAction={handleA2UIAction} a2uiReadOnly={isStreamingThisTurn} />
+                      <Prose
+                        text={part.text}
+                        onA2UIAction={handleA2UIAction}
+                        onInspectA2UI={inspectA2UI}
+                        onSaveA2UI={(info) => {
+                          saveA2UI(info);
+                        }}
+                        a2uiReadOnly={isStreamingThisTurn}
+                      />
                       {part.text && !isStreamingThisTurn ? (
                         <AssistantTurnActions
                           text={part.text}
@@ -4219,6 +4324,14 @@ function Thread({
                 <Prose
                   text={said}
                   onA2UIAction={turn.role === "assistant" ? handleA2UIAction : undefined}
+                  onInspectA2UI={turn.role === "assistant" ? inspectA2UI : undefined}
+                  onSaveA2UI={
+                    turn.role === "assistant"
+                      ? (info) => {
+                          saveA2UI(info);
+                        }
+                      : undefined
+                  }
                   a2uiReadOnly={turn.role !== "assistant" || isStreamingThisTurn}
                 />
                 {/* A host's engine that would not answer: Settings is where its model is chosen (the one door). */}
