@@ -94,6 +94,8 @@ const GROUPS: Group[] = [
   {
     label: phrase('Customize'),
     rows: [
+      // Personal or Business, then the pack (HIP-1335): what it holds and what is ready (Packs.tsx).
+      { id: 'packs', label: phrase('Starter packs') },
       { id: 'apps', label: phrase('Apps') },
       { id: 'channels', label: phrase('Channels') },
       { id: 'plugins', label: phrase('Plugins'), href: site(app('-/customize/plugins')) },

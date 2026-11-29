@@ -27,6 +27,7 @@ import { parseModels } from '@hanzo/ui/models/catalog'
 import { UsagePanel } from '@hanzo/usage/panel'
 import { administers, Credits, label, Plan, Title, useChoice } from '@hanzo/dev/builder'
 import { Catalog } from './Directory'
+import { Packs } from './Packs'
 import { Machines } from './Machines'
 import { stays } from './Account'
 import { money, payPage, payUrl, topUpAmountUrl } from './lib/pay'
@@ -35,6 +36,7 @@ import { renewal, useSubscription, useTier } from './lib/tier'
 import { spendShown, useLimits } from './lib/limits'
 import { showSettings } from './open'
 import { Look } from './look'
+import { option } from './ground'
 import { ProviderMark } from './ProviderMark'
 import { bearer, org, pick } from './lib/session'
 import { usePref } from './pref'
@@ -43,9 +45,6 @@ import { DeveloperMode } from './developer'
 import { site } from './where'
 import { named, pageOf, rows } from './Settings'
 
-/** A choice among a few: a hairline edge and a corner. The fill and the edge's
- *  ink are the call site's, because they say which one is chosen. */
-const CHOICE = { rounded: 8, borderWidth: 1, borderStyle: 'solid', cursor: 'pointer' } as const
 
 /**
  * The pane, while a settings row is open.
@@ -75,6 +74,7 @@ function Pane({ id, note }: { id: string; note?: string }) {
   const { t } = useI18n()
   const Mine = pageOf(id)
   if (Mine) return <Mine />
+  if (id === 'packs') return <Packs />
   if (id === 'apps' || id === 'channels') return <Catalog tab={id} />
   if (id === 'general')
     return (
@@ -156,9 +156,7 @@ function Model() {
                   const next = shared(step.id)
                   if (next) choose({ effort: next })
                 }}
-                {...CHOICE}
-                bg={active ? 'var(--edge, var(--white-14))' : 'transparent'}
-                borderColor={active ? 'var(--borderColor, var(--white-22))' : 'var(--white-08)'}
+                {...option(active)}
                 py={6}
                 px={12}
               >
@@ -196,11 +194,9 @@ function Model() {
                 key={opt.id}
                 {...tap}
                 onClick={() => setChatPrefs({ approvalMode: opt.id })}
-                {...CHOICE}
+                {...option(active)}
                 flex={1}
                 p={10}
-                bg={active ? 'var(--edge, var(--white-14))' : 'transparent'}
-                borderColor={active ? 'var(--borderColor, var(--white-22))' : 'var(--white-08)'}
               >
                 <XStack items="center" justify="space-between">
                   <Text fontSize="$2" fontWeight="600" color="$ink">
@@ -827,9 +823,7 @@ function AgentSettings() {
                 key={p.id}
                 {...tap}
                 onClick={() => setPersona(p.id)}
-                {...CHOICE}
-                bg={active ? 'var(--edge, var(--white-14))' : 'transparent'}
-                borderColor={active ? 'var(--borderColor, var(--white-22))' : 'var(--white-08)'}
+                {...option(active)}
                 py={6}
                 px={12}
               >
@@ -872,11 +866,9 @@ function AgentSettings() {
             render={<button type="button" />}
             {...tap}
             onClick={() => setAutonomy('autonomous')}
-            {...CHOICE}
+            {...option(autonomy === 'autonomous')}
             flex={1}
             p={10}
-            bg={autonomy === 'autonomous' ? 'var(--edge, var(--white-14))' : 'transparent'}
-            borderColor={autonomy === 'autonomous' ? 'var(--borderColor, var(--white-22))' : 'var(--white-08)'}
           >
             <Text fontSize="$2" fontWeight="600" color="$ink">{t('Autonomous')}</Text>
             <Text fontSize="$1" color="$soft">{t('Executes tools & writes code without interrupting.')}</Text>
@@ -885,11 +877,9 @@ function AgentSettings() {
             render={<button type="button" />}
             {...tap}
             onClick={() => setAutonomy('supervised')}
-            {...CHOICE}
+            {...option(autonomy === 'supervised')}
             flex={1}
             p={10}
-            bg={autonomy === 'supervised' ? 'var(--edge, var(--white-14))' : 'transparent'}
-            borderColor={autonomy === 'supervised' ? 'var(--borderColor, var(--white-22))' : 'var(--white-08)'}
           >
             <Text fontSize="$2" fontWeight="600" color="$ink">{t('Supervised')}</Text>
             <Text fontSize="$1" color="$soft">{t('Requests confirmation before file writes and commands.')}</Text>

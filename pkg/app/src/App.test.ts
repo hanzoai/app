@@ -132,6 +132,10 @@ vi.mock('./view', () => ({ FOOT: 0, HEIGHT: '100dvh', TOP: 0, useView: () => () 
 vi.mock('./WindowControls', () => ({ dragWindow: () => {}, toggleWindowMaximize: () => {}, WindowControls: () => null }))
 vi.mock('./Betas', () => ({ Ask: () => null, BetasPane: stub('betas-pane'), useBetas: () => ({ open: () => true }) }))
 vi.mock('./Hosted', () => ({ HostedPane: ({ id }: { id: string }) => createElement('div', { 'data-slot': 'hosted-pane', 'data-id': id }) }))
+// Dev's workspace, stood in like every lazy pane here: DevPane loads it (`./core`, @hanzo/dev's whole
+// builder) the first time a draw reaches it, and that import took ~16 s here, holding up whichever
+// later test was waiting its one tick past the 5 s timeout (Learn, Flow or Settings, about 2 runs in 5).
+vi.mock('./core', () => ({ DevWorkspace: stub('dev-workspace'), DevProvider: stub('dev-provider'), DevHome: stub('dev-home'), DevChatList: stub('dev-chats'), DevThreadList: stub('dev-threads') }))
 vi.mock('./DesignPane', () => ({ default: stub('design-pane'), DesignPane: stub('design-pane') }))
 vi.mock('./design/nav', () => ({ designNav: () => [{ id: 'design', label: '', links: [] }], parseDesignView: (p: string) => (p.startsWith('/design/components') ? 'components' : 'canvas') }))
 vi.mock('./flow/FlowPane', () => ({ default: stub('flow-pane'), FlowPane: stub('flow-pane') }))

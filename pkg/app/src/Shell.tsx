@@ -260,7 +260,7 @@ export type Mode =
   | "meet"
   | "cal";
 
-interface Place {
+export interface Place {
   id: Mode;
   /** Where it is: a route of this export. */
   route: string;
@@ -437,8 +437,13 @@ export const CONSOLE_PRODUCTS: ConsoleProduct[] = [
  * that opens the workspace instead.
  */
 const shows = (place: Place, tiers: Set<Tier>, hidden: Set<Tier>, onApex: boolean): boolean =>
-  !(onApex && leaves(place.route)) &&
-  (!place.tier || (tiers.has(place.tier) && !hidden.has(place.tier)));
+  !(onApex && leaves(place.route)) && opensPlace(place, tiers) && !(place.tier && hidden.has(place.tier));
+
+/** Whether the reader's identity opens a place: the half of `shows` that is about who they are. */
+export const opensPlace = (place: Pick<Place, "tier">, tiers: Set<Tier>): boolean => !place.tier || tiers.has(place.tier);
+
+/** A destination by its id, for a list elsewhere that names one (Settings › Starter packs): its route, label, icon and tier. */
+export const placeOf = (id: Mode): Readonly<Place> | undefined => PLACES.find((place) => place.id === id);
 
 /**
  * The shell at one app, under the host's router, behind the gate.

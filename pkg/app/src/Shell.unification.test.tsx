@@ -150,7 +150,7 @@ vi.mock('./contacts-store', () => ({
 
 import { SIDE } from './ground'
 import { ROSTER_WIDTH_DEFAULT } from './bots/grid'
-import { ShellIndex, SIDEBAR_WIDTH } from './Shell'
+import { opensPlace, placeOf, ShellIndex, SIDEBAR_WIDTH } from './Shell'
 
 describe('hanzo.dev shell unification', () => {
   test('converges default sidebar width to 256px across ground.ts, Shell.tsx, and Bots roster', () => {
@@ -193,5 +193,21 @@ describe('hanzo.dev shell unification', () => {
       createElement(ShellIndex, { mode: 'bots', owner: 'hanzo', filter: 'flow', navigate: () => {} }),
     )
     expect(matchedByFlow).toContain('data-slot="bots-workflows-link"')
+  })
+})
+
+describe('a place, named from elsewhere (Settings › Starter packs)', () => {
+  test('placeOf answers the rail’s own route, label and tier, and nothing for an unknown id', () => {
+    expect(placeOf('cal')).toMatchObject({ route: '/cal', label: 'Calendar' })
+    expect(placeOf('tasks')).toMatchObject({ route: '/board', label: 'Board', tier: 'alpha' })
+    expect(placeOf('drive')).toMatchObject({ route: '/drive', label: 'Drive', tier: 'beta' })
+    expect(placeOf('nowhere' as never)).toBeUndefined()
+  })
+
+  test('opensPlace: an untiered place opens for everyone, a tiered one only for its tier', () => {
+    expect(opensPlace(placeOf('cal')!, new Set())).toBe(true)
+    expect(opensPlace(placeOf('tasks')!, new Set())).toBe(false)
+    expect(opensPlace(placeOf('tasks')!, new Set(['alpha']))).toBe(true)
+    expect(opensPlace(placeOf('drive')!, new Set(['alpha']))).toBe(false)
   })
 })
