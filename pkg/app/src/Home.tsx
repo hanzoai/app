@@ -617,19 +617,22 @@ function Projects() {
 function Chats() {
   const { t } = useI18n()
   const { threads, loading, error } = useThreads()
-  const { open, empty } = useOpen()
+  const { empty } = useOpen()
+  const { isAuthenticated } = useIam()
+  const signedIn = isAuthenticated || hasSession()
   return (
     <HomeCard kind="chats" icon={<MARKS.chat.icon size={14} aria-hidden />} title={t('Chats')}>
-      {/* A read that failed is said as a failure: "No chats yet." to someone with chats is false. */}
-      {(loading || error) && threads.length === 0 ? (
+      {/* "No chats yet." only once a read for this person said so: not while it reads, not when it
+          failed, and not to someone signed out, whom it never asked. */}
+      {(loading || error || !signedIn) && threads.length === 0 ? (
         <Waiting wrong={error} subject={t('your chats')} />
       ) : threads.length === 0 ? (
         <Quiet>{t('No chats yet.')}</Quiet>
       ) : (
         <YStack gap="$1.5">
-          {/* A recent chat is resumed: selected AND opened, as the sidebar and the palette open one. */}
+          {/* A recent chat is resumed by its address, as the sidebar resumes one: the address decides, the selection follows it (App). */}
           {threads.slice(0, 3).map((one) => (
-            <Row key={one.id} onPress={() => (open(one.id), go(talk(one.id)))}>
+            <Row key={one.id} onPress={() => go(talk(one.id))}>
               {one.title || t('Untitled')}
             </Row>
           ))}

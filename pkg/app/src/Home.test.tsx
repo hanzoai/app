@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { draw, chats, opened } = vi.hoisted(() => {
+const { draw, chats, emptied, session } = vi.hoisted(() => {
   const draw = ({
     children,
     onClick,
@@ -31,12 +31,15 @@ const { draw, chats, opened } = vi.hoisted(() => {
     )
   // What the chats card reads, and what it opens: set per test.
   const chats = { threads: [] as { id: string; title?: string }[], loading: false, error: null as Error | null }
-  const opened: string[] = []
-  return { draw, chats, opened }
+  const emptied: number[] = []
+  const session = { signedIn: true }
+  return { draw, chats, emptied, session }
 })
 
 vi.mock('@hanzo/i18n', () => ({ phrase: (s: string) => s }))
-vi.mock('@hanzo/i18n/react', () => ({ useI18n: () => ({ t: (s: string) => s, locale: 'en' }) }))
+vi.mock('@hanzo/i18n/react', () => ({
+  useI18n: () => ({ t: (s: string, a?: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (all, k) => (a && k in a ? String(a[k]) : all)), locale: 'en' }),
+}))
 vi.mock('@hanzo/iam/react', () => ({
   useIam: () => ({ user: null, isAuthenticated: false }),
   useOrganizations: () => ({ currentOrgId: 'hanzo' }),
@@ -82,16 +85,15 @@ vi.mock('./progress', () => ({ Bar: draw }))
 vi.mock('./Talk', () => ({ Talk: () => null }))
 vi.mock('./Directory', () => ({ Directory: () => null }))
 vi.mock('./channels', () => ({ useChannels: () => ({ channels: [], spaces: [], loading: false }), fromKey: () => null, teamKey: () => 'team:1' }))
-vi.mock('./open', () => ({ useOpen: () => ({ channel: null, openChannel: () => {}, open: (id: string) => void opened.push(id), empty: () => {} }) }))
+vi.mock('./open', () => ({ useOpen: () => ({ channel: null, openChannel: () => {}, empty: () => void emptied.push(1) }) }))
 vi.mock('./roster', () => ({ usePeople: () => ({ people: [] }), useAgents: () => ({ agents: [] }), useMe: () => null }))
 vi.mock('./pref', () => ({ usePref: <T,>(_k: string, initial: T) => [initial, () => {}, true] as const }))
-vi.mock('./lib/session', () => ({ bearer: () => null, hasSession: () => true }))
+vi.mock('./lib/session', () => ({ bearer: () => null, hasSession: () => session.signedIn }))
 vi.mock('./lib/hydrated', () => ({ useHydrated: () => true }))
 vi.mock('./lib/tap', () => ({ tap: () => {} }))
 vi.mock('./lib/dev-mode', () => ({ useDevMode: () => [false, () => {}] }))
 vi.mock('./lib/ai', () => ({ useAi: () => ({ client: null }) }))
 vi.mock('./lib/home', () => ({ invite: async () => {}, apps: async () => [], projects: async () => [] }))
-vi.mock('./failure', () => ({ plainly: () => '', say: (_e: unknown, subject: string) => `Could not read ${subject}.` }))
 vi.mock('./failed', () => ({ failed: () => [] }))
 vi.mock('./watch', () => ({ watch: () => () => {} }))
 vi.mock('./where', () => ({
@@ -198,7 +200,8 @@ describe('Home resumes recent work or starts new work (UX 026)', () => {
     host = document.createElement('div')
     document.body.appendChild(host)
     moved.length = 0
-    opened.length = 0
+    emptied.length = 0
+    session.signedIn = true
     Object.assign(chats, { threads: [], loading: false, error: null })
     // The app moves between its own pages through history (lib/host `go`).
     vi.spyOn(window.history, 'pushState').mockImplementation((_s, _t, url) => void moved.push(String(url)))
@@ -218,7 +221,6 @@ describe('Home resumes recent work or starts new work (UX 026)', () => {
     const root = createRoot(host)
     act(() => root.render(createElement(Home)))
     press('Supplier email')
-    expect(opened).toEqual(['t1'])
     expect(moved).toEqual(['/chat/t1'])
   })
 
@@ -230,9 +232,20 @@ describe('Home resumes recent work or starts new work (UX 026)', () => {
     expect(html).toContain('New chat')
   })
 
-  test('no chats at all: says so, and New chat starts one', () => {
+  test('no chats at all: says so, and New chat starts an empty conversation at /chat', () => {
+    const root = createRoot(host)
+    act(() => root.render(createElement(Home)))
+    expect(host.textContent).toContain('No chats yet.')
+    press('New chat')
+    expect(emptied).toEqual([1])
+    expect(moved).toEqual(['/chat'])
+  })
+
+  test('signed out: asks to sign in, and still offers New chat', () => {
+    session.signedIn = false
     const html = renderToStaticMarkup(createElement(Home))
-    expect(html).toContain('No chats yet.')
+    expect(html).toContain('Sign in to see your chats.')
+    expect(html).not.toContain('No chats yet.')
     expect(html).toContain('New chat')
   })
 })
