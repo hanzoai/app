@@ -202,6 +202,24 @@ repository or a site from any surface.
   each at its `href`, then Betas, the dialog of all of them. A switch only adds:
   nothing a person has is hidden by one. The grant is a SuperAdmin's,
   `POST /v1/admin/flags/beta.<id>/grant {user, on}`.
+- Starter packs are Settings › Customize › Starter packs (`Packs.tsx`, `lib/packs.ts`):
+  Personal (Calendar, Board, Drive) or Business (CRM, CMS, Analytics, ERP),
+  HIP-1335's "Personal or Business". A pack only names apps that exist — a rail
+  place (`placeOf`, `opensPlace` in Shell.tsx) or a row of `BETAS` — and the
+  Base module an app's records live in (the CRM is the org Base's `crm` module,
+  HIP-1120; there is no second CRM or people store). Each row's state is an
+  answer: the tier (`useTierAnswer`, which says `pending` and `failed` where
+  `useTiers` gives only the set) or beta switch the rail reads, and
+  `GET /v1/base/modules` (`lib/base.ts`); it says Checking until that answer
+  arrives and says why when it fails (404 is no Base here). The module list is
+  an org admin's read, so a member's 403 keeps Open and says only an admin can
+  check it. Set up asks first (`Confirm`, naming each module as Base describes
+  it), then installs with `POST /v1/base/modules/{name}`, a grow that changes
+  nothing when repeated; Base has no uninstall, so nothing here offers one. An
+  app in beta the reader lacks draws Betas' one `Ask`. Signed out, one line. A pack as one
+  planned, applied and rolled-back operation is HIP-1471's WorkspaceBlueprint
+  and `/v1/workspace` (hips#33), not built yet: when it serves, `PACKS` becomes
+  its blueprints and Set up its plan and apply.
 - Betas (`/beta`) stands alone, as Tabs does: the rail and the pane, no
   sidebar, and a phone's bar and menu carry no Dev places (its bar has no New).
   A host that runs its own beta program passes it as `App`'s `betas` (`Hosted`
@@ -801,6 +819,16 @@ reference captures; outer window, inner panel):
   var(--view-height, 100dvh)`. The stage's foot is the home indicator's inset
   while the keyboard is down (`FOOT`). A pinch zoom is not followed. Every
   descendant reads `--keyboard` (px the keyboard takes, 0 when down).
+  @hanzo/ui's Composer lifts itself by the keyboard too (`useLift`, for a page
+  that does not follow the viewport), so in this window the two stacked and the
+  composer floated a keyboard's height above the keyboard. App provides view.ts
+  `Followed` (true below `md` with no bar, exactly where the window is fixed)
+  and Chat turns its composer's lift off inside it (`mb: 0`;
+  Chat.keyboard.gui.test.tsx, App.test.ts). Open: the Composers drawn by
+  @hanzo/dev (Dev's landing, talk, run, project) and flow/FlowPlayground still
+  lift twice here; the one fix is upstream, `useLift` measuring how far the
+  composer's OWN bottom is covered (0 inside a fitted window), after which
+  `Followed` is deleted.
 - **A grid never holds a child that can vanish.** A `display: none` child
   leaves a grid, and the next one is auto-placed into its track: the stage's
   `auto`/`1fr` rows with the phone bar hidden from md put the panes in the

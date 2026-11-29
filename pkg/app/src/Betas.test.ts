@@ -89,6 +89,30 @@ describe('the Betas list', () => {
   })
 })
 
+describe('asking for an app in beta', () => {
+  // Ask is the one control that asks (the Betas list and Settings › Starter packs both draw it),
+  // so a refusal it hides is hidden everywhere.
+  test('a request the cloud refuses is said on the row, and the button is there to ask again', async () => {
+    state.token = 't5'
+    const answered = cloud({}, { on: false, blocked: false, public: [] })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) =>
+        new URL(url).pathname === '/v1/marketing/beta/request' && init?.method === 'POST' ? { ok: false, status: 500, json: async () => ({}) } : answered(url),
+      ),
+    )
+    const done = await draws()
+    const ask = () => document.querySelector('[data-beta="erp"] [data-slot="beta-request"]') as HTMLElement | null
+    expect(ask()).not.toBeNull()
+    await act(async () => void ask()!.click())
+    await act(async () => new Promise((r) => setTimeout(r, 0)))
+    expect(row('erp')).toContain('The request was not taken (500).')
+    expect(row('erp')).not.toContain('Requested')
+    expect(ask()).not.toBeNull()
+    await done()
+  })
+})
+
 describe('opening an app from the list', () => {
   test('one that draws inside the app opens there, at /apps/<id>; any other at its own host', async () => {
     state.token = 't3'

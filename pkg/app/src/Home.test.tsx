@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const { draw } = vi.hoisted(() => {
+const { draw, chats, emptied, session } = vi.hoisted(() => {
   const draw = ({
     children,
     onClick,
@@ -29,11 +29,17 @@ const { draw } = vi.hoisted(() => {
       { onClick: onClick ?? onPress, 'data-slot': slot, 'data-chip': chip, 'aria-pressed': pressed, 'aria-label': label },
       children,
     )
-  return { draw }
+  // What the chats card reads, and what it opens: set per test.
+  const chats = { threads: [] as { id: string; title?: string }[], loading: false, error: null as Error | null }
+  const emptied: number[] = []
+  const session = { signedIn: true }
+  return { draw, chats, emptied, session }
 })
 
 vi.mock('@hanzo/i18n', () => ({ phrase: (s: string) => s }))
-vi.mock('@hanzo/i18n/react', () => ({ useI18n: () => ({ t: (s: string) => s, locale: 'en' }) }))
+vi.mock('@hanzo/i18n/react', () => ({
+  useI18n: () => ({ t: (s: string, a?: Record<string, unknown>) => s.replace(/\{(\w+)\}/g, (all, k) => (a && k in a ? String(a[k]) : all)), locale: 'en' }),
+}))
 vi.mock('@hanzo/iam/react', () => ({
   useIam: () => ({ user: null, isAuthenticated: false }),
   useOrganizations: () => ({ currentOrgId: 'hanzo' }),
@@ -71,7 +77,7 @@ vi.mock('@hanzo/ai/react', () => ({
   useAgents: () => ({ agents: [] }),
   usePeople: () => ({ people: [] }),
   useSessions: () => ({ sessions: [], loading: false }),
-  useThreads: () => ({ threads: [], loading: false }),
+  useThreads: () => ({ ...chats, reload: () => {} }),
 }))
 vi.mock('./icons', () => ({ MARKS: new Proxy({}, { get: () => ({ icon: () => null }) }) }))
 vi.mock('./card', () => ({ Go: draw, INK: '$ink', Quiet: draw, Row: draw, SOFT: '$soft', CHOSEN: '$edge' }))
@@ -79,16 +85,15 @@ vi.mock('./progress', () => ({ Bar: draw }))
 vi.mock('./Talk', () => ({ Talk: () => null }))
 vi.mock('./Directory', () => ({ Directory: () => null }))
 vi.mock('./channels', () => ({ useChannels: () => ({ channels: [], spaces: [], loading: false }), fromKey: () => null, teamKey: () => 'team:1' }))
-vi.mock('./open', () => ({ useOpen: () => ({ channel: null, openChannel: () => {} }) }))
+vi.mock('./open', () => ({ useOpen: () => ({ channel: null, openChannel: () => {}, empty: () => void emptied.push(1) }) }))
 vi.mock('./roster', () => ({ usePeople: () => ({ people: [] }), useAgents: () => ({ agents: [] }), useMe: () => null }))
 vi.mock('./pref', () => ({ usePref: <T,>(_k: string, initial: T) => [initial, () => {}, true] as const }))
-vi.mock('./lib/session', () => ({ bearer: () => null, hasSession: () => false }))
+vi.mock('./lib/session', () => ({ bearer: () => null, hasSession: () => session.signedIn }))
 vi.mock('./lib/hydrated', () => ({ useHydrated: () => true }))
 vi.mock('./lib/tap', () => ({ tap: () => {} }))
 vi.mock('./lib/dev-mode', () => ({ useDevMode: () => [false, () => {}] }))
 vi.mock('./lib/ai', () => ({ useAi: () => ({ client: null }) }))
 vi.mock('./lib/home', () => ({ invite: async () => {}, apps: async () => [], projects: async () => [] }))
-vi.mock('./failure', () => ({ plainly: () => '', say: () => '' }))
 vi.mock('./failed', () => ({ failed: () => [] }))
 vi.mock('./watch', () => ({ watch: () => () => {} }))
 vi.mock('./where', () => ({
@@ -185,5 +190,62 @@ describe('Home launcher modes', () => {
     expect(assignCalls).toContain('/flow?q=Triage%20PRs%20daily')
 
     act(() => root.unmount())
+  })
+})
+
+describe('Home resumes recent work or starts new work (UX 026)', () => {
+  let host: HTMLDivElement
+  const moved: string[] = []
+  beforeEach(() => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    moved.length = 0
+    emptied.length = 0
+    session.signedIn = true
+    Object.assign(chats, { threads: [], loading: false, error: null })
+    // The app moves between its own pages through history (lib/host `go`).
+    vi.spyOn(window.history, 'pushState').mockImplementation((_s, _t, url) => void moved.push(String(url)))
+  })
+  afterEach(() => {
+    host.remove()
+    vi.restoreAllMocks()
+  })
+  const press = (words: string) => {
+    const b = Array.from(host.querySelectorAll('button')).find((x) => x.textContent?.trim() === words)
+    expect(b, `a button "${words}"`).toBeTruthy()
+    act(() => b!.click())
+  }
+
+  test('a recent chat opens that conversation, not only selects it', () => {
+    chats.threads = [{ id: 't1', title: 'Supplier email' }]
+    const root = createRoot(host)
+    act(() => root.render(createElement(Home)))
+    press('Supplier email')
+    expect(moved).toEqual(['/chat/t1'])
+  })
+
+  test('a read that failed says so; it never says there are no chats', () => {
+    chats.error = new Error('upstream unavailable')
+    const html = renderToStaticMarkup(createElement(Home))
+    expect(html).not.toContain('No chats yet.')
+    expect(html).toContain('Could not read your chats.')
+    expect(html).toContain('New chat')
+  })
+
+  test('no chats at all: says so, and New chat starts an empty conversation at /chat', () => {
+    const root = createRoot(host)
+    act(() => root.render(createElement(Home)))
+    expect(host.textContent).toContain('No chats yet.')
+    press('New chat')
+    expect(emptied).toEqual([1])
+    expect(moved).toEqual(['/chat'])
+  })
+
+  test('signed out: asks to sign in, and still offers New chat', () => {
+    session.signedIn = false
+    const html = renderToStaticMarkup(createElement(Home))
+    expect(html).toContain('Sign in to see your chats.')
+    expect(html).not.toContain('No chats yet.')
+    expect(html).toContain('New chat')
   })
 })
