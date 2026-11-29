@@ -111,8 +111,13 @@ vi.mock('@hanzo/dev/builder', () => {
 })
 vi.mock('./Account', () => ({ Made: () => null, Account: () => createElement('div', { 'data-slot': 'me' }) }))
 vi.mock('./Recents', () => ({
-  Recents: ({ mode, host, priorityMode }: { mode: string; host: { name?: string }; priorityMode?: boolean }) =>
-    createElement('div', { 'data-slot': 'recents', 'data-mode': mode, 'data-host': host.name ?? '', 'data-priority': String(Boolean(priorityMode)) }),
+  // One conversation row, pressed as Recents presses a row: what is under test is where the column sends it.
+  Recents: ({ mode, host, priorityMode, onOpen }: { mode: string; host: { name?: string }; priorityMode?: boolean; onOpen?: (row: { kind: string; id: string }) => void }) =>
+    createElement(
+      'div',
+      { 'data-slot': 'recents', 'data-mode': mode, 'data-host': host.name ?? '', 'data-priority': String(Boolean(priorityMode)) },
+      createElement('button', { 'data-slot': 'recent-row', onClick: () => onOpen?.({ kind: 'chat', id: 'c_supplier' }) }, 'Supplier email reply'),
+    ),
 }))
 vi.mock('./DevPane', () => ({
   // Chat now uses unified Recents directly; ChatList is no longer rendered by Sidebar.
@@ -437,6 +442,26 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
       expect(html, mode).toContain('aria-pressed="false"')
       expect(html, mode).not.toContain('Nothing new')
       expect(html, mode).not.toContain('Notification settings')
+    }
+  })
+
+  test('on a phone, a conversation in the drawer’s Recents reopens it: the window moves to /chat/<id>', async () => {
+    // UX 031 (hanzo-inc/app issue 360): find and reopen a conversation on a phone. The
+    // window's `go` (App `move`) is the move that closes the drawer and takes its history entry (Drawer.test).
+    const moved: string[] = []
+    const box = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(box)
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    await act(async () =>
+      root.render(createElement(Sidebar, { pins, host, mode: 'chat', thread: null, go: (to: string) => void moved.push(to), onShut: noop, onBack: noop, drawer: true })),
+    )
+    try {
+      // The search is there to tap, too: the palette, for a conversation further back.
+      expect(document.querySelector('[aria-label="Search"]')).not.toBeNull()
+      await act(async () => void document.querySelector<HTMLElement>('[data-slot="recent-row"]')!.click())
+      expect(moved).toEqual(['/chat/c_supplier'])
+    } finally {
+      await act(async () => (root.unmount(), box.remove()))
     }
   })
 
