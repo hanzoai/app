@@ -33,6 +33,9 @@ catalogs:
     '@hanzo/personas':
       specifier: 1.3.3
       version: 1.3.3
+    '@hanzo/products':
+      specifier: ^0.3.0
+      version: 0.3.0
     '@hanzo/studio':
       specifier: 0.2.5
       version: 0.2.5
@@ -123,6 +126,9 @@ importers:
       '@hanzo/personas':
         specifier: 'catalog:'
         version: 1.3.3
+      '@hanzo/products':
+        specifier: 'catalog:'
+        version: 0.3.0(@hanzogui/lucide-icons-2@8.3.5(react-dom@19.2.8(react@19.2.8))(react-native-svg@15.15.5(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8))(react@19.2.8)
       marked:
         specifier: 'catalog:'
         version: 18.0.12
@@ -825,6 +831,17 @@ packages:
     peerDependencies:
       '@hanzogui/lucide-icons-2': 8.3.5
       react: '>=18'
+    peerDependenciesMeta:
+      '@hanzogui/lucide-icons-2':
+        optional: true
+      react:
+        optional: true
+
+  '@hanzo/products@0.3.0':
+    resolution: {integrity: sha512-9SD9K3jKPhanZRs3QmuItbNMDzaOfeKWRMMOecz9y/4yivto7U2y12ztY1sMy+k/a4vIpR2VahN0OJchv/+Exg==}
+    peerDependencies:
+      '@hanzogui/lucide-icons-2': 8.3.5
+      react: '>=19.2.8'
     peerDependenciesMeta:
       '@hanzogui/lucide-icons-2':
         optional: true
@@ -4192,6 +4209,11 @@ snapshots:
     optional: true
 
   '@hanzo/products@0.2.6(@hanzogui/lucide-icons-2@8.3.5(react-dom@19.2.8(react@19.2.8))(react-native-svg@15.15.5(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8))(react@19.2.8)':
+    optionalDependencies:
+      '@hanzogui/lucide-icons-2': 8.3.5(react-dom@19.2.8(react@19.2.8))(react-native-svg@15.15.5(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8)
+      react: 19.2.8
+
+  '@hanzo/products@0.3.0(@hanzogui/lucide-icons-2@8.3.5(react-dom@19.2.8(react@19.2.8))(react-native-svg@15.15.5(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8))(react@19.2.8)':
     optionalDependencies:
       '@hanzogui/lucide-icons-2': 8.3.5(react-dom@19.2.8(react@19.2.8))(react-native-svg@15.15.5(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8)
       react: 19.2.8

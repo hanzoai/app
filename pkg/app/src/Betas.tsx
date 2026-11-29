@@ -30,6 +30,7 @@ import { useI18n } from '@hanzo/i18n/react'
 import { useIam } from '@hanzo/iam/react'
 import { Button, Dialog, DialogContent, DialogTitle, Input, Progress, Text, XStack, YStack } from '@hanzo/ui'
 import { api } from './lib/api'
+import { CatalogAppIcon } from './CatalogAppIcon'
 import { CoScientistDialog } from './CoScientist'
 import {
   BETAS,
@@ -560,7 +561,8 @@ export function BetasList({ go }: { go?: (href: string) => void }) {
                 >
                   <YStack gap="$1.5" minW={0}>
                     <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
-                      <XStack items="center" gap="$2" minW={0} flex={1}>
+                      <XStack items="center" gap="$2.5" minW={0} flex={1}>
+                        <CatalogAppIcon id={b.id} size={28} framed decorative />
                         <YStack
                           width={7}
                           height={7}
@@ -722,21 +724,26 @@ const CatalogCard = memo(function CatalogCard({
     >
       <YStack gap="$1.5" minW={0}>
         <XStack items="center" justify="space-between" gap="$2">
-          <XStack items="center" gap="$2" minW={0} flex={1}>
-            <YStack
-              width={7}
-              height={7}
-              rounded={999}
-              shrink={0}
-              bg={isLive || unlockedNow ? 'var(--state-online)' : isSelected ? 'var(--foreground)' : '$edge'}
-              aria-hidden
-            />
-            <Text fontFamily="$mono" fontSize="$1" color="$aside" shrink={0}>
-              #{entry.number}
-            </Text>
-            <Text fontSize="$3" fontWeight="600" color="$ink" numberOfLines={1}>
-              {entry.name}
-            </Text>
+          <XStack items="center" gap="$2.5" minW={0} flex={1}>
+            <CatalogAppIcon id={entry.id} size={32} framed decorative />
+            <YStack minW={0} flex={1} gap={1}>
+              <Text fontSize="$3" fontWeight="600" color="$ink" numberOfLines={1}>
+                {entry.name}
+              </Text>
+              <XStack items="center" gap="$1.5">
+                <YStack
+                  width={6}
+                  height={6}
+                  rounded={999}
+                  shrink={0}
+                  bg={isLive || unlockedNow ? 'var(--state-online)' : isSelected ? 'var(--foreground)' : '$edge'}
+                  aria-hidden
+                />
+                <Text fontFamily="$mono" fontSize="$1" color="$aside" shrink={0}>
+                  #{entry.number}
+                </Text>
+              </XStack>
+            </YStack>
           </XStack>
           {isSelected ? (
             <XStack
@@ -1154,7 +1161,8 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
           data-spotlight-app={focusedApp.id}
         >
           <XStack items="center" justify="space-between" gap="$3" flexWrap="wrap">
-            <XStack items="center" gap="$2" flexWrap="wrap">
+            <XStack items="center" gap="$2.5" flexWrap="wrap">
+              <CatalogAppIcon id={focusedApp.id} size={40} framed decorative />
               <Text fontFamily="$mono" fontSize="$1" color="$aside">
                 #{focusedApp.number}
               </Text>

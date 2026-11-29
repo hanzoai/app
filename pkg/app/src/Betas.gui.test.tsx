@@ -77,7 +77,16 @@ describe('BetasPane real-kit GUI flows', () => {
     at = await mount()
     await at.draw(createElement(BetasPane, {}))
 
-    expect(document.querySelectorAll('[data-catalog-app]').length).toBe(99)
+    const allCards = [...document.querySelectorAll('[data-catalog-app]')]
+    expect(allCards.length).toBe(99)
+    const iconSigs = new Set(
+      allCards.map((card) => {
+        const id = card.getAttribute('data-catalog-app')!
+        return card.querySelector(`svg[data-hanzo-app-icon="${id}"] g`)?.innerHTML ?? ''
+      }),
+    )
+    expect(iconSigs.has('')).toBe(false)
+    expect(iconSigs.size).toBe(99)
     expect(document.querySelector('[data-catalog-app="chat"] [data-slot="beta-badge-live"]')).not.toBeNull()
     expect(document.querySelector('[data-catalog-app="docs"] [data-slot="beta-badge-beta"]')).not.toBeNull()
 
@@ -203,6 +212,7 @@ describe('BetasPane real-kit GUI flows', () => {
 
     const dlg = slot('coscientist-dialog')
     expect(dlg).not.toBeNull()
+    expect(dlg?.querySelector('svg[data-hanzo-app-icon="docs"]')).not.toBeNull()
     expect(dlg?.textContent).toContain('Made for you. Built with you.')
     expect(dlg?.textContent).toContain('HIP-1421')
     expect(dlg?.textContent).toContain('Research & Development Objectives')

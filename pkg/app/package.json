@@ -1,6 +1,6 @@
 {
   "name": "@hanzo/app",
-  "version": "0.3.208",
+  "version": "0.3.209",
   "description": "Hanzo's app: the shell and its apps (Home, Chat, Inbox, Contacts, Meet, Calendar, Drive, Work, Bots), once, for every Hanzo surface.",
   "type": "module",
   "main": "./dist/index.js",
@@ -80,6 +80,7 @@
     "@hanzo/mod": "workspace:*",
     "@hanzo/machines": "workspace:*",
     "@hanzo/personas": "catalog:",
+    "@hanzo/products": "catalog:",
     "marked": "catalog:",
     "simple-icons": "catalog:"
   },
