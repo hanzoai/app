@@ -19,6 +19,12 @@ vi.mock('@hanzo/ui', () => ({
   Dialog: draw,
   DialogContent: draw,
   DialogTitle: draw,
+  Input: ({ value, onChangeText, ...props }: { value?: string; onChangeText?: (v: string) => void } & Record<string, unknown>) =>
+    createElement('input', {
+      ...Object.fromEntries(Object.entries(props).filter(([k]) => k.startsWith('data-'))),
+      value: value ?? '',
+      onChange: (e: { target?: { value?: string } }) => onChangeText?.(e.target?.value ?? ''),
+    }),
   Text: draw,
   XStack: draw,
   YStack: draw,

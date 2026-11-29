@@ -30,7 +30,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { ArrowUpRight, Compass, FlaskConical } from 'lucide-react'
 import { useI18n } from '@hanzo/i18n/react'
 import { useIam } from '@hanzo/iam/react'
-import { Button, Dialog, DialogContent, DialogTitle, Text, XStack, YStack } from '@hanzo/ui'
+import { Button, Dialog, DialogContent, DialogTitle, Input, Text, XStack, YStack } from '@hanzo/ui'
 import { api } from './lib/api'
 import { BETAS, GROUPS, HEADING, key, opens, type Beta, type Group } from './lib/betas'
 import { useHydrated } from './lib/hydrated'
@@ -517,16 +517,20 @@ function BetaCard({
       </YStack>
       <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
         {b.siteUrl ? (
-          <a
-            href={b.siteUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{ fontSize: 12, color: 'var(--muted-foreground)', textDecoration: 'none' }}
+          <Button
+            size="sm"
+            variant="ghost"
+            px="$1.5"
+            minH={28}
+            onPress={() => window.open(b.siteUrl, '_blank', 'noopener,noreferrer')}
           >
-            {t('Details')} ↗
-          </a>
+            <XStack items="center" gap="$1">
+              <Text fontSize="$1" color="$soft">{t('Details')}</Text>
+              <ArrowUpRight size={12} aria-hidden />
+            </XStack>
+          </Button>
         ) : (
-          <span />
+          <XStack />
         )}
         <Ask beta={b} go={go} />
       </XStack>
@@ -582,23 +586,16 @@ export function BetasList({ go, focusApp }: { go?: (href: string) => void; focus
       ) : null}
 
       <YStack gap="$2.5" minW={0}>
-        <input
+        <Input
           type="search"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChangeText={(value: string) => setQuery(value)}
           placeholder={t('Search applications, suites, or HIPs…')}
           aria-label={t('Search beta applications')}
+          borderColor="$edge"
+          bg="$panel"
+          rounded="$3"
           data-slot="beta-search"
-          style={{
-            width: '100%',
-            padding: '9px 12px',
-            borderRadius: 10,
-            border: '1px solid var(--border)',
-            background: 'var(--card)',
-            color: 'var(--foreground)',
-            fontSize: 14,
-            outline: 'none',
-          }}
         />
         <XStack gap="$1.5" flexWrap="wrap">
           <Button
