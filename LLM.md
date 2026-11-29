@@ -819,6 +819,16 @@ reference captures; outer window, inner panel):
   var(--view-height, 100dvh)`. The stage's foot is the home indicator's inset
   while the keyboard is down (`FOOT`). A pinch zoom is not followed. Every
   descendant reads `--keyboard` (px the keyboard takes, 0 when down).
+  @hanzo/ui's Composer lifts itself by the keyboard too (`useLift`, for a page
+  that does not follow the viewport), so in this window the two stacked and the
+  composer floated a keyboard's height above the keyboard. App provides view.ts
+  `Followed` (true below `md` with no bar, exactly where the window is fixed)
+  and Chat turns its composer's lift off inside it (`mb: 0`;
+  Chat.keyboard.gui.test.tsx, App.test.ts). Open: the Composers drawn by
+  @hanzo/dev (Dev's landing, talk, run, project) and flow/FlowPlayground still
+  lift twice here; the one fix is upstream, `useLift` measuring how far the
+  composer's OWN bottom is covered (0 inside a fitted window), after which
+  `Followed` is deleted.
 - **A grid never holds a child that can vanish.** A `display: none` child
   leaves a grid, and the next one is auto-placed into its track: the stage's
   `auto`/`1fr` rows with the phone bar hidden from md put the panes in the

@@ -64,7 +64,7 @@ import { useI18n } from '@hanzo/i18n/react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react'
 import { AiProvider } from '@hanzo/ai/react'
-import { XStack, YStack } from '@hanzo/gui'
+import { XStack, YStack, useMedia } from '@hanzo/gui'
 import { Text } from '@hanzo/ui'
 import { HostProvider, PrefsProvider, route, tabs, type Host } from '@hanzo/dev/builder'
 import { nav as places } from '@hanzo/studio'
@@ -106,7 +106,7 @@ import { scienceNav } from './science/nav'
 import { parseScienceTab } from './science/types'
 import { Bar } from './Bar'
 import { Report } from './Report'
-import { FOOT, HEIGHT, TOP, useView } from './view'
+import { FOOT, Followed, HEIGHT, TOP, useView } from './view'
 import { dragWindow, toggleWindowMaximize, WindowControls } from './WindowControls'
 import { AppContextMenu } from './ContextMenu'
 import { Windowed } from './windowed'
@@ -216,6 +216,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   const { close: shut, depart, exit } = drawer
   // On a phone the window stands in the visual viewport, so the keyboard never covers the composer (view.ts).
   const view = useView()
+  const media = useMedia()
   const hold = drawer.window
   const windowElRef = useRef<HTMLElement | null>(null)
   const resolvedTopRightInset = formatTopRightInset(topRightInset)
@@ -504,6 +505,9 @@ function Window({ bar, betas, topRightInset }: Hosted) {
         <PrefsProvider>
           <UsageProvider>
             <DevScope active={mode === 'dev' || mode === 'chat'} path={here} host={host}>
+        {/* On a phone a window with no bar stands in the visual viewport (`$max-md` below), and
+            Chat in it leaves the keyboard to it. */}
+        <Followed.Provider value={!bar && !media.md}>
         {/* The floor runs under the bar where there is one, so the window is one ground. */}
         <YStack
           ref={windowRef}
@@ -932,6 +936,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
             go={move}
           />
         </YStack>
+        </Followed.Provider>
             </DevScope>
           </UsageProvider>
         </PrefsProvider>

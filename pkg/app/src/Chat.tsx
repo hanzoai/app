@@ -29,7 +29,7 @@
 // pre-emptively refuses on the gateway's behalf.
 
 import { outward } from './lib/outward';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { english, isolate, phrase, type Say } from "@hanzo/i18n";
 import { useI18n } from "@hanzo/i18n/react";
 import { billed, detail, familyOf, ours, planRequired, plainly, refused } from "./failure";
@@ -55,6 +55,7 @@ import {
 import { Chat as ChatSurface, EFFORTS, Failure, Parts, Tune, useFamilies, words, type ComposerProps, type Said } from "@hanzo/ui/chat";
 import { carriedIn, carrying, compose, partsOf, said as told, weigh } from "./lib/attach";
 import { download, dropped, fileOf, pct, readable, refOf, retrieve, type Api, type FileRef, type WorkFile } from "./lib/files";
+import { Followed } from "./view";
 import { conversation, drop, hold, landed, localOf, readLocal, retry, retryable, spend, take, useDraft, usePane, useWorkFile, type Held, type Via } from "./pane";
 import { Face, brief as castBrief, join, roleOf, castTurn, roster as rosterLine, rosterOf, speakers, speaksOf, voiceOf } from "./cast";
 import { cleanForSpeech, speakAgent } from "./speech";
@@ -1589,6 +1590,8 @@ function Thread({
   // kept per conversation with its tabs, so a chat opens as it was left and
   // never as the last chat was. The header's Panel button and ⌘. move it.
   const media = useMedia();
+  // Inside App's window on a phone, the window already ends where the keyboard begins (view.ts).
+  const fitted = useContext(Followed);
   const [talkBox, setTalkBox] = useState<HTMLElement | null>(null);
   const talkRef = useCallback((el: unknown) => setTalkBox(el instanceof HTMLElement ? el : null), []);
   const findThreadScroller = useCallback(
@@ -3398,6 +3401,9 @@ function Thread({
       onSend: () => submit(),
       onStop: stopTurn,
       busy: chat.streaming || anonBusy,
+      // The composer's own lift over the keyboard is for a page that does not follow the
+      // viewport; inside a window that does, a second lift floats it a keyboard above the keyboard.
+      ...(fitted ? { mb: 0 } : null),
       // Files alone are a message: what is held goes with an empty draft too.
       ready: Boolean(draft.trim() || files.length),
       // `label` keeps the accessible name constant; the placeholder matches the desktop workspace prompt.
