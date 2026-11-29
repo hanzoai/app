@@ -34,8 +34,8 @@ catalogs:
       specifier: 1.3.3
       version: 1.3.3
     '@hanzo/studio':
-      specifier: 0.1.24
-      version: 0.1.24
+      specifier: 0.2.5
+      version: 0.2.5
     '@hanzo/tabs':
       specifier: github:hanzo-inc/tabs#00a6c09de87ebf627a7210061d6ef27f4c4f4132
       version: 0.1.20
@@ -109,8 +109,8 @@ importers:
   pkg/app:
     dependencies:
       '@hanzo/dev':
-        specifier: ^4.1.0
-        version: 4.1.0(7a5aa18cd80402c1cb970343bda1aab2)
+        specifier: ^4.2.7
+        version: 4.2.7(7a5aa18cd80402c1cb970343bda1aab2)
       '@hanzo/glass':
         specifier: workspace:*
         version: link:../glass
@@ -159,7 +159,7 @@ importers:
         version: 1.0.26(react@19.2.8)
       '@hanzo/studio':
         specifier: 'catalog:'
-        version: 0.1.24(d5204204d7a200e0a36d2a362fe5b772)
+        version: 0.2.5(878cfd879ef188fef3fe933407ee83c4)
       '@hanzo/tabs':
         specifier: 'catalog:'
         version: https://codeload.github.com/hanzo-inc/tabs/tar.gz/00a6c09de87ebf627a7210061d6ef27f4c4f4132(@hanzo/gui@8.3.5(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(@hanzo/ui@8.35.1(371139150c118ee5b2dcedf0a66ee0df))(lucide-react@1.42.0(react@19.2.8))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -700,18 +700,6 @@ packages:
       react:
         optional: true
 
-  '@hanzo/build@0.2.148':
-    resolution: {integrity: sha512-yPM2vb/rF4riq/aXe6fdCJr/nE4OE4Y703C8rbEQV1kecefVw9OIw6vQSaA2KuFlrbGgO7P9pnp89eerbpUWpg==}
-    engines: {node: '>=22.18'}
-    peerDependencies:
-      '@hanzo/composer': '>=0.2.0'
-      '@hanzo/gui': 8.3.5
-      '@hanzo/i18n': '>=0.5.5'
-      '@hanzo/ui': '>=8.30.3'
-      '@hanzo/voice': '>=0.1.19'
-      '@hanzogui/lucide-icons-2': 8.3.5
-      react: '>=19.2.8'
-
   '@hanzo/composer@0.2.0':
     resolution: {integrity: sha512-NsDeCEVppFzx9YreljCUu8QXIJLrKeYB59EOuXIEnliLmjuwX6r4iIW8MFLe4pBguo4UGSvZEoIuayqyo8Isjg==}
     peerDependencies:
@@ -732,13 +720,13 @@ packages:
     resolution: {integrity: sha512-GXIII1BdDDJJWriiKeLZk4xp28XL3xg7ZNzCaslKgJfbwIHc6JKa1AJiUcuMUjPoDD/10B6oOvFEsvEXbHbs4w==}
     hasBin: true
 
-  '@hanzo/dev@4.1.0':
-    resolution: {integrity: sha512-RIYw7JgCrz+KaLxioRz3wkIeCFblLIFiE1vFXXsO9EtQTdCzxOiqKwjgKvZv3PD7Ls2jw9vJb821ZRxBhS6qbA==}
+  '@hanzo/dev@4.2.7':
+    resolution: {integrity: sha512-QZd/cSbiiewwZoIaPKdGbWwZuKzbDsj8MznQnOSu1Db178gSe0Srw2U5bo3Ceubs0oOFgQAuRoEwrGKRtsAjeg==}
     peerDependencies:
       '@hanzo/composer': '>=0.2.0'
       '@hanzo/gui': 8.3.5
       '@hanzo/i18n': '>=0.5.5'
-      '@hanzo/ui': '>=8.30.3'
+      '@hanzo/ui': '>=8.35.0'
       '@hanzo/voice': '>=0.1.19'
       '@hanzogui/lucide-icons-2': 8.3.5
       react: ^19
@@ -843,15 +831,15 @@ packages:
       react:
         optional: true
 
-  '@hanzo/studio@0.1.24':
-    resolution: {integrity: sha512-A7faGpA1Tah/TEFO0C1Q3m3Yv0ntEXSYpEJjjwSgTdlB/9gIKC81tlhQa+7grCktkcuJerO31vYL2DWerBpK4Q==}
+  '@hanzo/studio@0.2.5':
+    resolution: {integrity: sha512-X+GwzCA3CS4vpyGyElP6alxYrl65OQspkTjiBerCXfez49qKn3A2ePMEYvCacm7Xv+HrUWf8HpkSow4jMdjqdg==}
     engines: {node: '>=22.18'}
     peerDependencies:
-      '@hanzo/build': '>=0.2.85'
       '@hanzo/composer': '>=0.2.0'
+      '@hanzo/dev': '>=4.1.0'
       '@hanzo/gui': 8.3.5
-      '@hanzo/i18n': '>=0.4.0'
-      '@hanzo/ui': '>=8.29.24'
+      '@hanzo/i18n': '>=0.5.5'
+      '@hanzo/ui': '>=8.35.0'
       '@hanzo/voice': '>=0.1.19'
       '@hanzogui/lucide-icons-2': 8.3.5
       react: '>=19.2.8'
@@ -4050,16 +4038,6 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
 
-  '@hanzo/build@0.2.148(0687f373a99d1a039d5c9ea249c455ec)':
-    dependencies:
-      '@hanzo/composer': 0.2.0(@hanzo/gui@8.3.5(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8)
-      '@hanzo/gui': 8.3.5(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8)
-      '@hanzo/i18n': 0.5.5(react@19.2.8)
-      '@hanzo/ui': 8.35.1(371139150c118ee5b2dcedf0a66ee0df)
-      '@hanzo/voice': 0.1.19(react@19.2.8)
-      '@hanzogui/lucide-icons-2': 8.3.5(react-dom@19.2.8(react@19.2.8))(react-native-svg@15.15.5(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8)
-      react: 19.2.8
-
   '@hanzo/composer@0.2.0(@hanzo/gui@8.3.5(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8)':
     dependencies:
       '@hanzo/gui': 8.3.5(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8)
@@ -4078,7 +4056,7 @@ snapshots:
 
   '@hanzo/design@0.5.45': {}
 
-  '@hanzo/dev@4.1.0(7a5aa18cd80402c1cb970343bda1aab2)':
+  '@hanzo/dev@4.2.7(7a5aa18cd80402c1cb970343bda1aab2)':
     dependencies:
       '@tanstack/react-router': 1.170.46(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       '@tanstack/react-store': 0.8.1(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -4218,10 +4196,10 @@ snapshots:
       '@hanzogui/lucide-icons-2': 8.3.5(react-dom@19.2.8(react@19.2.8))(react-native-svg@15.15.5(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8)
       react: 19.2.8
 
-  '@hanzo/studio@0.1.24(d5204204d7a200e0a36d2a362fe5b772)':
+  '@hanzo/studio@0.2.5(878cfd879ef188fef3fe933407ee83c4)':
     dependencies:
-      '@hanzo/build': 0.2.148(0687f373a99d1a039d5c9ea249c455ec)
       '@hanzo/composer': 0.2.0(@hanzo/gui@8.3.5(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8))(react@19.2.8)
+      '@hanzo/dev': 4.2.7(7a5aa18cd80402c1cb970343bda1aab2)
       '@hanzo/gui': 8.3.5(react-dom@19.2.8(react@19.2.8))(react-native@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(@react-native/metro-config@0.87.1(@babel/core@7.29.7(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.2.18)(react@19.2.8)(supports-color@8.1.1))(react@19.2.8)
       '@hanzo/i18n': 0.5.5(react@19.2.8)
       '@hanzo/ui': 8.35.1(371139150c118ee5b2dcedf0a66ee0df)

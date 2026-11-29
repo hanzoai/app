@@ -15,6 +15,7 @@ vi.mock('@hanzo/tabs', () => ({ frameUrl: async () => '' }))
 vi.mock('@hanzo/i18n/react', () => ({ useI18n: () => ({ t: (s: string) => s }) }))
 vi.mock('@hanzo/ui', () => ({ Button: 'button', Text: 'span', XStack: 'div', YStack: 'div' }))
 vi.mock('@hanzo/dev/builder', () => ({
+  DEV_HANDOFF: 'hanzo.handoff.dev',
   Builder: ({ host }: { host?: { path?: string } }) =>
     createElement('div', { 'data-slot': 'mock-builder', 'data-path': host?.path ?? '' }),
   route: (p: string) => {
@@ -25,7 +26,7 @@ vi.mock('@hanzo/dev/builder', () => ({
   },
 }))
 vi.mock('./core', () => ({
-  DevHome: (props: { onConversation?: (id: string | null) => void }) => {
+  DevHome: (props: { onConversation?: (id: string | null) => void; onHandoff?: (e: unknown, prompt: string) => void }) => {
     captured.onConversation = props.onConversation ?? null
     return createElement('div', { 'data-slot': 'mock-dev-home' })
   },
@@ -51,7 +52,7 @@ vi.mock('./lib/host', () => ({
   },
 }))
 
-import { ChatList, DevInterior, DevList, environmentsOf, guestChat, isBuilderSubRoute, Scope } from './DevPane'
+import { ChatList, DevInterior, DevList, DevScope, environmentsOf, guestChat, isBuilderSubRoute, Scope, useScope } from './DevPane'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -61,6 +62,8 @@ afterEach(() => {
   captured.onOpenDev = null
   captured.navigated.length = 0
   session = true
+  window.sessionStorage.clear()
+  vi.unstubAllGlobals()
 })
 
 const host = { go: () => {}, path: '/dev' } as never
@@ -76,7 +79,7 @@ describe('Dev and Chat interior', () => {
   test('the thread list nests under Dev only once a Mac is in use; before that the shell lists its own', () => {
     expect(draw(dev(null), createElement(DevList, { host, path: '/dev' }))).toBe('')
   })
-  test('Dev without a local runtime and Library/Builder sub-routes render @hanzo/build Builder', () => {
+  test('Dev without a local runtime and Library/Builder sub-routes render @hanzo/dev/builder Builder', () => {
     expect(draw(dev(null), createElement(DevInterior, { host: { go: () => {}, path: '' } as never, path: '/dev', mode: 'dev' }))).toContain('data-slot="mock-builder"')
     expect(draw(dev(mac('m1')), createElement(DevInterior, { host: { go: () => {}, path: '-/artifacts' } as never, path: '/dev/artifacts', mode: 'dev' }))).toContain('data-slot="mock-builder"')
     expect(isBuilderSubRoute('-/artifacts')).toBe(true)
@@ -104,17 +107,53 @@ describe('guestChat', () => {
 
 describe('environments', () => {
   const t = (s: string) => s
-  test('Cloud is first and says it is not available yet; each linked Mac follows, available', () => {
-    const list = environmentsOf(t, [mac('mac1'), mac('mac2')], new Set())
-    expect(list.map((e) => e.id)).toEqual(['cloud', 'mac1', 'mac2'])
-    expect(list[0]).toMatchObject({ kind: 'cloud', available: false, note: 'Not available yet' })
-    expect(list[1]).toMatchObject({ kind: 'machine', available: true })
+  test('Cloud is available when host.token yields a bearer, and unavailable without one; each linked Mac follows, available', () => {
+    const unauthed = environmentsOf(t, [mac('mac1'), mac('mac2')], new Set())
+    expect(unauthed.map((e) => e.id)).toEqual(['cloud', 'mac1', 'mac2'])
+    expect(unauthed[0]).toMatchObject({ kind: 'cloud', available: false, note: 'Not available yet' })
+    expect(unauthed[1]).toMatchObject({ kind: 'machine', available: true })
+
+    const authed = environmentsOf(t, [mac('mac1')], new Set(), { token: () => 'jwt' })
+    expect(authed[0]).toMatchObject({ kind: 'cloud', available: true })
   })
   test('a Mac that would not pair is not offered again', () => {
     expect(environmentsOf(t, [mac('mac1'), mac('mac2')], new Set(['mac1'])).map((e) => e.id)).toEqual(['cloud', 'mac2'])
   })
   test('no linked Mac leaves Cloud alone, so the composer is still there', () => {
     expect(environmentsOf(t, [], new Set()).map((e) => e.id)).toEqual(['cloud'])
+  })
+  test('Cloud handoff leases a cell on demand via POST /v1/dev/sessions and navigates to /dev', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        const p = new URL(url).pathname
+        if (p === '/v1/machines') return Response.json({ machines: [] })
+        if (p === '/v1/dev/sessions') return Response.json({ id: 'cell-1', zap: 'https://cell.test/zap', sandbox: 'sb-1' })
+        return new Response('', { status: 404 })
+      }),
+    )
+    let seen: ReturnType<typeof useScope>
+    const Probe = () => {
+      seen = useScope()
+      return null
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const authedHost = { api: 'https://api.test', org: 'hanzo', token: () => 'jwt', path: '', go: () => {} } as never
+    await act(async () => {
+      root.render(createElement(DevScope, { active: true, path: '/chat', host: authedHost }, createElement(Probe)))
+    })
+    expect(seen?.runtime).toBeNull()
+    expect(seen?.environments[0]).toMatchObject({ id: 'cloud', available: true })
+    await act(async () => {
+      await seen?.handoff(seen.environments[0]!, 'Fix failing tests')
+    })
+    expect(seen?.runtime).toMatchObject({ kind: 'cell', id: 'cell-1', sandbox: 'sb-1' })
+    expect(captured.navigated).toEqual([{ address: '/dev', replace: false }])
+    expect(window.sessionStorage.getItem('hanzo.handoff.dev')).toBe(JSON.stringify({ prompt: 'Fix failing tests' }))
+    act(() => root.unmount())
+    container.remove()
   })
 })
 

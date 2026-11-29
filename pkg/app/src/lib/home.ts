@@ -37,7 +37,7 @@ export interface App {
  * Where a teammate is invited.
  *
  * IAM owns invitations and `@hanzo/iam` publishes no method that sends one, so
- * the invite LEAVES this surface for hanzo.id's own org members page rather
+ * the invite LEAVES this surface for hanzo.ai's own org members page rather
  * than this site growing an invite backend of its own. `Shell.tsx` states the
  * same address privately; it should read this one.
  */

@@ -23,7 +23,7 @@
 // asking a question.
 //
 // This file used to branch on `isAuthenticated` and hand a visitor a composer
-// whose only action was a trip to hanzo.id, captioned "Sign in to send". The
+// whose only action was a trip to sign-in, captioned "Sign in to send". The
 // branch is gone. If the gateway refuses an anonymous free turn, that answer
 // belongs in the thread where the reader can see it, not in a caption that
 // pre-emptively refuses on the gateway's behalf.

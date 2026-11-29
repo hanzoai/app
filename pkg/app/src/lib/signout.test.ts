@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ out: vi.fn(async () => {}), options: {} as { to?: string; everywhere?: boolean; issuer?: string } }))
 vi.mock('@hanzo/iam', () => ({ IAM: class {} }))
-vi.mock('@hanzo/iam/react', () => ({ useIam: () => ({ config: { serverUrl: 'https://hanzo.id' } }) }))
+vi.mock('@hanzo/iam/react', () => ({ useIam: () => ({ config: { serverUrl: 'https://hanzo.ai' } }) }))
 vi.mock('@hanzo/ui/auth', () => ({
   useSignOut: (options: { to?: string; everywhere?: boolean; issuer?: string }) => {
     state.options = options
@@ -264,6 +264,8 @@ describe('signing out', () => {
     // only on a sign-in origin, so Hanzo's own hosts end on hanzo.ai.
     expect(endsAt('https://api.hanzo.ai', 'hanzo.ai')).toBe('https://hanzo.ai')
     expect(endsAt('https://api.hanzo.ai', 'hanzo.app')).toBe('https://hanzo.ai')
+    expect(endsAt('https://hanzo.ai', 'hanzo.bot')).toBe('https://hanzo.ai')
+    // Passive legacy normalization: legacy hanzo.id serverUrl still resolves to https://hanzo.ai.
     expect(endsAt('https://hanzo.id', 'hanzo.bot')).toBe('https://hanzo.ai')
     // A brand with an issuer of its own ends there.
     expect(endsAt('https://lux.id', 'lux.network')).toBe('https://lux.id')

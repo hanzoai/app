@@ -63,21 +63,23 @@ export function api(): string {
  * `NEXT_PUBLIC_HANZO_IAM_URL` is the name — the one `.env.example` documents
  * and `AccountContext` already reads. `team.ts` read `NEXT_PUBLIC_HANZO_ID_URL`
  * instead, a name nothing sets, so pointing this app at another IAM would have
- * moved the account panel and left the invitation links behind on hanzo.id.
+ * moved the account panel and left the invitation links behind on production IAM.
  * Two spellings of one setting are indistinguishable from a working one until
  * the day it is changed.
  */
 /**
  * The identity origin, for IAM's own PAGES (/account, /join). IAM's API is asked
  * through the gateway, `api()`, which answers /v1/iam for every Hanzo origin, so
- * a browser on hanzo.ai sends nothing to the identity origin.
+ * a browser on hanzo.ai sends nothing to a separate identity origin.
  */
 export function iam(): string {
   if (onDevnet()) return IAM_DEV
   // Sign-in and IAM's pages live on the site itself (hanzo.ai/login), so with no origin named the
   // host's own site answers, and a page with neither is its own origin: never a literal host.
   const named = where().iam || where().site
-  return (named || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '')
+  const raw = (named || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '')
+  // Passive legacy allowlist: normalize legacy hanzo.id callers onto https://hanzo.ai.
+  return raw === 'https://hanzo.id' ? 'https://hanzo.ai' : raw
 }
 
 /**

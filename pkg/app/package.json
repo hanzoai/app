@@ -1,7 +1,7 @@
 {
   "name": "@hanzo/app",
-  "version": "0.3.204",
-  "description": "Hanzo's app: the shell and its apps (Home, Chat, Inbox, Contacts, Meet, Calendar, Drive, Board, Work, Bots), once, for every Hanzo surface.",
+  "version": "0.3.205",
+  "description": "Hanzo's app: the shell and its apps (Home, Chat, Inbox, Contacts, Meet, Calendar, Drive, Work, Bots), once, for every Hanzo surface.",
   "type": "module",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -75,7 +75,7 @@
   },
   "license": "Apache-2.0 OR MIT",
   "dependencies": {
-    "@hanzo/dev": "^4.1.0",
+    "@hanzo/dev": "^4.2.7",
     "@hanzo/glass": "workspace:*",
     "@hanzo/mod": "workspace:*",
     "@hanzo/machines": "workspace:*",
@@ -93,7 +93,7 @@
     "@hanzo/i18n": ">=0.5.5",
     "@hanzo/iam": ">=0.21.35",
     "@hanzo/logo": ">=1.0.26",
-    "@hanzo/studio": ">=0.1.24",
+    "@hanzo/studio": ">=0.2.5",
     "@hanzo/tabs": ">=0.1.20",
     "@hanzo/ui": ">=8.35.1",
     "@hanzo/usage": ">=0.1.18",

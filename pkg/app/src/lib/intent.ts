@@ -23,9 +23,9 @@ export function markSignupIntent(): void {
 /**
  * How this tab is signing in, written when the person commits to a way:
  * `email` (a new account), `password`, `code`, a provider's kind (`google`,
- * `github`), `hanzo.id` (IAM's own page), or `session` (a hanzo.id session,
+ * `github`), `hanzo.ai` (IAM's own page), or `session` (a hanzo.ai session,
  * asked silently). The callback's login and the first organization's sign-up
- * carry it as `method`; a sign-in that began nowhere on this site is `hanzo.id`.
+ * carry it as `method`; a sign-in that began nowhere on this site is `hanzo.ai`.
  */
 const METHOD = 'hz_signin_method'
 
@@ -33,15 +33,15 @@ export function markMethod(method: string): void {
   try {
     window.sessionStorage.setItem(METHOD, method)
   } catch {
-    /* private mode — the method reads as hanzo.id; never throw */
+    /* private mode — the method reads as hanzo.ai; never throw */
   }
 }
 
 export function signinMethod(): string {
   try {
-    return window.sessionStorage.getItem(METHOD) || 'hanzo.id'
+    return window.sessionStorage.getItem(METHOD) || 'hanzo.ai'
   } catch {
-    return 'hanzo.id'
+    return 'hanzo.ai'
   }
 }
 

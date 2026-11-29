@@ -176,7 +176,7 @@ function Frame({ children }: { children: ReactNode }) {
 export const inApp = (node: ReactNode): ReactNode =>
   createElement(
     IamProvider as never,
-    { config: { serverUrl: 'https://hanzo.id', clientId: 'hanzo-app' }, autoInit: false } as never,
+    { config: { serverUrl: 'https://hanzo.ai', clientId: 'hanzo-app' }, autoInit: false } as never,
     createElement(Frame, null, node),
   )
 

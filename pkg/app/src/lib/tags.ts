@@ -21,7 +21,6 @@ export const DOMAINS = [
   'hanzo.app',
   'hanzo.chat',
   'pay.hanzo.ai',
-  'hanzo.id',
   'hanzo.build',
   'docs.hanzo.ai',
   'platform.hanzo.ai',
@@ -37,7 +36,7 @@ export function attach(client: Analytics): void {
 
 /**
  * `url` with the visitor's identity on it when it leads to another Hanzo host
- * (hanzo.id, hanzo.app), so the journey across the hop is one visitor
+ * (hanzo.ai, hanzo.app), so the journey across the hop is one visitor
  * (@hanzo/event link). Any other address comes back as it was.
  */
 export function link(url: string): string {

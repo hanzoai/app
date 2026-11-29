@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({
-  iam: { isAuthenticated: true, user: { email: 'bob@hanzo.ai', name: 'bob' } as Record<string, string> | null, config: { serverUrl: 'https://hanzo.id', clientId: 'hanzo-app' } },
+  iam: { isAuthenticated: true, user: { email: 'bob@hanzo.ai', name: 'bob' } as Record<string, string> | null, config: { serverUrl: 'https://hanzo.ai', clientId: 'hanzo-app' } },
   named: null as { name: string; email: string } | null,
   here: false,
   leaving: vi.fn(async () => {}),
@@ -104,7 +104,7 @@ describe('being another account, and adding one', () => {
   }
 
   beforeEach(() => {
-    state.iam = { isAuthenticated: true, user: { email: 'bob@hanzo.ai', name: 'bob' }, config: { serverUrl: 'https://hanzo.id', clientId: 'hanzo-app' } }
+    state.iam = { isAuthenticated: true, user: { email: 'bob@hanzo.ai', name: 'bob' }, config: { serverUrl: 'https://hanzo.ai', clientId: 'hanzo-app' } }
     state.here = false
     state.url.mockClear()
     state.remembered.mockClear()
@@ -115,26 +115,30 @@ describe('being another account, and adding one', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  test('the list is the issuer\'s, or this origin\'s where it answers IAM itself; the reader is told from the rest', async () => {
+  test('the list is the issuer\'s, or this origin\'s where it answers IAM itself; legacy hanzo.id serverUrl normalizes to hanzo.ai', async () => {
     await mount()
-    expect(fetch).toHaveBeenCalledWith('https://hanzo.id/v1/iam/accounts', expect.anything())
+    expect(fetch).toHaveBeenCalledWith('https://hanzo.ai/v1/iam/accounts', expect.anything())
     expect(seen.accounts.map((a) => a.sub)).toEqual(['s1', 's2'])
     expect(seen.current?.sub).toBe('s1')
+    ;(fetch as ReturnType<typeof vi.fn>).mockClear()
+    state.iam = { isAuthenticated: true, user: { email: 'bob@hanzo.ai', name: 'bob' }, config: { serverUrl: 'https://hanzo.id', clientId: 'hanzo-app' } }
+    await mount()
+    expect(fetch).toHaveBeenCalledWith('https://hanzo.ai/v1/iam/accounts', expect.anything())
     state.here = true
     await mount()
     expect(fetch).toHaveBeenLastCalledWith('https://hanzo.ai/v1/iam/accounts', expect.anything())
   })
 
   test('signed out it reads nobody, unless the page asks who is signed in before anyone is; asked not to, even a reader\'s list is not read', async () => {
-    state.iam = { isAuthenticated: false, user: null, config: { serverUrl: 'https://hanzo.id', clientId: 'hanzo-app' } }
+    state.iam = { isAuthenticated: false, user: null, config: { serverUrl: 'https://hanzo.ai', clientId: 'hanzo-app' } }
     await mount()
     expect(fetch).not.toHaveBeenCalled()
     expect(seen.accounts).toEqual([])
     await mount(true)
-    expect(fetch).toHaveBeenCalledWith('https://hanzo.id/v1/iam/accounts', expect.anything())
+    expect(fetch).toHaveBeenCalledWith('https://hanzo.ai/v1/iam/accounts', expect.anything())
     expect(seen.accounts.map((a) => a.sub)).toEqual(['s1', 's2'])
     ;(fetch as ReturnType<typeof vi.fn>).mockClear()
-    state.iam = { isAuthenticated: true, user: { email: 'bob@hanzo.ai', name: 'bob' }, config: { serverUrl: 'https://hanzo.id', clientId: 'hanzo-app' } }
+    state.iam = { isAuthenticated: true, user: { email: 'bob@hanzo.ai', name: 'bob' }, config: { serverUrl: 'https://hanzo.ai', clientId: 'hanzo-app' } }
     await mount(false)
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -142,7 +146,7 @@ describe('being another account, and adding one', () => {
   test('being carol is IAM\'s current account made hers, then the sign-in naming her by subject, written down first', async () => {
     await mount()
     await act(async () => seen.switchTo(seen.accounts[1]))
-    expect(fetch).toHaveBeenCalledWith('https://hanzo.id/v1/iam/accounts', {
+    expect(fetch).toHaveBeenCalledWith('https://hanzo.ai/v1/iam/accounts', {
       method: 'PUT',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -167,7 +171,7 @@ describe('being another account, and adding one', () => {
     let ended = false
     await act(async () => { ended = await seen.leave(seen.accounts[1]) })
     expect(ended).toBe(true)
-    expect(fetch).toHaveBeenCalledWith('https://hanzo.id/v1/iam/oauth/logout', expect.objectContaining({ method: 'POST', credentials: 'include' }))
+    expect(fetch).toHaveBeenCalledWith('https://hanzo.ai/v1/iam/oauth/logout', expect.objectContaining({ method: 'POST', credentials: 'include' }))
     expect(new URLSearchParams(String(sent?.body)).get('logout_hint')).toBe('s2')
     expect(new URLSearchParams(String(sent?.body)).get('client_id'), 'the grant of this application goes with it').toBe('hanzo-app')
     expect(seen.accounts.map((a) => a.sub)).toEqual(['s1'])

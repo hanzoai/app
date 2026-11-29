@@ -100,7 +100,7 @@ export const BOOT = `try{var t=localStorage.getItem('${ACCESS}'),e=localStorage.
  * two pages ask IAM first, before drawing a form, with a POST that carries no
  * credential: @hanzo/iam `resume`, which IAM's single sign-on branch answers
  * with a code from the session, or refuses. A code signs the reader in with
- * nothing typed; a refusal draws the form. Nobody is sent to hanzo.id, and no
+ * nothing typed; a refusal draws the form. Sign-in stays on this origin, and no
  * frame is opened.
  *
  * ONCE PER TAB, then never again in it. Only a person's browser asks: a crawler

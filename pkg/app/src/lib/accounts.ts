@@ -149,11 +149,23 @@ export interface Accounts {
  * out it reads nothing, unless the page says to (`listing`: the account chooser asks
  * who is signed in on this browser before anyone is; false reads nothing at all).
  */
+function iamBase(serverUrl?: string): string {
+  if (!serverUrl) return ''
+  try {
+    const u = new URL(serverUrl)
+    // Passive legacy allowlist: normalize legacy hanzo.id callers onto https://hanzo.ai.
+    if (u.hostname === 'hanzo.id') return 'https://hanzo.ai'
+  } catch {
+    /* keep raw */
+  }
+  return serverUrl
+}
+
 export function useAccounts(listing?: boolean): Accounts {
   const { config, user, isAuthenticated } = useIam()
   const client = useClient()
   const [accounts, setAccounts] = useState<Account[]>([])
-  const base = here() ? window.location.origin : (config as { serverUrl?: string }).serverUrl || ''
+  const base = here() ? window.location.origin : iamBase((config as { serverUrl?: string }).serverUrl)
   const listed = listing ?? isAuthenticated
 
   useEffect(() => {

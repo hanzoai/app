@@ -6,8 +6,8 @@
 // gets the Chat surface, which answers on the free pool (Chat.tsx `sendAnon`).
 // With nothing open it is the composer ("Build what's next.": `DevHome`,
 // runnable with no environment: Cloud is plain chat on the account); a turn
-// aimed at a linked Mac (`GET /v1/sources`) hands over to that Mac's runtime
-// (`DevProvider` + `DevWorkspace`), a thread view with a dock beside it. The dock is Tabs' own panes for the
+// aimed at a linked Mac (`GET /v1/machines`) or a leased Cloud cell hands over
+// to that runtime (`DevProvider` + `DevWorkspace`), a thread view with a dock beside it. The dock is Tabs' own panes for the
 // runtime's sandbox (@hanzo/tabs `frameUrl`): the terminal, and the browser as
 // pixels with Watching / Take control (the screen page's own view-only switch,
 // as the bot computer's dialog drives it).
@@ -19,8 +19,8 @@ import type { DevEnvironment, DevRuntime } from '@hanzo/dev'
 import { useI18n } from '@hanzo/i18n/react'
 import { api } from './lib/api'
 import { bearer, hasSession } from './lib/session'
-import { machines } from './devRuntime'
-import { Builder, route, type Host } from '@hanzo/dev/builder'
+import { cell, machines, release, type RuntimeHost } from './devRuntime'
+import { Builder, DEV_HANDOFF, route, type Host } from '@hanzo/dev/builder'
 import { app, go, talk, TERMINALS } from './lib/host'
 import { createScrollAnchor, type ScrollAnchorHandle } from './lib/scrollAnchor'
 import { org as currentOrg } from './lib/session'
@@ -90,13 +90,27 @@ export function Dock({ runtime, thread }: { runtime: DevRuntime; thread: string 
   )
 }
 
-/** Where a turn can run: Cloud first (plain chat on the account; sandbox sessions are not there yet), then each linked Mac that would pair. */
-export const environmentsOf = (t: (s: string) => string, linked: readonly DevRuntime[], skip: ReadonlySet<string>): readonly DevEnvironment[] => [
-  { id: 'cloud', kind: 'cloud', label: t('Cloud'), available: false, note: t('Not available yet') },
-  ...linked
-    .filter((m) => !skip.has(m.id))
-    .map((m): DevEnvironment => ({ id: m.id, kind: 'machine', label: m.label, available: true, runtime: m })),
-]
+/** Where a turn can run: Cloud first (available when the host has an authenticated token reader), then each linked Mac that would pair. */
+export const environmentsOf = (
+  t: (s: string) => string,
+  linked: readonly DevRuntime[],
+  skip: ReadonlySet<string>,
+  host?: RuntimeHost | null,
+): readonly DevEnvironment[] => {
+  const cloudAvailable = Boolean(host?.token?.())
+  return [
+    {
+      id: 'cloud',
+      kind: 'cloud',
+      label: t('Cloud'),
+      available: cloudAvailable,
+      ...(cloudAvailable ? {} : { note: t('Not available yet') }),
+    },
+    ...linked
+      .filter((m) => !skip.has(m.id))
+      .map((m): DevEnvironment => ({ id: m.id, kind: 'machine', label: m.label, available: true, runtime: m })),
+  ]
+}
 
 const CHOSEN = 'hanzo.dev.environment'
 const remembered = (): string | null => {
@@ -112,16 +126,24 @@ const remember = (id: string): void => {
   } catch {}
 }
 
+function storeHandoffPrompt(prompt: string): void {
+  const text = prompt.trim()
+  if (!text) return
+  try {
+    window.sessionStorage.setItem(DEV_HANDOFF, JSON.stringify({ prompt: text }))
+  } catch {}
+}
+
 /** What the scope gives the sidebar's list and the interior. */
 interface Dev {
-  /** The Mac the Dev core is mounted on, null until a turn went to one or a thread of one is open. */
+  /** The Mac or leased Cloud cell the Dev core is mounted on, null until a turn went to one or a thread of one is open. */
   runtime: DevRuntime | null
   environments: readonly DevEnvironment[]
   environment: string | null
   choose: (id: string) => void
-  /** A turn for a Mac: mount its runtime. */
-  handoff: (environment: DevEnvironment, prompt: string) => void
-  /** The Mac would not pair: it is not offered again this session. */
+  /** A turn for a Mac or Cloud cell: mount its runtime (leasing Cloud on demand) and open Dev with `prompt`. */
+  handoff: (environment: DevEnvironment, prompt: string) => Promise<void> | void
+  /** The runtime would not pair: it is not offered again this session. */
   fail: (runtime: DevRuntime) => void
 }
 
@@ -130,9 +152,21 @@ export const Scope = createContext<Dev | undefined>(undefined)
 /**
  * Finds the person's linked Macs once Dev or Chat is entered and keeps the environment they chose.
  * The Dev core's provider wraps everything that draws it (the sidebar's thread list and the interior
- * share one connection) only once a Mac is in use; before that the composer needs no connection.
+ * share one connection) only once a Mac or Cloud cell is in use; before that `<Builder>` is the default `/dev` surface.
  */
-export function DevScope({ active, path, children }: { active: boolean; path: string; children: ReactNode }) {
+export function DevScope({
+  active,
+  path,
+  host = null,
+  onGo,
+  children,
+}: {
+  active: boolean
+  path: string
+  host?: Host | null
+  onGo?: (address: string, replace?: boolean) => void
+  children?: ReactNode
+}) {
   const { t } = useI18n()
   const [on, setOn] = useState(active)
   useEffect(() => {
@@ -142,18 +176,26 @@ export function DevScope({ active, path, children }: { active: boolean; path: st
   const [skip, setSkip] = useState<ReadonlySet<string>>(() => new Set())
   const [chosen, setChosen] = useState<string | null>(null)
   const [using, setUsing] = useState<DevRuntime | null>(null)
+  const usingRef = useRef<DevRuntime | null>(null)
+  usingRef.current = using
+  useEffect(() => {
+    return () => {
+      if (usingRef.current) void release(usingRef.current, host)
+    }
+  }, [host])
   useEffect(() => {
     if (!on) return
     const ctl = new AbortController()
-    void machines(ctl.signal).then((m) => !ctl.signal.aborted && setLinked(m))
+    void machines(ctl.signal, host).then((m) => !ctl.signal.aborted && setLinked(m))
     setChosen(remembered())
     return () => ctl.abort()
-  }, [on])
-  const environments = environmentsOf(t, linked, skip)
+  }, [on, host])
+  const environments = environmentsOf(t, linked, skip, host)
   const environment = environments.some((e) => e.id === chosen) ? chosen : 'cloud'
   // A thread of a Mac is open (a reload, a shared link): the first Mac that is there.
   const open = REF.test(path)
   const runtime = using ?? (open ? (linked.find((m) => !skip.has(m.id)) ?? null) : null)
+  const nav = onGo ?? ((address: string, replace?: boolean) => go(address, replace))
   const dev: Dev = {
     runtime,
     environments,
@@ -162,10 +204,28 @@ export function DevScope({ active, path, children }: { active: boolean; path: st
       remember(id)
       setChosen(id)
     },
-    handoff: (e, _prompt) => e.runtime && setUsing(e.runtime),
+    handoff: async (e, prompt) => {
+      storeHandoffPrompt(prompt)
+      if (e.runtime) {
+        setUsing(e.runtime)
+        if (!path.startsWith('/dev')) nav(app(''))
+        return
+      }
+      if (e.kind === 'cloud') {
+        const leased = await cell(host)
+        if (leased) setUsing(leased)
+        if (path !== app('')) nav(app(''))
+      }
+    },
     fail: (r) => {
       setSkip((prev) => new Set(prev).add(r.id))
-      setUsing((u) => (u?.id === r.id ? null : u))
+      setUsing((u) => {
+        if (u?.id === r.id) {
+          void release(u, host)
+          return null
+        }
+        return u
+      })
     },
   }
   return (
@@ -189,7 +249,7 @@ const MISROUTED_CHAT = /^\/dev\/(?:projects\/)?chat\/(t-[^/]+)\/?$/
 const CHAT_BUILDER_PATH = /^\/?(?:projects\/)?chat\/t-[^/]+\/?$/
 
 /**
- * Whether `devPath` targets a @hanzo/build screen (Projects, Issues, Templates, Library/Artifacts,
+ * Whether `devPath` targets a @hanzo/dev/builder screen (Projects, Issues, Templates, Library/Artifacts,
  * Scheduled tasks, Customize, Sync, MCP, Project/Repo detail, or legacy run). Never treats a chat
  * thread (`chat/t-...`) as a Dev project/repository slug.
  */

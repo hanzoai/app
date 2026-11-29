@@ -51,11 +51,14 @@ describe('a page on a devnet host talks to the devnet only', () => {
     expect(IAM_DEV).toBe('https://id-dev.hanzo.ai')
   })
 
-  test('a production address the build stated does not reach a devnet page', () => {
-    configure({ api: 'https://api.hanzo.ai', iam: 'https://hanzo.id' })
+  test('a production address the build stated does not reach a devnet page, and legacy hanzo.id normalizes to hanzo.ai', () => {
+    configure({ api: 'https://api.hanzo.ai', iam: 'https://hanzo.ai' })
     at('app-dev.hanzo.ai')
     expect(api()).toBe(API_DEV)
     expect(iam()).toBe(IAM_DEV)
+    at('hanzo.bot')
+    configure({ api: 'https://api.hanzo.ai', iam: 'https://hanzo.id' })
+    expect(iam()).toBe('https://hanzo.ai')
   })
 })
 

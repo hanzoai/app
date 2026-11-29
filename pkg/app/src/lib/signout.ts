@@ -6,8 +6,8 @@
  * answered on this origin where it answers them (universe static-sites
  * `iam-on-hanzo-ai`): that is also where IAM keeps its session cookie, so the
  * session a person signs in with here is the one a later visit finds, and the
- * one sign-out ends. Nobody is sent to hanzo.id to sign in; a plain sign-out
- * passes through its end-session page on the way out (`useSignOut`).
+ * one sign-out ends. Sign-in stays on this origin; a plain sign-out
+ * passes through hanzo.ai's end-session page on the way out (`useSignOut`).
  */
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
@@ -54,7 +54,7 @@ const loopback = (hostname: string): boolean =>
  * The end-session page a sign-out everywhere leaves through: hanzo.ai's, the
  * origin every Hanzo site signs in on and so the one holding the person's session.
  * IAM ends the session there and walks the issuer's other sign-in origins
- * (hanzo.id, hanzo.market) by the request's own Host, so the page has to be one of
+ * (including legacy hanzo.id and hanzo.market) by the request's own Host, so the page has to be one of
  * them: the configured `serverUrl` (api.hanzo.ai, where the token calls go) is
  * none, and an end-session there ends nothing past it. A brand with an issuer of
  * its own ends on that issuer; a dev server on this machine ends here ('').
@@ -63,6 +63,7 @@ export function endsAt(serverUrl: string, hostname: string): string {
   if (loopback(hostname)) return ''
   try {
     const host = new URL(serverUrl).hostname
+    // Passive legacy allowlist: normalize legacy hanzo.id callers onto canonical SIGNIN (https://hanzo.ai).
     if (host === 'api.hanzo.ai' || host === 'hanzo.id' || host === 'hanzo.ai') return SIGNIN
   } catch {
     return ''
@@ -161,7 +162,7 @@ export async function signingOut(finish: () => Promise<void>): Promise<boolean> 
  *
  * AND EVERY SIGN-IN ORIGIN (D3). A plain sign-out ends through hanzo.ai's
  * end-session page (`endsAt`, passed to @hanzo/ui 8.31 as `issuer`), which ends
- * the session there and on hanzo.id and hanzo.market too, as well as this
+ * the session there and across the issuer's other sign-in origins too, as well as this
  * origin's. A sign-out with its own `to` is the account chooser's, which must stay
  * on the request in flight, so it ends here only (an empty issuer).
  */

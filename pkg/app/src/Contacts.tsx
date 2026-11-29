@@ -664,7 +664,7 @@ function Pill({
  * The other way in is `POST /v1/iam/users`, which takes the password the person
  * will sign in with — so adding a colleague would mean choosing their
  * credential and then telling it to them. An invitation is a code they redeem
- * on hanzo.id under a password only they ever see.
+ * on hanzo.ai under a password only they ever see.
  *
  * The link is the deliverable. Nothing here sends mail: no route on the
  * platform mails an invitation, so this hands over the address instead of

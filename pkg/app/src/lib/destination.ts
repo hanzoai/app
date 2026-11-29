@@ -1,8 +1,8 @@
 /**
  * Where a sign-in comes back to, decided in ONE place.
  *
- * Signing in is a round trip through another origin: the browser leaves for
- * hanzo.id's /authorize and returns to /auth/callback, and nothing about that
+ * Signing in is a round trip through IAM: the browser leaves for
+ * hanzo.ai's /authorize and returns to /auth/callback, and nothing about that
  * return says which page the person was reading when they started. So the page
  * is written down on the way out and read back on the way in. One writer (the
  * header's Sign in), one reader (the callback), read-once.
@@ -103,7 +103,7 @@ export function recognize(): void {
 /**
  * The page a signed-out reader is sent to when nothing says which: /login for
  * a browser that has signed in here, /signup for a stranger, who has no
- * password to type. Both ask hanzo.id first and link to each other.
+ * password to type. Both ask hanzo.ai's IAM session first and link to each other.
  */
 export function door(): string {
   try {

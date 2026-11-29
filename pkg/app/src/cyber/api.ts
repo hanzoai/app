@@ -1,7 +1,7 @@
 /**
  * Native Hanzo Cloud API client for `/v1/cyber/*`.
  *
- * Authenticates every request with the reader's standard Hanzo IAM (`hanzo.id`)
+ * Authenticates every request with the reader's standard Hanzo IAM (`hanzo.ai`)
  * bearer token and active organization header (`X-Org-Id`). Never uses a separate
  * Python backend or bespoke authentication.
  */

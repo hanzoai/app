@@ -14,7 +14,7 @@
 // and the pane read that one answer.
 //
 // Every section that has a screen RENDERS IT HERE. Account, billing and usage
-// are not links out to hanzo.id, billing.hanzo.ai and platform.hanzo.ai, because
+// are not links out to separate identity, billing.hanzo.ai and platform.hanzo.ai sites, because
 // the surface is already packaged — @hanzo/usage carries the one usage panel
 // every Hanzo product renders, @hanzo/iam carries the identity, and lib/plans
 // carries the ladder. A row leaves this surface only when what it opens

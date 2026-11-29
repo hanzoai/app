@@ -534,7 +534,7 @@ function outage(wrong: unknown): boolean {
  *
  * IAM owns every credential, so this gate draws no form of its own: it sends
  * the reader to this site's sign-in (destination.ts `enter`), which asks
- * hanzo.id for a session first and draws IAM's form only when there is none.
+ * hanzo.ai for a session first and draws IAM's form only when there is none.
  * `Shell` wrote the address down on mount, so the sign-in returns to this page,
  * `?q=` included.
  */

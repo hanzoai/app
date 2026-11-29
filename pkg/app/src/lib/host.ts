@@ -26,7 +26,7 @@ export const WORKSPACE = 'https://hanzo.team'
 /**
  * The workspace, signed in. hanzo.team keeps its own session (its own origin's
  * storage), so a reader signed in here arrives there signed out and is shown the
- * landing. `?signin` asks it to start the sign-in on arrival instead; hanzo.id
+ * landing. `?signin` asks it to start the sign-in on arrival instead; hanzo.ai
  * answers at once for a browser already signed in there, so the reader lands in
  * the workspace with nothing to press.
  */
@@ -34,7 +34,7 @@ export const ENTRY = `${WORKSPACE}/?signin`
 
 /**
  * Where a business signs up for Hanzo Team: hanzo.team's /start. Email or a
- * provider at hanzo.id, then the team's name, invitations and seats, then the
+ * provider at hanzo.ai, then the team's name, invitations and seats, then the
  * Team plan's checkout — on the workspace's own origin, which is where the new
  * team's session has to live.
  */
@@ -46,8 +46,8 @@ export const TABS = 'https://tabs.hanzo.ai'
 /**
  * THE APP'S ADDRESSES ARE PATHS, in two modes at two roots. Chat is /chat, a
  * new conversation, and /chat/<id> one of the reader's. Dev is /dev, Dev's New,
- * and every place of @hanzo/build's builder is a path under it, written and
- * read by `href`/`parse` (@hanzo/build/route): /dev/run/<id>, /dev/projects,
+ * and every place of @hanzo/dev/builder's builder is a path under it, written and
+ * read by `href`/`parse` (@hanzo/dev/route): /dev/run/<id>, /dev/projects,
  * /dev/projects/<org>/<repo> a repository, /dev/projects/<slug> a deployed
  * site, /dev/issues, /dev/artifacts, /dev/templates, /dev/automations[/<id>],
  * /dev/machines, /dev/environments, /dev/customize[/<tab>], /dev/plans. The

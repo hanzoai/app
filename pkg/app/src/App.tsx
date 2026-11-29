@@ -503,7 +503,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
         {/* The person's preferences, read once for Chat and Dev: the side panel's width is one of them. */}
         <PrefsProvider>
           <UsageProvider>
-            <DevScope active={mode === 'dev' || mode === 'chat'} path={here}>
+            <DevScope active={mode === 'dev' || mode === 'chat'} path={here} host={host}>
         {/* The floor runs under the bar where there is one, so the window is one ground. */}
         <YStack
           ref={windowRef}

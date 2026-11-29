@@ -390,7 +390,7 @@ are.
 **IAM's API is the gateway's.** `api()` (api.hanzo.ai on every Hanzo host) answers
 `/v1/iam/*`, so the account door (`lib/account.tsx`), the host's account and the
 appearance account (`host.tsx`, `look.tsx`) ask it there; a browser on hanzo.ai
-sends nothing to hanzo.id. `iam()` is the identity origin and only names IAM's own
+sends nothing to a separate identity host. `iam()` is the identity origin (`https://hanzo.ai`) and only names IAM's own
 pages (/account, /account/security, /join, the org switcher's link out).
 
 **Where each host signs in** (`lib/host.ts`). `answers()`: hanzo.ai (and testnet,
@@ -427,7 +427,7 @@ card around the rows: hanzo.ai's Sheet), `refusal` and `note`. `Others`
 accounts, Add account, Sign out of this one alone, and Sign out of all accounts
 (Log out with one); `pick` and `add` replace lib/accounts' own for a site whose
 sign-in page is its own (a switch through `getSigninUrl` goes to the SDK's
-`serverUrl`, which is hanzo.id for hanzo.market). A site that answers IAM on its
+`serverUrl`, `https://hanzo.ai`). A site that answers IAM on its
 own origin says so with `configure({ answers: (hostname) => boolean })` (where.ts):
 `lib/signout` `here()` is then true there, so lib/accounts reads `/v1/iam/accounts`
 from the page's origin and `useClient` posts the credential calls there. hanzo.ai
@@ -437,7 +437,7 @@ own menu (Header.tsx) and the Accounts section keep their markup.
 
 ## Dev on Hanzo Desktop: This computer, and a site to redesign
 
-`dev.tsx` hands @hanzo/build's Dev what only the desktop window has, as `Host.local` and `Host.site`; a browser
+`dev.tsx` hands @hanzo/dev/builder's Dev what only the desktop window has, as `Host.local` and `Host.site`; a browser
 page gets neither (`isTauri()` is false), and Dev offers the cloud workspace and the org's machines only.
 
 - `lib/local-fs.ts` `desktopLocal()`: the folders the window opened, its folder dialog, a run of the `dev` agent

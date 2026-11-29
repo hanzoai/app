@@ -14,12 +14,11 @@ describe('what Chat does', () => {
     }
   })
 
-  test('hands Dev every effort it offers, Auto, Low (Fast), High and Max, in Chat’s order and words', () => {
+  test('hands Dev every effort it offers, unified across all 8 reasoning steps in Chat’s order and words', () => {
     const dev = DEV.map((e) => e.id)
-    expect(dev).toEqual(['auto', 'low', 'high', 'max']) // Low/Fast added for Dev: a Fast mode for coding
-    // Same labels as Chat's, except Dev calls Low "Fast"; the notes are each side's own wording, so are not compared.
-    expect(EFFORTS.filter((s) => dev.includes(s.id as never)).map((s) => [s.id, s.id === 'low' ? 'Fast' : s.label])).toEqual(DEV.map((e) => [e.id, e.label]))
-    expect(EFFORTS.map((s) => shared(s.id))).toEqual(['auto', null, null, 'low', null, 'high', null, 'max'])
+    expect(dev).toEqual(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+    expect(EFFORTS.map((s) => [s.id, s.label])).toEqual(DEV.map((e) => [e.id, e.label]))
+    expect(EFFORTS.map((s) => shared(s.id))).toEqual(['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
   })
 
   test('resets an effort kept under an older default to auto, and persists a chosen effort', () => {

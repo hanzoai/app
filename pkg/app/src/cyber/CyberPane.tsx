@@ -3,7 +3,7 @@
 /**
  * Hanzo Cyber — Native TypeScript `@hanzo/gui` autonomous cyber operations console.
  *
- * Backed entirely by Hanzo Cloud (`/v1/cyber/*`) and secured by Hanzo IAM (`hanzo.id`)
+ * Backed entirely by Hanzo Cloud (`/v1/cyber/*`) and secured by Hanzo IAM (`hanzo.ai`)
  * plus the `beta.cyber` alpha flag (auto-enabled for Hanzo orgs and SuperAdmins).
  * Zero Python control backend; zero iframes; strictly monochrome `@hanzo/gui` + `@hanzo/ui`.
  */

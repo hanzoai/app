@@ -3,7 +3,7 @@
 //
 //   local    the host's own Dev (where().runtime): Hanzo Desktop's computer.
 //   machine  a computer they linked with `hanzo link` (Hanzo Link): the first of
-//            GET /v1/sources that is online and publishes a ZAP endpoint.
+//            GET /v1/machines that is online and publishes a ZAP endpoint.
 //   cell     their cloud sandbox: POST /v1/dev/sessions leases it and answers
 //            { id, label, zap, sandbox } (HIP-1330); DELETE /v1/dev/sessions/:id
 //            releases it. A lease creates state, so it is asked for only when no
@@ -18,13 +18,19 @@ import { api } from './lib/api'
 import { bearer } from './lib/session'
 import { where } from './where'
 
-/** A linked computer, as `GET /v1/sources` lists it (Hanzo Link). */
-interface Source {
+/** A linked computer, as `GET /v1/machines` lists it (Hanzo Link). */
+interface MachineRow {
   id: string
-  kind: string
+  kind?: string
   name?: string
   state?: string
   zap?: string
+}
+
+export interface RuntimeHost {
+  api?: string
+  org?: string | null
+  token?: () => string | null
 }
 
 interface Lease {
@@ -36,52 +42,57 @@ interface Lease {
 
 const origin = (host: string): string => (/^https?:\/\//.test(host) ? host : `https://${host}`)
 
-const headers = (): HeadersInit | null => {
-  const token = bearer()
-  return token ? { Authorization: `Bearer ${token}` } : null
+const headers = (host?: RuntimeHost | null): HeadersInit | null => {
+  const tok = host?.token?.() ?? bearer()
+  if (!tok) return null
+  return host?.org ? { Authorization: `Bearer ${tok}`, 'X-Org-Id': host.org } : { Authorization: `Bearer ${tok}` }
 }
 
-async function call<T>(method: string, path: string, signal?: AbortSignal): Promise<T | null> {
-  const auth = headers()
+async function call<T>(method: string, path: string, signal?: AbortSignal, host?: RuntimeHost | null): Promise<T | null> {
+  const auth = headers(host)
   if (!auth) return null
+  const base = (host?.api ?? api()).replace(/\/+$/, '')
   try {
-    const res = await fetch(`${api()}${path}`, { method, headers: auth, cache: 'no-store', signal })
+    const res = await fetch(`${base}${path}`, { method, headers: auth, cache: 'no-store', signal })
     return res.ok ? ((await res.json()) as T) : null
   } catch {
     return null
   }
 }
 
-const token = async (): Promise<string> => bearer() ?? ''
+const tokenFor = (host?: RuntimeHost | null) => async (): Promise<string> => host?.token?.() ?? bearer() ?? ''
 
 /** The linked machines, online, that a browser can reach over ZAP (https; WebTransport has no plain http). Reads only; nothing is leased. */
-export async function machines(signal: AbortSignal): Promise<readonly DevRuntime[]> {
-  const found = await call<{ sources?: Source[] }>('GET', '/v1/sources', signal)
-  return (found?.sources ?? [])
+export async function machines(signal?: AbortSignal, host?: RuntimeHost | null): Promise<readonly DevRuntime[]> {
+  const found = await call<{ machines?: MachineRow[]; sources?: MachineRow[] }>('GET', '/v1/machines', signal, host)
+  return (found?.machines ?? found?.sources ?? [])
     .filter((m) => m.zap && m.state === 'online' && origin(m.zap).startsWith('https:'))
-    .map((m) => ({ kind: 'machine', id: m.id, label: m.name ?? m.id, zap: origin(m.zap as string), token }))
+    .map((m) => ({ kind: 'machine', id: m.id, label: m.name ?? m.id, zap: origin(m.zap as string), token: tokenFor(host) }))
 }
 
 /** The host's own Dev first, then a linked machine, else a leased cloud cell, else null. `skip` names runtimes that would not pair this session. */
-export async function resolveRuntime(signal: AbortSignal, skip: ReadonlySet<string> = new Set()): Promise<DevRuntime | null> {
+export async function resolveRuntime(signal: AbortSignal, skip: ReadonlySet<string> = new Set(), host?: RuntimeHost | null): Promise<DevRuntime | null> {
   const local = await where().runtime?.().catch(() => null)
   if (local && !skip.has(local.id)) return local
-  const linked = (await machines(signal)).find((m) => !skip.has(m.id))
+  const linked = (await machines(signal, host)).find((m) => !skip.has(m.id))
   if (linked) return linked
-  return cell(signal)
+  return cell(signal, host)
 }
 
-/** A cloud cell, leased: null when `/v1/dev/sessions` is not there or refuses. */
-export async function cell(signal: AbortSignal): Promise<DevRuntime | null> {
-  const lease = await call<Lease>('POST', '/v1/dev/sessions', signal)
+/** A cloud cell, leased: null when `/v1/dev/sessions` is not there or refuses. Accepts `(signal?, host?)` or `(host)`. */
+export async function cell(signalOrHost?: AbortSignal | RuntimeHost | null, maybeHost?: RuntimeHost | null): Promise<DevRuntime | null> {
+  const isSig = signalOrHost instanceof AbortSignal
+  const signal = isSig ? signalOrHost : undefined
+  const host = isSig ? maybeHost : signalOrHost
+  const lease = await call<Lease>('POST', '/v1/dev/sessions', signal, host)
   return lease?.zap
-    ? { kind: 'cell', id: lease.id, label: lease.label ?? 'Hanzo cloud', zap: origin(lease.zap), token, sandbox: lease.sandbox }
+    ? { kind: 'cell', id: lease.id, label: lease.label ?? 'Hanzo cloud', zap: origin(lease.zap), token: tokenFor(host), sandbox: lease.sandbox }
     : null
 }
 
 /** Gives a cell back; a machine is never ours to release. */
-export const release = (runtime: DevRuntime): Promise<unknown> =>
-  runtime.kind === 'cell' ? call('DELETE', `/v1/dev/sessions/${encodeURIComponent(runtime.id)}`) : Promise.resolve()
+export const release = (runtime: DevRuntime, host?: RuntimeHost | null): Promise<unknown> =>
+  runtime.kind === 'cell' ? call('DELETE', `/v1/dev/sessions/${encodeURIComponent(runtime.id)}`, undefined, host) : Promise.resolve()
 
 /**
  * `runtime` is undefined while it is being found, null when there is none. `fail` is for a runtime
