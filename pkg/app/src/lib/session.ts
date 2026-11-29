@@ -251,6 +251,9 @@ export function own(sub: string | undefined): void {
     if (store.getItem(WHO) === (sub ?? null)) return
     for (const key of Object.keys(store))
       if (key.startsWith('hanzo') && !kept(key)) store.removeItem(key)
+    // The last person's unsent words this tab kept (pane.ts drafts) go with them.
+    const tab = window.sessionStorage
+    for (const key of Object.keys(tab)) if (key.startsWith(DRAFTS)) tab.removeItem(key)
     if (sub) store.setItem(WHO, sub)
     else store.removeItem(WHO)
   } catch {
@@ -475,6 +478,9 @@ export function renew(): void {
 
 /** Fired on `window` when the organization this browser works in changes. */
 export const ORG = 'hanzo:org'
+
+/** Where this tab keeps each unsent draft (pane.ts), `DRAFTS` + subject:org:conversation; `own` clears them. */
+export const DRAFTS = 'hanzo.draft:'
 
 /**
  * Work in this organization from now on: the SDK's selection, announced. A choice

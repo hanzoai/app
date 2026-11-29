@@ -648,7 +648,7 @@ catalog files under Enso or Zen (`house`).
   or a pull back out; the strip's full-screen button puts the panel over the
   window and Escape returns. A drag writes two elements a frame, no React commit.
   An answer that finishes writing a page while the panel is open opens it there.
-- `pane.ts` holds only what goes with the next message: files and refusals, and the unsent draft (`useDraft`), per conversation and outside React, so a draft survives a visit to Dev or Design and back. The draft is also written to this tab's sessionStorage (`hanzo.draft:<subject>:<org>:<conversation>`), because switching workspace reloads the page: a draft survives a switch and is there on coming back, and is only ever shown to its own person in its own workspace (pane.draft.test.ts). A file whose upload failed keeps the bytes it was picked from (`retry`) and its chip offers Retry.
+- `pane.ts` holds only what goes with the next message: files and refusals, and the unsent draft (`useDraft`), per conversation and outside React, so a draft survives a visit to Dev or Design and back. The draft is also written to this tab's sessionStorage (`DRAFTS` + `<subject>:<org>:<conversation>`), because switching workspace reloads the page: a draft survives a switch and is there on coming back, and is only ever shown to its own person in its own workspace. Until both are known (signed out; several organizations and none picked yet) it is kept in memory only and carried onto its shelf once they are. lib/session `own` clears this tab's drafts when the person changes or signs out, as it clears the last person's localStorage (pane.draft.test.ts). A file whose upload failed keeps the bytes it was picked from (`retry`) and its chip offers Retry.
 
 ## Agents
 
