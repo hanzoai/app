@@ -445,9 +445,10 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
     }
   })
 
-  test('on a phone, a conversation in the drawer’s Recents reopens it: the window moves to /chat/<id>', async () => {
-    // UX 031 (hanzo-inc/app issue 360): find and reopen a conversation on a phone. The
-    // window's `go` (App `move`) is the move that closes the drawer and takes its history entry (Drawer.test).
+  test('on a phone, a conversation tapped in the drawer’s Recents is sent to /chat/<id>', async () => {
+    // UX 031 (hanzo-inc/app issue 360): find and reopen a conversation on a phone. App passes its
+    // `move` as this `go`; for a place of the app it departs the drawer, which closes it (Drawer.test).
+    // The row's own press reaching `onOpen` is Recents.test's.
     const moved: string[] = []
     const box = document.body.appendChild(document.createElement('div'))
     const root = createRoot(box)
