@@ -67,4 +67,14 @@ describe('the apps in beta', () => {
     for (const b of BETAS) if (b.href) expect(b.href).toMatch(/^(https:\/\/|\/)/)
     expect(BETAS.find((b) => b.id === 'sign')).toMatchObject({ name: 'eSign', href: 'https://esign.hanzo.ai' })
   })
+
+  it('points console modules (erp, company, search, models, cloud) to live console.hanzo.ai URLs and tasks to /board', () => {
+    const hrefOf = (id: string) => BETAS.find((b) => b.id === id)?.href
+    expect(hrefOf('erp')).toBe('https://console.hanzo.ai/erp')
+    expect(hrefOf('company')).toBe('https://console.hanzo.ai/company')
+    expect(hrefOf('search')).toBe('https://console.hanzo.ai/search')
+    expect(hrefOf('models')).toBe('https://console.hanzo.ai/models')
+    expect(hrefOf('cloud')).toBe('https://console.hanzo.ai')
+    expect(hrefOf('tasks')).toBe('/board')
+  })
 })
