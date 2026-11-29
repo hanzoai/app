@@ -19,6 +19,7 @@ import ROUTES from './routes.json' with { type: 'json' }
 import { href, parse, path, route, SESSION, SLUG } from '@hanzo/dev/route'
 import { site } from '../where'
 import { BETAS } from './betas'
+import { BETA_APP_IDS } from './catalog99'
 
 /** The workspace's own address. */
 export const WORKSPACE = 'https://hanzo.team'
@@ -109,7 +110,7 @@ export const cyber = (at?: string): string => {
   return !clean || clean === 'overview' ? CYBER : `${CYBER}/${clean}`
 }
 
-export const SCIENCE_SUBROUTES = ['overview', 'studies', 'autonomy', 'machines', 'schedules'] as const
+export const SCIENCE_SUBROUTES = ['overview', 'studies', 'autonomy', 'machines', 'schedules', 'evolution'] as const
 export type ScienceSubroute = (typeof SCIENCE_SUBROUTES)[number]
 
 /** Science at `/science` (`overview`) or `/science/<tab>`. */
@@ -210,7 +211,7 @@ export type Place =
   | { mode: 'research'; tab?: ScienceSubroute }
   | { mode: 'cyber'; tab?: CyberSubroute }
   | { mode: 'learn'; slug: string | null }
-  | { mode: 'beta' }
+  | { mode: 'beta'; app?: string }
   | { mode: 'hosted'; id: string }
 
 /** /chat/shared is a page of its own, where a chat shared by link is read (lib/share.ts). */
@@ -234,7 +235,7 @@ export function place(pathname: string): Place | null {
   if (p === STUDIO || p.startsWith(`${STUDIO}/`)) return { mode: 'studio', at: p.slice(STUDIO.length + 1) }
   if (p === DESIGN || p.startsWith(`${DESIGN}/`)) return { mode: 'design', at: p.slice(DESIGN.length + 1) }
   if (p === FLOW || p.startsWith(`${FLOW}/`)) return { mode: 'flow', at: p.slice(FLOW.length + 1) }
-  if (p === TERMINALS) return { mode: 'tabs' }
+  if (p === TERMINALS || p === '/terminal' || p === '/terminals') return { mode: 'tabs' }
   if (p === RESEARCH || p.startsWith(`${RESEARCH}/`) || p === SCIENCE || p.startsWith(`${SCIENCE}/`)) {
     const rest = p.startsWith(`${SCIENCE}/`)
       ? p.slice(SCIENCE.length + 1)
@@ -243,7 +244,7 @@ export function place(pathname: string): Place | null {
         : ''
     const sub = rest.split('/')[0]?.toLowerCase() ?? ''
     if (sub === 'experiments') return { mode: 'research', tab: 'studies' }
-    if (sub === 'studies' || sub === 'autonomy' || sub === 'machines' || sub === 'schedules' || sub === 'overview') {
+    if (sub === 'studies' || sub === 'autonomy' || sub === 'machines' || sub === 'schedules' || sub === 'evolution' || sub === 'overview') {
       return sub === 'overview' ? { mode: 'research' } : { mode: 'research', tab: sub }
     }
     return { mode: 'research' }
@@ -278,7 +279,15 @@ export function place(pathname: string): Place | null {
     const id = p.slice(HOSTED.length + 1)
     return inside(id) ? { mode: 'hosted', id } : null
   }
-  if (!p.startsWith(`${CHAT}/`)) return null
+  if (!p.startsWith(`${CHAT}/`)) {
+    // Canonical 99-app beta slugs (`/<id>`, e.g. `/docs`, `/sheets`, `/maps`) open
+    // focused inside the /beta progressive unlock workspace without 404ing.
+    const slug = p.slice(1).toLowerCase()
+    if (slug && !slug.includes('/') && BETA_APP_IDS.has(slug)) {
+      return { mode: 'beta', app: slug }
+    }
+    return null
+  }
   const id = p.slice(CHAT.length + 1)
   if (id.includes('/') || id === SHARED) return null
   try {
@@ -300,7 +309,7 @@ export function page(pathname: string): string {
   if (at.mode === 'design') return DESIGN
   if (at.mode === 'studio') return STUDIO
   if (at.mode === 'flow') return FLOW
-  if (at.mode === 'beta') return BETA
+  if (at.mode === 'beta') return at.app ? `/${at.app}` : BETA
   if (at.mode === 'hosted') return `${HOSTED}/:id`
   const r = route(at.at)
   if (r.kind === 'run') return `${DEV}/run/:id`

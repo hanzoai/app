@@ -9,10 +9,13 @@ import {
   Atom,
   Cloud,
   Cpu,
+  FlaskConical,
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react'
 export { scienceNav } from './nav'
+import { CoScientistDialog } from '../CoScientist'
+import { catalogApp } from '../lib/catalog99'
 import { useHost } from '../host'
 import { go } from '../lib/host'
 import { bearer, org as currentOrg } from '../lib/session'
@@ -34,11 +37,13 @@ import {
   resolveLocalHanzodOrigin,
 } from './api'
 import { AutonomyTab } from './AutonomyTab'
+import { EvolutionTab } from './EvolutionTab'
 import { MachinesTab } from './MachinesTab'
 import { OverviewTab } from './OverviewTab'
 import { SchedulesTab } from './SchedulesTab'
 import { StudiesTab } from './StudiesTab'
 import {
+  parseScienceEvolutionAppId,
   parseScienceTab,
   SCIENCE_TAB_LABELS,
   SCIENCE_TABS,
@@ -95,14 +100,26 @@ export function Science({
     () => parseScienceTab(currentPathname, currentSearch),
     [currentPathname, currentSearch],
   )
+  const evolutionAppId = useMemo(
+    () => parseScienceEvolutionAppId(currentPathname),
+    [currentPathname],
+  )
+  const [coScientistOpen, setCoScientistOpen] = useState(false)
+  const scienceCatalogApp = useMemo(() => catalogApp('science') ?? null, [])
 
-  const navigateTab = useCallback(
-    (tab: ScienceTab) => {
-      const target = sciencePath(tab)
+  const navigateTo = useCallback(
+    (target: string) => {
       if (onNavigate) onNavigate(target)
       else go(target)
     },
     [onNavigate],
+  )
+
+  const navigateTab = useCallback(
+    (tab: ScienceTab) => {
+      navigateTo(sciencePath(tab))
+    },
+    [navigateTo],
   )
 
   // Persistent state across all 5 tabs (preserved across hanzod restarts & tab switches)
@@ -339,6 +356,8 @@ export function Science({
         return machines.length || undefined
       case 'schedules':
         return schedules.length || undefined
+      case 'evolution':
+        return undefined
     }
   }
 
@@ -382,6 +401,15 @@ export function Science({
           </XStack>
 
           <XStack items="center" gap="$2" flexWrap="wrap">
+            <Button
+              size="sm"
+              variant="ghost"
+              data-slot="science-coscientist"
+              onPress={() => setCoScientistOpen(true)}
+            >
+              <FlaskConical size={14} aria-hidden />
+              {t('Co-scientist')}
+            </Button>
             <Button
               size="sm"
               variant="ghost"
@@ -646,6 +674,24 @@ export function Science({
           onReloadSchedules={reloadSchedules}
         />
       ) : null}
+
+      {!initialLoading && activeTab === 'evolution' ? (
+        <EvolutionTab
+          selectedAppId={evolutionAppId}
+          studies={studies}
+          benchmarks={benchmarks}
+          runs={runs}
+          experiments={experiments}
+          onNavigate={navigateTo}
+        />
+      ) : null}
+
+      <CoScientistDialog
+        open={coScientistOpen}
+        onOpenChange={setCoScientistOpen}
+        app={scienceCatalogApp}
+        onOpenEvolution={(appId) => navigateTo(sciencePath('evolution', '/science', appId))}
+      />
     </YStack>
   )
 }

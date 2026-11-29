@@ -285,7 +285,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     const tabLabels = [...document.querySelectorAll('[role="tab"]')].map((el) =>
       el.textContent?.replace(/[0-9]+$/, '').trim(),
     )
-    expect(tabLabels).toEqual(['Overview', 'Studies', 'Autonomy', 'Machines', 'Schedules'])
+    expect(tabLabels).toEqual(['Overview', 'Studies', 'Autonomy', 'Machines', 'Schedules', 'Evolution'])
 
     // Verify strict epistemic counts on Overview
     expect(document.querySelector('[data-slot="metric-qualified-wins"]')?.textContent).toContain('1')
@@ -332,6 +332,24 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     expect(state.path).toBe('/science/schedules')
     expect(document.querySelector('[data-slot="schedule-item-nightly-bench"]')?.textContent).toContain(
       '2026-11-23T08:00:00Z',
+    )
+
+    // 6. Navigate to Evolution -> verify 99 catalog rows, honest unverified empty state on /science/evolution/docs, and opt-in policy default OFF
+    await tap(document.querySelector('[data-slot="science-tab-evolution"]')!)
+    await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
+    expect(state.path).toBe('/science/evolution')
+    expect(document.querySelectorAll('[data-evolution-row]').length).toBe(99)
+    expect(
+      document.querySelector('[data-slot="evolution-contribution-policy"]')?.getAttribute('data-policy-enabled'),
+    ).toBe('false')
+    expect(document.querySelector('[data-slot="evolution-policy-state"]')?.textContent).toContain('OFF (DEFAULT)')
+
+    await tap(document.querySelector('[data-slot="evolution-inspect-docs"]')!)
+    await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
+    expect(state.path).toBe('/science/evolution/docs')
+    expect(document.querySelector('[data-slot="evolution-app-detail"]')?.textContent).toContain('HIP-1421')
+    expect(document.querySelector('[data-slot="evolution-empty-evidence"]')?.textContent).toContain(
+      'No recorded evolution runs yet',
     )
   })
 })
