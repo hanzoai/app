@@ -52,16 +52,22 @@ vi.mock('lucide-react', () => ({
   Bot: () => null,
   Check: () => null,
   Clock: () => null,
+  Cloud: () => null,
   Compass: () => null,
   Copy: () => null,
   Cpu: () => null,
   FlaskConical: () => null,
   GitBranch: () => null,
+  Globe: () => null,
+  Laptop: () => null,
   Lightbulb: () => null,
   Lock: () => null,
+  Network: () => null,
   Search: () => null,
+  ShieldCheck: () => null,
   Sparkles: () => null,
   Unlock: () => null,
+  Users: () => null,
 }))
 vi.mock('@hanzo/iam/react', () => ({ useIam: () => ({ accessToken: state.token }) }))
 vi.mock('./lib/api', () => ({ api: () => 'https://api.test' }))

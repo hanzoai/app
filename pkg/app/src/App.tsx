@@ -62,7 +62,7 @@
 
 import { useI18n } from '@hanzo/i18n/react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
-import { ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Globe, RefreshCw, Sparkles } from 'lucide-react'
 import { AiProvider } from '@hanzo/ai/react'
 import { XStack, YStack, useMedia } from '@hanzo/gui'
 import { Text } from '@hanzo/ui'
@@ -136,6 +136,8 @@ const Hosted = lazy(() => import('./Hosted').then((m) => ({ default: m.HostedPan
 const Betas = lazy(() => import('./Betas').then((m) => ({ default: m.BetasPane })))
 /** Native Co-Scientist contribution dialog, fetched on demand from any of the 99 apps. */
 const CoScientist = lazy(() => import('./CoScientist').then((m) => ({ default: m.CoScientistDialog })))
+/** Native Publish with Hanzo universal deployment policy drawer, fetched on demand from any of the 99 apps. */
+const PublishWithHanzo = lazy(() => import('./PublishWithHanzo').then((m) => ({ default: m.PublishWithHanzoDialog })))
 /** Settings pane, fetched when a host delegates `/settings*` to `<App />`. */
 const SettingsPane = lazy(() => import('./SettingsPane').then((m) => ({ default: m.SettingsPane })))
 /** `/` is Chat on a new conversation. */
@@ -262,6 +264,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   const [listing, setListing] = useState(false)
   const [learning, setLearning] = useState(false)
   const [coScientistOpen, setCoScientistOpen] = useState(false)
+  const [publishOpen, setPublishOpen] = useState(false)
   const [anonSettings, setAnonSettings] = useState(false)
   const found = useCallback(() => setFinding(false), [])
   const closedRef = useRef(closed)
@@ -774,6 +777,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                     insetInlineEnd={12}
                     z="var(--z-raised)"
                     items="center"
+                    gap="$1.5"
                     $max-md={{ display: 'none' }}
                   >
                     <XStack
@@ -796,6 +800,28 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                       <Sparkles size={13} color="var(--muted-foreground)" aria-hidden />
                       <Text fontSize="$1" fontWeight="500" color="$soft" numberOfLines={1}>
                         {t('Contribute')}
+                      </Text>
+                    </XStack>
+                    <XStack
+                      render="button"
+                      data-slot="shell-publish"
+                      data-publish-app={activeCatalogApp.id}
+                      aria-label={t('Publish with Hanzo: {name}', { name: activeCatalogApp.name })}
+                      items="center"
+                      gap="$1.5"
+                      px="$2.5"
+                      py="$1"
+                      rounded={999}
+                      bg="$panel"
+                      borderWidth={1}
+                      borderColor="$edge"
+                      cursor="pointer"
+                      hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+                      onClick={() => setPublishOpen(true)}
+                    >
+                      <Globe size={13} color="var(--muted-foreground)" aria-hidden />
+                      <Text fontSize="$1" fontWeight="500" color="$soft" numberOfLines={1}>
+                        {t('Publish')}
                       </Text>
                     </XStack>
                   </XStack>
@@ -973,6 +999,15 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 onOpenChange={setCoScientistOpen}
                 app={activeCatalogApp}
                 onOpenEvolution={(appId) => move(science(`evolution/${appId}`))}
+              />
+            </Suspense>
+          ) : null}
+          {publishOpen && activeCatalogApp ? (
+            <Suspense fallback={null}>
+              <PublishWithHanzo
+                open={publishOpen}
+                onOpenChange={setPublishOpen}
+                app={activeCatalogApp}
               />
             </Suspense>
           ) : null}

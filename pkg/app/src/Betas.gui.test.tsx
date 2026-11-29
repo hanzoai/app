@@ -226,4 +226,32 @@ describe('BetasPane real-kit GUI flows', () => {
     await tap(slot('coscientist-open-evolution')!)
     expect(navigated).toContain('/science/evolution/docs')
   }, 60_000)
+
+  test('every one of the 99 cards exposes both Contribute and Publish, and Publish opens Publish with Hanzo with Local only default', async () => {
+    state.token = 'gui-publish'
+    stubCloud({ status: 'none', unlocked: [], completed: [], initialPicks: 3, dailyRate: 1, availableSlots: 0, totalApps: 99 })
+    at = await mount()
+    await at.draw(createElement(BetasPane, {}))
+
+    expect(document.querySelectorAll('[data-slot="beta-card-contribute"]').length).toBe(99)
+    expect(document.querySelectorAll('[data-slot="beta-card-publish"]').length).toBe(99)
+
+    await tap(slot('beta-suite-science-engineering')!)
+    const publishBtn = document.querySelector('[data-catalog-app="science"] [data-slot="beta-card-publish"]')!
+    expect(publishBtn).not.toBeNull()
+    await tap(publishBtn)
+
+    const dlg = slot('publish-dialog')
+    expect(dlg).not.toBeNull()
+    expect(dlg?.getAttribute('data-publish-app')).toBe('science')
+    expect(dlg?.getAttribute('data-publish-mode')).toBe('local-only')
+    expect(slot('publish-manifest-yaml')?.textContent).toContain('minimum: 1')
+
+    await tap(slot('publish-mode-public-decentralized')!)
+    await tap(slot('publish-replicas-5')!)
+    const yaml = slot('publish-manifest-yaml')?.textContent ?? ''
+    expect(yaml).toContain('placement: [community-mesh, hanzo-cloud]')
+    expect(yaml).toContain('minimum: 5')
+    expect(yaml).toContain('credentials: never-replicate')
+  }, 60_000)
 })

@@ -10,11 +10,13 @@ import {
   Cloud,
   Cpu,
   FlaskConical,
+  Globe,
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react'
 export { scienceNav } from './nav'
 import { CoScientistDialog } from '../CoScientist'
+import { PublishWithHanzoDialog } from '../PublishWithHanzo'
 import { catalogApp } from '../lib/catalog99'
 import { useHost } from '../host'
 import { go } from '../lib/host'
@@ -105,6 +107,7 @@ export function Science({
     [currentPathname],
   )
   const [coScientistOpen, setCoScientistOpen] = useState(false)
+  const [publishOpen, setPublishOpen] = useState(false)
   const scienceCatalogApp = useMemo(() => catalogApp('science') ?? null, [])
 
   const navigateTo = useCallback(
@@ -413,6 +416,15 @@ export function Science({
             <Button
               size="sm"
               variant="ghost"
+              data-slot="science-publish"
+              onPress={() => setPublishOpen(true)}
+            >
+              <Globe size={14} aria-hidden />
+              {t('Publish')}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
               data-slot="science-refresh"
               disabled={refreshing}
               onPress={() => void refreshAll()}
@@ -691,6 +703,11 @@ export function Science({
         onOpenChange={setCoScientistOpen}
         app={scienceCatalogApp}
         onOpenEvolution={(appId) => navigateTo(sciencePath('evolution', '/science', appId))}
+      />
+      <PublishWithHanzoDialog
+        open={publishOpen}
+        onOpenChange={setPublishOpen}
+        app={scienceCatalogApp}
       />
     </YStack>
   )
