@@ -48,6 +48,17 @@ const until = async (ready: () => boolean) => {
 const note = () => new File(['hello from the file'], 'notes.txt', { type: 'text/plain' })
 const held = () => document.querySelector('[data-slot="composer-attached"]')
 const failed = () => document.querySelector('[data-slot="file-chip"][data-state="failed"]')
+/** Storage answers only when the test says, so an upload is still on its way when Send is pressed. */
+const holdStorage = (): (() => void)[] => {
+  const answer: (() => void)[] = []
+  const platformFetch = globalThis.fetch
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+    const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (new URL(href, 'http://localhost/').pathname === '/v1/s3/buckets') await new Promise<void>((r) => answer.push(r))
+    return platformFetch(input, init)
+  })
+  return answer
+}
 const completions = () => api.calls.filter((c) => c.path === '/v1/chat/completions').length
 
 describe('a file whose upload failed', () => {
@@ -64,14 +75,7 @@ describe('a file whose upload failed', () => {
   })
 
   test('that fails while Send is pressed stops the send: nothing goes, the words and the file stay, and it says so', async () => {
-    // Storage answers only when the test says, so the upload is still on its way when Send is pressed.
-    const answer: (() => void)[] = []
-    const platformFetch = globalThis.fetch
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-      const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (new URL(href, 'http://localhost/').pathname === '/v1/s3/buckets') await new Promise<void>((r) => answer.push(r))
-      return platformFetch(input, init)
-    })
+    const answer = holdStorage()
     at = await drawChat()
     await attach(note())
     await until(() => answer.length > 0)
@@ -91,5 +95,54 @@ describe('a file whose upload failed', () => {
     await settle(60)
     expect(held()?.textContent ?? '').not.toContain('notes.txt')
     expect(document.body.textContent).not.toContain(stopped)
+    await ask('Summarise the file')
+    const turn = await api.turn()
+    expect(JSON.stringify(turn.asked.messages?.at(-1))).toContain('Summarise the file')
+  })
+
+  test('removed while Send waits on it: the send goes without it, not into silence', async () => {
+    const answer = holdStorage()
+    at = await drawChat()
+    await attach(note())
+    await until(() => answer.length > 0)
+    await ask('Just the question')
+    await settle(60)
+    await press('Remove notes.txt')
+    await act(async () => void answer.splice(0).forEach((go) => go()))
+    const turn = await api.turn()
+    expect(JSON.stringify(turn.asked.messages?.at(-1))).toContain('Just the question')
+    expect(document.body.textContent).not.toContain('did not upload')
+  })
+
+  test('a second Send while the first waits sends nothing more, and the words typed meanwhile are kept', async () => {
+    const answer = holdStorage()
+    at = await drawChat()
+    await attach(note())
+    await until(() => answer.length > 0)
+    await ask('First words')
+    await settle(60)
+    await ask('Second words')
+    await act(async () => void answer.splice(0).forEach((go) => go()))
+    await until(() => Boolean(failed()))
+    await settle(120)
+    expect(completions()).toBe(0)
+    expect(field().value).toBe('Second words')
+  })
+
+  test('Retry takes the sentence away; it does not come back when that retry fails too', async () => {
+    const answer = holdStorage()
+    at = await drawChat()
+    await attach(note())
+    await until(() => answer.length > 0)
+    await ask('Summarise the file')
+    await act(async () => void answer.splice(0).forEach((go) => go()))
+    await until(() => document.body.textContent!.includes('did not upload, so nothing was sent'))
+    await press('Retry notes.txt')
+    await until(() => answer.length > 0)
+    await act(async () => void answer.splice(0).forEach((go) => go()))
+    await until(() => Boolean(failed()))
+    await settle(60)
+    expect(document.body.textContent).not.toContain('did not upload, so nothing was sent')
+    expect(held()?.textContent).toContain('not found')
   })
 })
