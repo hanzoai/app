@@ -27,7 +27,7 @@ vi.mock('@hanzo/i18n/react', () => ({ useI18n: () => ({ t: (s: string) => s }) }
 vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null, RefreshCw: () => null, Sparkles: () => null, Workflow: () => null }))
 vi.mock('./icons', () => ({ CHEVRON: 2.25, MARKS }))
 vi.mock('@hanzo/ai/react', () => ({ AiProvider: through }))
-vi.mock('@hanzo/gui', () => ({ Text: part, XStack: part, YStack: part }))
+vi.mock('@hanzo/gui', () => ({ Text: part, XStack: part, YStack: part, useMedia: () => ({ md: true }) }))
 vi.mock('@hanzo/ui', () => ({ Button: part, Text: part, YStack: part }))
 vi.mock('@hanzo/dev/builder', () => ({ MARKS,
   Builder: stub('builder'),
@@ -128,7 +128,7 @@ vi.mock('./lib/host', () => ({
                     : null,
 }))
 vi.mock('./Bar', () => ({ Bar: stub('app-bar') }))
-vi.mock('./view', () => ({ FOOT: 0, HEIGHT: '100dvh', TOP: 0, useView: () => () => {} }))
+vi.mock('./view', () => ({ FOOT: 0, HEIGHT: '100dvh', TOP: 0, useView: () => () => {}, Followed: { Provider: ({ children }: { children?: unknown }) => children } }))
 vi.mock('./WindowControls', () => ({ dragWindow: () => {}, toggleWindowMaximize: () => {}, WindowControls: () => null }))
 vi.mock('./Betas', () => ({ Ask: () => null, BetasPane: stub('betas-pane'), useBetas: () => ({ open: () => true }) }))
 vi.mock('./Hosted', () => ({ HostedPane: ({ id }: { id: string }) => createElement('div', { 'data-slot': 'hosted-pane', 'data-id': id }) }))

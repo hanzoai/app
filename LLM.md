@@ -801,6 +801,11 @@ reference captures; outer window, inner panel):
   var(--view-height, 100dvh)`. The stage's foot is the home indicator's inset
   while the keyboard is down (`FOOT`). A pinch zoom is not followed. Every
   descendant reads `--keyboard` (px the keyboard takes, 0 when down).
+  The window is the ONE lift over the keyboard: App provides view.ts `Followed`
+  (true on a phone with no bar), and Chat in it turns off @hanzo/ui Composer's
+  own lift (`mb: 0`), which stays on for a page that embeds Chat without
+  following the viewport. Both at once floated the composer a keyboard's height
+  above the keyboard (Chat.keyboard.gui.test.tsx).
 - **A grid never holds a child that can vanish.** A `display: none` child
   leaves a grid, and the next one is auto-placed into its track: the stage's
   `auto`/`1fr` rows with the phone bar hidden from md put the panes in the
