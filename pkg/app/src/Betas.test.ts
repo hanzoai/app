@@ -124,3 +124,58 @@ describe('opening an app from the list', () => {
     await done()
   })
 })
+
+describe('progressive beta unlock & 99-app spotlight', () => {
+  test('an admitted member with available slots sees Unlock and unlocks a HIP-1418 catalog app', async () => {
+    state.token = 't6'
+    const calls: Array<{ path: string; body?: string }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = new URL(url).pathname
+        calls.push({ path, body: typeof init?.body === 'string' ? init.body : undefined })
+        if (path === '/v1/flag/platform') return { ok: true, status: 200, json: async () => ({ flags: {} }) }
+        if (path === '/v1/flag/optin') return { ok: true, status: 200, json: async () => ({ on: false, blocked: false, public: [] }) }
+        if (path === '/v1/marketing/beta') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ betas: [], status: 'admitted', unlocked: [], availableSlots: 3, initialPicks: 3, dailyRate: 1, totalApps: 99 }),
+          }
+        }
+        if (path === '/v1/marketing/beta/unlock') {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ betas: [], status: 'admitted', unlocked: ['film'], availableSlots: 2, initialPicks: 3, dailyRate: 1, totalApps: 99 }),
+          }
+        }
+        return { ok: true, status: 200, json: async () => ({}) }
+      }),
+    )
+    const done = await draws()
+    const unlockBtn = document.querySelector('[data-beta="film"] [data-slot="beta-unlock"]') as HTMLElement | null
+    expect(unlockBtn).not.toBeNull()
+    await act(async () => void unlockBtn!.click())
+    await act(async () => new Promise((r) => setTimeout(r, 0)))
+    expect(calls.some((c) => c.path === '/v1/marketing/beta/unlock' && c.body === JSON.stringify({ appId: 'film' }))).toBe(true)
+    expect(row('film')).toContain('You’re in')
+    await done()
+  })
+
+  test('renders a spotlight card when focusApp targets a catalog app', async () => {
+    state.token = 't7'
+    vi.stubGlobal('fetch', cloud({}, { on: false, blocked: false, public: [] }))
+    const { BetasList } = await import('./Betas')
+    const at = document.createElement('div')
+    document.body.append(at)
+    const root = createRoot(at)
+    await act(async () => root.render(createElement(BetasList, { focusApp: 'cad' })))
+    await act(async () => new Promise((r) => setTimeout(r, 0)))
+    const spotlight = document.querySelector('[data-slot="beta-spotlight"]')
+    expect(spotlight?.textContent).toContain('CAD')
+    expect(spotlight?.textContent).toContain('HIP-1514')
+    await act(async () => root.unmount())
+    at.remove()
+  })
+})
