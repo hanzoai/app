@@ -38,6 +38,7 @@ import { A2UIPreviewPane, type ActiveA2UI } from "./A2UIPreviewPane";
 import {
   deleteA2UIComponent,
   emptySavedA2UISnapshot,
+  getSavedA2UI,
   inferA2UITitle,
   listSavedA2UI,
   renameA2UIComponent,
@@ -1640,6 +1641,23 @@ function Thread({
     },
     [deck, setPanel],
   );
+  const openedA2UIRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const requestedId = new URLSearchParams(window.location.search).get("a2ui");
+    if (!requestedId || openedA2UIRef.current === requestedId) return;
+    const saved = getSavedA2UI(requestedId);
+    if (!saved) return;
+    openedA2UIRef.current = requestedId;
+    inspectA2UI({ payload: saved.payload, title: saved.name, savedId: saved.id });
+    try {
+      const next = new URL(window.location.href);
+      next.searchParams.delete("a2ui");
+      window.history.replaceState(null, "", `${next.pathname}${next.search}${next.hash}`);
+    } catch {
+      /* ignore history errors in restricted environments */
+    }
+  }, [inspectA2UI]);
   const saveA2UI = useCallback(
     (info: { id?: string; name?: string; title?: string; payload: string }) => {
       const saved = saveA2UIComponent({
