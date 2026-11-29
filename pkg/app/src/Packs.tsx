@@ -9,8 +9,8 @@
 // app); whether an app on Base is set up is the org's Base
 // (`GET /v1/base/modules`). Until an answer arrives the row says it is
 // checking; an answer that failed says why. No row is ever marked ready that
-// the workspace did not say is, and no row is kept from an app the reader may
-// open because a read only an admin may make was refused.
+// the workspace did not say is; an app the reader may open whose setup only an
+// admin may read is `unchecked` (Open, and a line saying so), never kept from them.
 //
 // SETTING UP IS ONLY WHAT CAN BE SET UP TODAY, AND IT IS CONFIRMED. A pack's
 // missing Base modules install with Base's own route, after a confirm that
@@ -175,7 +175,7 @@ function Chosen({ t }: { t: T }) {
                 setChosen(p.id)
                 setSaid(null)
               }}
-              {...option(active)}
+              {...option(active, busy)}
               py={6}
               px={12}
             >
@@ -275,7 +275,9 @@ function words(state: State, t: T): string {
     case 'waiting':
       return t('Checking…')
     case 'ready':
-      return state.unchecked ? t(state.unchecked) : t('Ready')
+      return t('Ready')
+    case 'unchecked':
+      return t(state.why)
     case 'install':
       return t('Needs setting up')
     case 'unavailable':
@@ -291,7 +293,7 @@ function action(
   member: Member,
   on: { open: (m: Member) => void; go: (href: string) => void; busy: boolean; confirm: (names: string[]) => void; t: T },
 ) {
-  if (state.kind === 'ready')
+  if (state.kind === 'ready' || state.kind === 'unchecked')
     return (
       <Button size="sm" variant="outline" onClick={() => on.open(member)}>
         {on.t('Open')}

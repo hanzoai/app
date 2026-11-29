@@ -93,8 +93,10 @@ export type Opens = null | boolean | { error: string }
 export type State =
   /** The answer this member needs has not arrived. */
   | { kind: 'waiting' }
-  /** It can be opened now. `unchecked` says why whether it is set up could not be checked (drawn through `t`). */
-  | { kind: 'ready'; unchecked?: string }
+  /** It can be opened now, and the workspace said it is set up. */
+  | { kind: 'ready' }
+  /** It can be opened, but whether it is set up could not be checked by this reader: `why` is drawn through `t`. */
+  | { kind: 'unchecked'; why: string }
   /** The reader may not open it: a tier or a beta they do not have. */
   | { kind: 'locked' }
   /** Its Base module is offered and not installed. */
@@ -112,7 +114,7 @@ const ADMIN_CHECKS = phrase('Only an admin of this organization can check whethe
  *
  * A member is not an org admin's to set up, so Base refusing a member its
  * module list is not a reason to keep them out of an app they may open: they
- * get Open, and the row says only an admin can check it.
+ * get Open on an `unchecked` row, which says only an admin can check it.
  */
 export function stateOf(member: Member, open: Opens, modules: Modules): State {
   if (open === null) return { kind: 'waiting' }
@@ -121,7 +123,7 @@ export function stateOf(member: Member, open: Opens, modules: Modules): State {
   const module = moduleOf(member)
   if (!module) return { kind: 'ready' }
   if (modules === null) return { kind: 'waiting' }
-  if ('error' in modules) return modules.admin ? { kind: 'ready', unchecked: ADMIN_CHECKS } : { kind: 'unavailable', why: modules.error }
+  if ('error' in modules) return modules.admin ? { kind: 'unchecked', why: ADMIN_CHECKS } : { kind: 'unavailable', why: modules.error }
   const found = modules.find((m) => m.name === module)
   if (!found) return { kind: 'unavailable', why: NOT_OFFERED }
   return found.installed ? { kind: 'ready' } : { kind: 'install', module }

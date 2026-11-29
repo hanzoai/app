@@ -135,7 +135,9 @@ export function useTierAnswer(): { tiers: Set<Tier>; answer: 'pending' | 'answer
   const tiers = new Set<Tier>()
   if (flags['tier.alpha'] === true) tiers.add('alpha')
   if (flags['tier.beta'] === true) tiers.add('beta')
-  const answer = !mounted ? 'pending' : !id ? 'answered' : read?.id !== id ? 'pending' : read.ok ? 'answered' : 'failed'
+  // A token with no user yet is a reader whose profile is still being read (IAM holds the
+  // token before userinfo answers): not yet known, never the stranger's empty answer.
+  const answer = !mounted ? 'pending' : !id ? (accessToken ? 'pending' : 'answered') : read?.id !== id ? 'pending' : read.ok ? 'answered' : 'failed'
   return { tiers, answer }
 }
 

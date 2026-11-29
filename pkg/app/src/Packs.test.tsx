@@ -216,7 +216,7 @@ describe('Settings › Starter packs', () => {
     betas.open = new Set(['crm'])
     await mount()
     await choose('Business')
-    expect(states()[0]).toBe('ready')
+    expect(states()[0]).toBe('unchecked')
     expect(row('CRM').textContent).toContain('Only an admin of this organization can check whether it is set up.')
     expect(button('Open', row('CRM'))).toBeDefined()
     expect(button('Install')).toBeUndefined()

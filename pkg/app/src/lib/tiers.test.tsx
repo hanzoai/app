@@ -7,9 +7,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const who = vi.hoisted(() => ({ user: { id: 'ada' } as { id: string } | null, admin: false }))
+const who = vi.hoisted(() => ({ user: { id: 'ada' } as { id: string } | null, token: true, admin: false }))
 const orgs = vi.hoisted(() => [{ name: 'acme' }])
-vi.mock('@hanzo/iam/react', () => ({ useIam: () => ({ user: who.user, accessToken: who.user ? 'tok' : null }), useOrganizations: () => ({ organizations: orgs }) }))
+vi.mock('@hanzo/iam/react', () => ({ useIam: () => ({ user: who.user, accessToken: who.token ? 'tok' : null }), useOrganizations: () => ({ organizations: orgs }) }))
 vi.mock('./api', () => ({ api: () => 'https://api.test' }))
 vi.mock('./session', () => ({ scope: () => ({ Authorization: 'Bearer tok' }), superAdmin: () => who.admin }))
 
@@ -39,6 +39,7 @@ const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)))
 afterEach(() => {
   vi.unstubAllGlobals()
   who.user = { id: 'ada' }
+  who.token = true
   who.admin = false
 })
 
@@ -73,9 +74,21 @@ describe('the tier answer', () => {
     const fetcher = vi.fn()
     vi.stubGlobal('fetch', fetcher)
     who.user = null
+    who.token = false
     const done = await mount()
     await settle()
     expect(last()).toEqual({ tiers: new Set(), answer: 'answered' })
+    expect(fetcher).not.toHaveBeenCalled()
+    await done()
+  })
+
+  test('signed in with the profile not yet read (IAM holds the token before userinfo answers), the answer is pending, not the stranger’s', async () => {
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    who.user = null
+    const done = await mount()
+    await settle()
+    expect(last()).toEqual({ tiers: new Set(), answer: 'pending' })
     expect(fetcher).not.toHaveBeenCalled()
     await done()
   })

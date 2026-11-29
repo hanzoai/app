@@ -60,10 +60,9 @@ describe('a member state', () => {
     expect(stateOf(crm, true, []).kind).toBe('unavailable')
   })
 
-  test('a member Base refuses the module list can still open an app they may open, told only an admin can check it', () => {
-    const state = stateOf(crm, true, { error: 'Only an admin…', admin: true })
-    expect(state.kind).toBe('ready')
-    expect(state.kind === 'ready' && state.unchecked).toBe('Only an admin of this organization can check whether it is set up.')
+  test('a member Base refuses the module list is unchecked, not ready: told only an admin can check it', () => {
+    // `unchecked`, never `ready`: Base did not say the module is installed.
+    expect(stateOf(crm, true, { error: 'Only an admin…', admin: true })).toEqual({ kind: 'unchecked', why: 'Only an admin of this organization can check whether it is set up.' })
     // …and an app they may not open stays locked.
     expect(stateOf(crm, false, { error: 'Only an admin…', admin: true })).toEqual({ kind: 'locked' })
   })
