@@ -101,6 +101,26 @@ afterEach(() => {
   vi.doUnmock('@hanzo/studio')
 })
 
+describe('Chat’s Recents', () => {
+  // UX 031 (hanzo-inc/app issue 360): the row a person taps is the conversation the column opens.
+  test('pressing a conversation hands the column that conversation, by kind and id', async () => {
+    studio(() => ({ rows: [], error: '' }))
+    state.threads = [{ id: 'c_supplier', title: 'Supplier email reply', updatedAt: new Date(now - 60_000).toISOString() }]
+    const opened: { kind: string; id: string }[] = []
+    const { Recents } = await import('./Recents')
+    const html = renderToStaticMarkup(
+      createElement(Recents, { host: { path: '', go: () => {} } as never, mode: 'chat', thread: null, onOpen: (row: { kind: string; id: string }) => void opened.push(row), onNew: () => {} }),
+    )
+    expect(html).toContain('Supplier email reply')
+    // Each press the column drew, in order, until one opens something: the conversation's row.
+    for (const press of presses) {
+      press()
+      if (opened.length) break
+    }
+    expect(opened).toEqual([expect.objectContaining({ kind: 'chat', id: 'c_supplier' })])
+  })
+})
+
 describe('Design’s Recents & collapsible Pinned section', () => {
   test('lists Studio’s conversations with ConversationMenu (canShare=false), the one Studio holds lit, and opens a row at its address in Design', async () => {
     studio(() => ({
