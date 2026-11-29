@@ -14,6 +14,8 @@ let at: Mounted | undefined
 
 /** A phone's visual viewport with the keyboard up: the layout keeps its height, the view loses the keyboard's. */
 function keyboardUp() {
+  // A phone's width, where App's window stands in the visual viewport and Chat draws its phone layout.
+  ;(window as unknown as { happyDOM: { setViewport(v: { width: number; height: number }): void } }).happyDOM.setViewport({ width: 390, height: 844 })
   const events = new EventTarget()
   const view = {
     width: innerWidth,
@@ -28,7 +30,6 @@ function keyboardUp() {
     dispatchEvent: events.dispatchEvent.bind(events),
   }
   vi.stubGlobal('visualViewport', view)
-  Object.defineProperty(window, 'visualViewport', { value: view, configurable: true })
 }
 
 /** The margin the composer stands on, px. */
@@ -54,7 +55,6 @@ afterEach(async () => {
   await at?.done()
   at = undefined
   await new Promise((r) => setTimeout(r, 250))
-  Object.defineProperty(window, 'visualViewport', { value: undefined, configurable: true })
   vi.unstubAllGlobals()
 })
 
