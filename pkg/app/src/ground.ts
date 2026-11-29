@@ -17,6 +17,20 @@ export const pane = (fill = 'var(--background)') =>
   }) as const
 
 /**
+ * A choice among a few (Settings' effort, mode and look rows; Starter packs): a hairline edge and
+ * a corner, filled and inked when it is the one chosen. Drawn on a `Box` rendered as a button.
+ */
+export const option = (active: boolean) =>
+  ({
+    rounded: 8,
+    borderWidth: 1,
+    borderStyle: 'solid',
+    cursor: 'pointer',
+    bg: active ? 'var(--edge, var(--white-14))' : 'transparent',
+    borderColor: active ? 'var(--borderColor, var(--white-22))' : 'var(--white-08)',
+  }) as const
+
+/**
  * Shared top inset (px) for the desktop Rail and Sidebar so the top-left sidebar toggle,
  * active mode title (`Dev`, `Chat`, ...), filter-triangle toggle, and search button share
  * the exact same horizontal centerline (0px offset).

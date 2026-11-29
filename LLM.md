@@ -202,6 +202,20 @@ repository or a site from any surface.
   each at its `href`, then Betas, the dialog of all of them. A switch only adds:
   nothing a person has is hidden by one. The grant is a SuperAdmin's,
   `POST /v1/admin/flags/beta.<id>/grant {user, on}`.
+- Starter packs are Settings › Customize › Starter packs (`Packs.tsx`, `lib/packs.ts`):
+  Personal (Calendar, Board, Drive) or Business (CRM, CMS, Analytics, ERP),
+  HIP-1335's "Personal or Business". A pack only names apps that exist — a rail
+  place (`placeOf`, `opensPlace` in Shell.tsx) or a row of `BETAS` — and the
+  Base module an app's records live in (the CRM is the org Base's `crm` module,
+  HIP-1120; there is no second CRM or people store). Each row's state is an
+  answer: the tier or beta switch the rail reads, and `GET /v1/base/modules`
+  (`lib/base.ts`); it says Checking until that answer arrives and says why when
+  it fails (403 is admin-only, 404 is no Base here). Set up installs the missing
+  modules with `POST /v1/base/modules/{name}`, a grow that changes nothing when
+  repeated; Base has no uninstall, so nothing here offers one. A pack as one
+  planned, applied and rolled-back operation is HIP-1471's WorkspaceBlueprint
+  and `/v1/workspace` (hips#33), not built yet: when it serves, `PACKS` becomes
+  its blueprints and Set up its plan and apply.
 - Betas (`/beta`) stands alone, as Tabs does: the rail and the pane, no
   sidebar, and a phone's bar and menu carry no Dev places (its bar has no New).
   A host that runs its own beta program passes it as `App`'s `betas` (`Hosted`
