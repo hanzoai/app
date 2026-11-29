@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, Bot, Check, Copy, Cpu, FlaskConical, GitBranch, Lightbulb } from 'lucide-react'
 import { useI18n } from '@hanzo/i18n/react'
 import { Button, Dialog, DialogContent, DialogTitle, Input, Text, XStack, YStack } from '@hanzo/ui'
+import { CatalogAppIcon } from './CatalogAppIcon'
 import { CATALOG_SUITE_HEADING, type CatalogApp } from './lib/catalog99'
 
 export const CONTRIBUTION_MODES = ['ideas', 'agents', 'compute'] as const
@@ -214,13 +215,17 @@ export function CoScientistDialog({
             </XStack>
           </XStack>
 
-          <DialogTitle data-slot="coscientist-headline">
-            {t('Made for you. Built with you.')}
-          </DialogTitle>
-
-          <Text fontSize="$2" color="$soft" lineHeight="$3">
-            {app.name} · {t(CATALOG_SUITE_HEADING[app.suite])} — {t(app.summary)}
-          </Text>
+          <XStack items="center" gap="$3" pt="$1">
+            <CatalogAppIcon id={app.id} size={40} framed decorative />
+            <YStack gap="$0.5" flex={1} minW={0}>
+              <DialogTitle data-slot="coscientist-headline">
+                {t('Made for you. Built with you.')}
+              </DialogTitle>
+              <Text fontSize="$2" color="$soft" lineHeight="$3">
+                {app.name} · {t(CATALOG_SUITE_HEADING[app.suite])} — {t(app.summary)}
+              </Text>
+            </YStack>
+          </XStack>
 
           <XStack items="center" gap="$2" flexWrap="wrap" pt="$1">
             <Button

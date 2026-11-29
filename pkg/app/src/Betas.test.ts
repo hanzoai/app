@@ -47,6 +47,7 @@ vi.mock('@hanzo/ui', () => ({
   YStack: draw,
 }))
 vi.mock('lucide-react', () => ({
+  AppWindow: () => null,
   ArrowUpRight: () => null,
   Bot: () => null,
   Check: () => null,
@@ -407,6 +408,47 @@ describe('BetasPane progressive unlock game', () => {
     expect(document.querySelector('[data-slot="beta-pending"]')).not.toBeNull()
     expect(document.querySelector('[data-catalog-app="docs"]')?.getAttribute('data-app-unlocked')).toBe('true')
     expect(document.querySelector('[data-slot="beta-spotlight"]')?.getAttribute('data-spotlight-app')).toBe('docs')
+    expect(document.querySelector('[data-slot="beta-spotlight"] svg[data-hanzo-app-icon="docs"]')).not.toBeNull()
     await done()
+  })
+
+  test('renders 99 unique first-party @hanzo/products AppIcon SVGs across all 99 catalog apps and falls back safely for unknown slugs', async () => {
+    const { hasAppIcon } = await import('@hanzo/products/app-icons')
+    const { CatalogAppIcon } = await import('./CatalogAppIcon')
+    for (const app of CATALOG_99) {
+      expect(hasAppIcon(app.id)).toBe(true)
+    }
+
+    state.token = 't-icons-99'
+    const c = cloud({}, { on: false, blocked: false, public: [] }, { status: 'none', unlocked: [], completed: [], initialPicks: 3, dailyRate: 1, availableSlots: 0, totalApps: 99 })
+    vi.stubGlobal('fetch', c.fn)
+    const done = await drawsPane()
+
+    const cards = [...document.querySelectorAll('[data-catalog-app]')]
+    expect(cards).toHaveLength(99)
+    const ids = new Set<string>()
+    const signatures = new Set<string>()
+    for (const card of cards) {
+      const appId = card.getAttribute('data-catalog-app')!
+      const svg = card.querySelector<SVGSVGElement>(`svg[data-hanzo-app-icon="${appId}"]`)
+      expect(svg).not.toBeNull()
+      expect(svg?.getAttribute('data-framed')).toBe('true')
+      ids.add(appId)
+      const glyphGroup = svg?.querySelector('g')
+      expect(glyphGroup).not.toBeNull()
+      signatures.add(glyphGroup!.innerHTML)
+    }
+    expect(ids.size).toBe(99)
+    expect(signatures.size).toBe(99)
+    await done()
+
+    // Unknown dynamic slug degrades cleanly without throwing
+    const box = document.createElement('div')
+    document.body.appendChild(box)
+    const root = createRoot(box)
+    await act(async () => root.render(createElement(CatalogAppIcon, { id: 'unknown-dynamic-slug', size: 32, framed: true })))
+    expect(box.querySelector('[data-hanzo-app-icon-fallback="unknown-dynamic-slug"]')).not.toBeNull()
+    await act(async () => root.unmount())
+    box.remove()
   })
 })

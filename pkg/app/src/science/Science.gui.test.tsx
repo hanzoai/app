@@ -338,7 +338,16 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await tap(document.querySelector('[data-slot="science-tab-evolution"]')!)
     await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
     expect(state.path).toBe('/science/evolution')
-    expect(document.querySelectorAll('[data-evolution-row]').length).toBe(99)
+    const evoRows = [...document.querySelectorAll('[data-evolution-row]')]
+    expect(evoRows.length).toBe(99)
+    const evoIconSigs = new Set(
+      evoRows.map((row) => {
+        const id = row.getAttribute('data-evolution-row')!
+        return row.querySelector(`svg[data-hanzo-app-icon="${id}"] g`)?.innerHTML ?? ''
+      }),
+    )
+    expect(evoIconSigs.has('')).toBe(false)
+    expect(evoIconSigs.size).toBe(99)
     expect(
       document.querySelector('[data-slot="evolution-contribution-policy"]')?.getAttribute('data-policy-enabled'),
     ).toBe('false')
@@ -348,6 +357,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
     expect(state.path).toBe('/science/evolution/docs')
     expect(document.querySelector('[data-slot="evolution-app-detail"]')?.textContent).toContain('HIP-1421')
+    expect(document.querySelector('[data-slot="evolution-app-detail"] svg[data-hanzo-app-icon="docs"]')).not.toBeNull()
     expect(document.querySelector('[data-slot="evolution-empty-evidence"]')?.textContent).toContain(
       'No recorded evolution runs yet',
     )

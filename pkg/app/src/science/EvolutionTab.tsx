@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   ShieldOff,
 } from 'lucide-react'
+import { CatalogAppIcon } from '../CatalogAppIcon'
 import { CoScientistDialog } from '../CoScientist'
 import {
   BETA_APP_IDS,
@@ -348,7 +349,8 @@ export function EvolutionTab({
           </XStack>
 
           <YStack gap="$1.5">
-            <XStack items="center" gap="$2" flexWrap="wrap">
+            <XStack items="center" gap="$2.5" flexWrap="wrap">
+              <CatalogAppIcon id={selectedApp.id} size={40} framed decorative />
               <Text fontFamily="$mono" fontSize="$2" color="$aside">
                 #{selectedApp.number}
               </Text>
@@ -765,6 +767,7 @@ export function EvolutionTab({
               hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
             >
               <XStack items="center" gap="$2.5" flex={1} minW={220}>
+                <CatalogAppIcon id={app.id} size={32} framed decorative />
                 <Text fontFamily="$mono" fontSize="$1" color="$aside" width={28}>
                   #{app.number}
                 </Text>

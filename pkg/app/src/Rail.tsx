@@ -69,6 +69,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useState, type ComponentType, type DragEvent, type ReactNode } from 'react'
+import { AppIcon, hasAppIcon } from '@hanzo/products/app-icons'
 import { XStack, YStack, Text } from '@hanzo/gui'
 import { Toggle } from './Toggle'
 export { Toggle, TOGGLE } from './Toggle'
@@ -152,6 +153,7 @@ const BETA_ICONS: Record<string, ComponentType<{ size?: number; 'aria-hidden'?: 
 }
 
 function betaIcon(id: string): ReactNode {
+  if (hasAppIcon(id)) return <AppIcon id={id} size={17} decorative />
   const Icon = BETA_ICONS[id] ?? Sparkles
   return <Icon size={17} aria-hidden />
 }
