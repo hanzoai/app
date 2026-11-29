@@ -26,7 +26,17 @@
 // viewport too, and the window does not chase it. Events are folded into one
 // write per frame.
 
-import { useCallback, useRef } from 'react'
+import { createContext, useCallback, useRef } from 'react'
+
+/**
+ * Whether the window this is drawn in stands in the visual viewport on a phone
+ * (App's window: `useView`, fixed at `TOP`, `HEIGHT` under `md`). Inside it the
+ * window already ends where the keyboard begins, so nothing in it lifts itself
+ * over the keyboard again: @hanzo/ui's Composer does, by its own read of the
+ * viewport, for a page where nothing follows it, and inside the window that
+ * second lift floated the composer a keyboard's height above the keyboard.
+ */
+export const Followed = createContext(false)
 
 /** The visual viewport, as `window.visualViewport` reports it. */
 export interface Viewport {

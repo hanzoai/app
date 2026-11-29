@@ -19,7 +19,7 @@ const { part, stub, state, through } = vi.hoisted(() => {
     createElement('div', { 'data-slot': slot, 'data-shell-top-right-inset': topRightInset, 'data-pt': pt as string | undefined, 'data-pb': pb as string | undefined, 'data-pe': paddingInlineEnd as string | undefined, 'data-display': display as string | undefined }, children)
   const stub = (slot: string) => (props: { places?: unknown[]; children?: ReactNode }) =>
     createElement('div', { 'data-slot': slot, 'data-places': props.places === undefined ? 'none' : String(props.places.length) }, props.children)
-  const state = { path: '/beta', drawer: 'shut' as 'shut' | 'open', leaveAt: '', pushed: [] as string[] }
+  const state = { path: '/beta', drawer: 'shut' as 'shut' | 'open', leaveAt: '', pushed: [] as string[], md: true }
   return { part, stub, state, through }
 })
 
@@ -27,7 +27,7 @@ vi.mock('@hanzo/i18n/react', () => ({ useI18n: () => ({ t: (s: string) => s }) }
 vi.mock('lucide-react', () => ({ ChevronLeft: () => null, ChevronRight: () => null, RefreshCw: () => null, Sparkles: () => null, Workflow: () => null }))
 vi.mock('./icons', () => ({ CHEVRON: 2.25, MARKS }))
 vi.mock('@hanzo/ai/react', () => ({ AiProvider: through }))
-vi.mock('@hanzo/gui', () => ({ Text: part, XStack: part, YStack: part }))
+vi.mock('@hanzo/gui', () => ({ Text: part, XStack: part, YStack: part, useMedia: () => ({ md: state.md }) }))
 vi.mock('@hanzo/ui', () => ({ Button: part, Text: part, YStack: part }))
 vi.mock('@hanzo/dev/builder', () => ({ MARKS,
   Builder: stub('builder'),
@@ -128,7 +128,7 @@ vi.mock('./lib/host', () => ({
                     : null,
 }))
 vi.mock('./Bar', () => ({ Bar: stub('app-bar') }))
-vi.mock('./view', () => ({ FOOT: 0, HEIGHT: '100dvh', TOP: 0, useView: () => () => {} }))
+vi.mock('./view', () => ({ FOOT: 0, HEIGHT: '100dvh', TOP: 0, useView: () => () => {}, Followed: { Provider: ({ value, children }: { value: boolean; children?: ReactNode }) => createElement('div', { 'data-followed': String(value) }, children) } }))
 vi.mock('./WindowControls', () => ({ dragWindow: () => {}, toggleWindowMaximize: () => {}, WindowControls: () => null }))
 vi.mock('./Betas', () => ({ Ask: () => null, BetasPane: stub('betas-pane'), useBetas: () => ({ open: () => true }) }))
 vi.mock('./Hosted', () => ({ HostedPane: ({ id }: { id: string }) => createElement('div', { 'data-slot': 'hosted-pane', 'data-id': id }) }))
@@ -148,6 +148,7 @@ const draw = (path: string, betas?: ReactNode, bar?: { inset?: number }, topRigh
 
 beforeEach(() => {
   state.drawer = 'shut'
+  state.md = true
 })
 
 describe('Betas and hosted apps keep the sidebar column', () => {
@@ -312,5 +313,23 @@ describe('top-right floating shell chrome inset (--hanzo-shell-top-right-inset)'
     expect(withInset).toContain('data-shell-top-right-inset="124px"')
     const withoutInset = draw('/chat')
     expect(withoutInset).not.toContain('data-shell-top-right-inset=')
+  })
+})
+
+describe('the window tells Chat whether it stands in the visual viewport (view.ts Followed)', () => {
+  // On a phone with no bar the window is fixed at the visual viewport (`$max-md`), so it is the
+  // one lift over the keyboard and Chat turns the composer's own lift off. Anywhere else the
+  // window keeps 100dvh and the composer lifts itself.
+  test('a phone with no bar: yes', () => {
+    state.md = false
+    expect(draw('/chat')).toContain('data-followed="true"')
+  })
+  test('a tablet or wider: no', () => {
+    state.md = true
+    expect(draw('/chat')).toContain('data-followed="false"')
+  })
+  test('a desktop window with a bar, even narrow: no', () => {
+    state.md = false
+    expect(draw('/chat', undefined, {})).toContain('data-followed="false"')
   })
 })
