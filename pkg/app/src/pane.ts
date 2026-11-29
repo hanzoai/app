@@ -21,6 +21,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { localRead } from './lib/local'
 import { where } from './where'
+import { org, subject } from './lib/session'
 import { chatKey, follow, pool, register, settled, upload, workspace, type Api, type WorkFile } from './lib/files'
 
 /**
@@ -380,19 +381,51 @@ export function usePane(key: string): Pane {
 // WHAT IS TYPED AND NOT YET SENT, PER CONVERSATION, kept outside React for the
 // reason the rest of this file is: the router mounts the apps, so a draft held in
 // the composer's own state is destroyed when the reader goes to Dev and comes
-// back. It is not written down, and it has its own listeners so a keystroke
-// redraws the field and nothing that only reads the held files.
+// back. It has its own listeners so a keystroke redraws the field and nothing
+// that only reads the held files.
+//
+// IT IS WRITTEN DOWN FOR THIS TAB, because switching workspace reloads the page
+// (the org menus `pick`, then reload), and a draft held only here was lost on
+// every switch. Each is the person's and the workspace's own — `hanzo.draft:` +
+// subject + org + conversation — so another workspace, or someone else signing
+// in on this tab, never sees it, and coming back finds it. sessionStorage and not
+// localStorage: unsent words stay with the tab they were typed in, and go with it.
+/** Each draft by its shelf, so a switch that does not reload (OrgSwitcher) shows the new workspace's own. */
 const drafts = new Map<string, string>()
 const draftListeners = new Set<() => void>()
 
-/** The draft typed into conversation `key`, or '' where there is none. */
-export const draftOf = (key: string): string => drafts.get(key) ?? ''
+/** Where conversation `key`'s draft is written for this person in this workspace. */
+const shelf = (key: string): string => `hanzo.draft:${subject() ?? ''}:${org() ?? ''}:${key}`
 
-/** Sets conversation `key`'s draft; an empty one is forgotten. */
+const stored = (key: string): string => {
+  try {
+    return window.sessionStorage.getItem(shelf(key)) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+/** The draft typed into conversation `key`, or '' where there is none. */
+export const draftOf = (key: string): string => {
+  const at = shelf(key)
+  if (!drafts.has(at)) {
+    const kept = typeof window === 'undefined' ? '' : stored(key)
+    if (kept) drafts.set(at, kept)
+  }
+  return drafts.get(at) ?? ''
+}
+
+/** Sets conversation `key`'s draft; an empty one is forgotten, here and in the tab. */
 export function setDraft(key: string, next: string): void {
   if (next === draftOf(key)) return
-  if (next) drafts.set(key, next)
-  else drafts.delete(key)
+  if (next) drafts.set(shelf(key), next)
+  else drafts.delete(shelf(key))
+  try {
+    if (next) window.sessionStorage.setItem(shelf(key), next)
+    else window.sessionStorage.removeItem(shelf(key))
+  } catch {
+    /* A tab that cannot store keeps the draft in memory, as before. */
+  }
   for (const l of draftListeners) l()
 }
 
