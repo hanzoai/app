@@ -202,6 +202,24 @@ repository or a site from any surface.
   each at its `href`, then Betas, the dialog of all of them. A switch only adds:
   nothing a person has is hidden by one. The grant is a SuperAdmin's,
   `POST /v1/admin/flags/beta.<id>/grant {user, on}`.
+- Starter packs are Settings › Customize › Starter packs (`Packs.tsx`, `lib/packs.ts`):
+  Personal (Calendar, Board, Drive) or Business (CRM, CMS, Analytics, ERP),
+  HIP-1335's "Personal or Business". A pack only names apps that exist — a rail
+  place (`placeOf`, `opensPlace` in Shell.tsx) or a row of `BETAS` — and the
+  Base module an app's records live in (the CRM is the org Base's `crm` module,
+  HIP-1120; there is no second CRM or people store). Each row's state is an
+  answer: the tier (`useTierAnswer`, which says `pending` and `failed` where
+  `useTiers` gives only the set) or beta switch the rail reads, and
+  `GET /v1/base/modules` (`lib/base.ts`); it says Checking until that answer
+  arrives and says why when it fails (404 is no Base here). The module list is
+  an org admin's read, so a member's 403 keeps Open and says only an admin can
+  check it. Set up asks first (`Confirm`, naming each module as Base describes
+  it), then installs with `POST /v1/base/modules/{name}`, a grow that changes
+  nothing when repeated; Base has no uninstall, so nothing here offers one. An
+  app in beta the reader lacks draws Betas' one `Ask`. Signed out, one line. A pack as one
+  planned, applied and rolled-back operation is HIP-1471's WorkspaceBlueprint
+  and `/v1/workspace` (hips#33), not built yet: when it serves, `PACKS` becomes
+  its blueprints and Set up its plan and apply.
 - Betas (`/beta`) stands alone, as Tabs does: the rail and the pane, no
   sidebar, and a phone's bar and menu carry no Dev places (its bar has no New).
   A host that runs its own beta program passes it as `App`'s `betas` (`Hosted`
@@ -648,7 +666,7 @@ catalog files under Enso or Zen (`house`).
   or a pull back out; the strip's full-screen button puts the panel over the
   window and Escape returns. A drag writes two elements a frame, no React commit.
   An answer that finishes writing a page while the panel is open opens it there.
-- `pane.ts` holds only what goes with the next message: files and refusals, and the unsent draft (`useDraft`), per conversation and outside React, so a draft survives a visit to Dev or Design and back. The draft is also written to this tab's sessionStorage (`DRAFTS` + `<subject>:<org>:<conversation>`), because switching workspace reloads the page: a draft survives a switch and is there on coming back, and is only ever shown to its own person in its own workspace. Until both are known (signed out; several organizations and none picked yet) it is kept in memory only and carried onto its shelf once they are. lib/session `own` clears this tab's drafts when the person changes or signs out, as it clears the last person's localStorage (pane.draft.test.ts). A file whose upload failed keeps the bytes it was picked from (`retry`) and its chip offers Retry.
+- `pane.ts` holds only what goes with the next message: files and refusals, and the unsent draft (`useDraft`), per conversation and outside React, so a draft survives a visit to Dev or Design and back. The draft is also written to this tab's sessionStorage (`DRAFTS` + `<subject>:<org>:<conversation>`), because switching workspace reloads the page: a draft survives a switch and is there on coming back, and is only ever shown to its own person in its own workspace. Until both are known (signed out; several organizations and none picked yet) it is kept in memory only and carried onto its shelf once they are. `own` (`lib/session`), `signingOut` (`lib/signout`) and `pane.ts` itself clear earlier drafts when the person changes or signs out (pane.draft.test.ts). A file whose upload failed keeps the bytes it was picked from (`retry`) and its chip offers Retry. Its reason is drawn under the chip, never only a hover `title` a phone cannot show. A file that fails while Send waits on it, uploaded signed in or read here signed out, stops the send: nothing goes, the words and the files stay (words typed in the wait are kept), and the composer says which file and what to do until it is retried or removed; a second Send in that wait does nothing. One that had already failed, its reason in sight, is left behind as the person chose by sending, and one removed in the wait is gone by their hand (Chat.attach.gui.test.tsx). The reason is announced on the composer only; under a sent turn's chip it is read, not announced.
 
 ## Agents
 

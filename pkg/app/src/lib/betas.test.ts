@@ -5,7 +5,26 @@ describe('the apps in beta', () => {
   it('names each app once, by a lowercase one-word id', () => {
     const ids = BETAS.map((b) => b.id)
     expect(new Set(ids).size).toBe(ids.length)
-    for (const id of ids) expect(id).toMatch(/^[a-z][a-z0-9]*$/)
+    for (const id of ids) expect(id).toMatch(/^[a-z0-9][a-z0-9]*$/)
+  })
+
+  it('includes all 89 HIP-1418 catalog beta apps and Cyber Alpha', () => {
+    const ids = new Set(BETAS.map((b) => b.id))
+    const required = [
+      'agents', 'models', 'memory', 'search', 'knowledge', 'voice', 'translate',
+      'docs', 'sheets', 'slides', 'pdf', 'notes', 'whiteboard', 'forms', 'publish', 'reader',
+      'mail', 'calendar', 'contacts', 'tasks', 'drive', 'browser', 'passwords', 'journal', 'budget',
+      'image', 'photo', 'vector', 'draw', 'brand', 'fonts', 'assets',
+      'film', 'effects', 'clips', 'sound', 'dj', 'animate', 'podcast', 'stream', 'transcribe',
+      'editor', 'git', 'api', 'database', 'notebook', 'deploy', 'cloud',
+      'auto', 'jobs', 'integrations', 'mods', 'builder', 'monitor', 'approvals', 'scheduler',
+      'crm', 'commerce', 'pos', 'marketing', 'campaigns', 'social', 'support', 'booking', 'sales',
+      'projects', 'hr', 'recruit', 'legal', 'sign', 'company', 'captable', 'fundraise',
+      'accounting', 'finance', 'billing', 'payments', 'treasury', 'insights', 'erp', 'supply', 'data',
+      'train', 'eval', '3d', 'cad', 'games', 'simulate', 'maps',
+      'cyber',
+    ]
+    for (const id of required) expect(ids.has(id), `missing beta ${id}`).toBe(true)
   })
 
   it('puts every app in a group, and every group has one', () => {
@@ -47,5 +66,15 @@ describe('the apps in beta', () => {
   it('opens a granted app where it lives, over https or an in-app route, and names eSign clearly', () => {
     for (const b of BETAS) if (b.href) expect(b.href).toMatch(/^(https:\/\/|\/)/)
     expect(BETAS.find((b) => b.id === 'sign')).toMatchObject({ name: 'eSign', href: 'https://esign.hanzo.ai' })
+  })
+
+  it('points console modules (erp, company, search, models, cloud) to live console.hanzo.ai URLs and tasks to /board', () => {
+    const hrefOf = (id: string) => BETAS.find((b) => b.id === id)?.href
+    expect(hrefOf('erp')).toBe('https://console.hanzo.ai/erp')
+    expect(hrefOf('company')).toBe('https://console.hanzo.ai/company')
+    expect(hrefOf('search')).toBe('https://console.hanzo.ai/search')
+    expect(hrefOf('models')).toBe('https://console.hanzo.ai/models')
+    expect(hrefOf('cloud')).toBe('https://console.hanzo.ai')
+    expect(hrefOf('tasks')).toBe('/board')
   })
 })

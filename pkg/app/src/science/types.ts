@@ -3,7 +3,7 @@
  * canonical JSON helpers for Hanzo Science (`/science`).
  */
 
-export const SCIENCE_TABS = ['overview', 'studies', 'autonomy', 'machines', 'schedules'] as const
+export const SCIENCE_TABS = ['overview', 'studies', 'autonomy', 'machines', 'schedules', 'evolution'] as const
 export type ScienceTab = (typeof SCIENCE_TABS)[number]
 
 export const SCIENCE_TAB_LABELS: Readonly<Record<ScienceTab, string>> = {
@@ -12,6 +12,7 @@ export const SCIENCE_TAB_LABELS: Readonly<Record<ScienceTab, string>> = {
   autonomy: 'Autonomy',
   machines: 'Machines',
   schedules: 'Schedules',
+  evolution: 'Evolution',
 }
 
 export function parseScienceTab(pathname: string, search = ''): ScienceTab {
@@ -23,7 +24,14 @@ export function parseScienceTab(pathname: string, search = ''): ScienceTab {
       : ''
   const seg = rest.split('/')[0]?.trim().toLowerCase() ?? ''
   if (seg === 'experiments') return 'studies'
-  if (seg === 'studies' || seg === 'autonomy' || seg === 'machines' || seg === 'schedules' || seg === 'overview') {
+  if (
+    seg === 'studies' ||
+    seg === 'autonomy' ||
+    seg === 'machines' ||
+    seg === 'schedules' ||
+    seg === 'evolution' ||
+    seg === 'overview'
+  ) {
     return seg
   }
   if (search) {
@@ -35,6 +43,7 @@ export function parseScienceTab(pathname: string, search = ''): ScienceTab {
       tabParam === 'autonomy' ||
       tabParam === 'machines' ||
       tabParam === 'schedules' ||
+      tabParam === 'evolution' ||
       tabParam === 'overview'
     ) {
       return tabParam
@@ -43,8 +52,25 @@ export function parseScienceTab(pathname: string, search = ''): ScienceTab {
   return 'overview'
 }
 
-export function sciencePath(tab: ScienceTab = 'overview', base: '/science' | '/research' = '/science'): string {
-  return tab === 'overview' ? base : `${base}/${tab}`
+export function parseScienceEvolutionAppId(pathname: string): string | null {
+  const clean = (pathname.split(/[?#]/)[0] || '').replace(/\/+$/, '')
+  const rest = clean.startsWith('/science/evolution/')
+    ? clean.slice('/science/evolution/'.length)
+    : clean.startsWith('/research/evolution/')
+      ? clean.slice('/research/evolution/'.length)
+      : ''
+  const seg = rest.split('/')[0]?.trim().toLowerCase() ?? ''
+  return seg || null
+}
+
+export function sciencePath(
+  tab: ScienceTab = 'overview',
+  base: '/science' | '/research' = '/science',
+  appId?: string | null,
+): string {
+  if (tab === 'overview') return base
+  if (tab === 'evolution' && appId) return `${base}/evolution/${encodeURIComponent(appId.trim().toLowerCase())}`
+  return `${base}/${tab}`
 }
 
 /**

@@ -62,7 +62,7 @@
 
 import { useI18n } from '@hanzo/i18n/react'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
-import { ChevronLeft, ChevronRight, RefreshCw, Sparkles } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Globe, RefreshCw, Sparkles } from 'lucide-react'
 import { AiProvider } from '@hanzo/ai/react'
 import { XStack, YStack, useMedia } from '@hanzo/gui'
 import { Text } from '@hanzo/ui'
@@ -95,6 +95,7 @@ import { payUrl } from './lib/pay'
 import { FIRST, isSettingsPath, settingsPathFor, settingsRowOf, SettingsList, type Row as SettingsRow } from './Settings'
 import { useMaking } from './Confirm'
 import { app, CHAT, CYBER, cyber, design, flow, go, hosted, LEARN, learn, place, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
+import { catalogAlias, catalogAppForRoute } from './lib/catalog99'
 import { cyberNav } from './cyber/nav'
 import { parseCyberTab } from './cyber/types'
 import { designNav, parseDesignView } from './design/nav'
@@ -133,6 +134,10 @@ const LearnPane = lazy(() => import('./learn/LearnPane'))
 const Hosted = lazy(() => import('./Hosted').then((m) => ({ default: m.HostedPane })))
 /** Betas, fetched when opening /beta in the app. */
 const Betas = lazy(() => import('./Betas').then((m) => ({ default: m.BetasPane })))
+/** Native Co-Scientist contribution dialog, fetched on demand from any of the 99 apps. */
+const CoScientist = lazy(() => import('./CoScientist').then((m) => ({ default: m.CoScientistDialog })))
+/** Native Publish with Hanzo universal deployment policy drawer, fetched on demand from any of the 99 apps. */
+const PublishWithHanzo = lazy(() => import('./PublishWithHanzo').then((m) => ({ default: m.PublishWithHanzoDialog })))
 /** Settings pane, fetched when a host delegates `/settings*` to `<App />`. */
 const SettingsPane = lazy(() => import('./SettingsPane').then((m) => ({ default: m.SettingsPane })))
 /** `/` is Chat on a new conversation. */
@@ -258,6 +263,8 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   const [finding, setFinding] = useState(false)
   const [listing, setListing] = useState(false)
   const [learning, setLearning] = useState(false)
+  const [coScientistOpen, setCoScientistOpen] = useState(false)
+  const [publishOpen, setPublishOpen] = useState(false)
   const [anonSettings, setAnonSettings] = useState(false)
   const found = useCallback(() => setFinding(false), [])
   const closedRef = useRef(closed)
@@ -296,6 +303,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   const settingsRow = inSettings ? settingsRowOf(here) : FIRST
   const at = place(here) ?? HOME
   const mode = at.mode
+  const activeCatalogApp = useMemo(() => catalogAppForRoute(here), [here])
   // Every mode carries its sidebar beside the rail (or its title when it has no places of its own).
   const alone = false
   // The hosted app the address names (lib/hosted), for the rail to light.
@@ -398,6 +406,13 @@ function Window({ bar, betas, topRightInset }: Hosted) {
     },
     [depart, exit, router, host, shut],
   )
+
+  // Forward canonical 99-app live aliases (e.g. /bot -> /bots, /terminal -> /tabs,
+  // /research -> /science) straight to their live workspace without 404ing.
+  useEffect(() => {
+    const alias = catalogAlias(here)
+    if (alias && alias !== here) move(alias, true)
+  }, [here, move])
 
   // A pane asks for Settings — the account menu's rows, Chat's See usage: its
   // page (lib/host `settings`), through the router, the drawer away.
@@ -746,6 +761,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                   growing past it. */}
               <XStack
                 data-slot="panes"
+                position="relative"
                 flex={1}
                 display="grid"
                 gridTemplateAreas={'"pane side"'}
@@ -754,6 +770,62 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 minW={0}
                 minH={0}
               >
+                {activeCatalogApp && !inSettings && !anonSettings && mode !== 'beta' && mode !== 'research' ? (
+                  <XStack
+                    position="absolute"
+                    b={12}
+                    insetInlineEnd={12}
+                    z="var(--z-raised)"
+                    items="center"
+                    gap="$1.5"
+                    $max-md={{ display: 'none' }}
+                  >
+                    <XStack
+                      render="button"
+                      data-slot="shell-coscientist"
+                      data-coscientist-app={activeCatalogApp.id}
+                      aria-label={t('Co-scientist: {name}', { name: activeCatalogApp.name })}
+                      items="center"
+                      gap="$1.5"
+                      px="$2.5"
+                      py="$1"
+                      rounded={999}
+                      bg="$panel"
+                      borderWidth={1}
+                      borderColor="$edge"
+                      cursor="pointer"
+                      hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+                      onClick={() => setCoScientistOpen(true)}
+                    >
+                      <Sparkles size={13} color="var(--muted-foreground)" aria-hidden />
+                      <Text fontSize="$1" fontWeight="500" color="$soft" numberOfLines={1}>
+                        {t('Contribute')}
+                      </Text>
+                    </XStack>
+                    <XStack
+                      render="button"
+                      data-slot="shell-publish"
+                      data-publish-app={activeCatalogApp.id}
+                      aria-label={t('Publish with Hanzo: {name}', { name: activeCatalogApp.name })}
+                      items="center"
+                      gap="$1.5"
+                      px="$2.5"
+                      py="$1"
+                      rounded={999}
+                      bg="$panel"
+                      borderWidth={1}
+                      borderColor="$edge"
+                      cursor="pointer"
+                      hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+                      onClick={() => setPublishOpen(true)}
+                    >
+                      <Globe size={13} color="var(--muted-foreground)" aria-hidden />
+                      <Text fontSize="$1" fontWeight="500" color="$soft" numberOfLines={1}>
+                        {t('Publish')}
+                      </Text>
+                    </XStack>
+                  </XStack>
+                ) : null}
                 {inSettings ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <Suspense fallback={null}>
@@ -845,7 +917,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflowY="auto" overflowX="hidden" flex={1} minW={0} minH={0} p="$4" $md={{ p: '$6' }}>
                     {betas ?? (
                       <Suspense fallback={null}>
-                        <Betas go={move} />
+                        <Betas go={move} app={at.mode === 'beta' ? at.app : undefined} />
                       </Suspense>
                     )}
                   </YStack>
@@ -920,6 +992,25 @@ function Window({ bar, betas, topRightInset }: Hosted) {
           {finding ? <Search go={move} onClose={found} mode={mode} host={host} /> : null}
           {listing ? <Shortcuts onClose={() => setListing(false)} /> : null}
           {learning ? <Learning open onClose={() => setLearning(false)} onOpenScience={() => { setLearning(false); move(science('studies')) }} /> : null}
+          {coScientistOpen && activeCatalogApp ? (
+            <Suspense fallback={null}>
+              <CoScientist
+                open={coScientistOpen}
+                onOpenChange={setCoScientistOpen}
+                app={activeCatalogApp}
+                onOpenEvolution={(appId) => move(science(`evolution/${appId}`))}
+              />
+            </Suspense>
+          ) : null}
+          {publishOpen && activeCatalogApp ? (
+            <Suspense fallback={null}>
+              <PublishWithHanzo
+                open={publishOpen}
+                onOpenChange={setPublishOpen}
+                app={activeCatalogApp}
+              />
+            </Suspense>
+          ) : null}
           <Upgrade />
           {making.dialog}
           <AppContextMenu

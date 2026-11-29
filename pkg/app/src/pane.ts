@@ -397,12 +397,7 @@ export function usePane(key: string): Pane {
 const drafts = new Map<string, string>()
 const draftListeners = new Set<() => void>()
 
-/** Where conversation `key`'s draft is kept: written down once person and workspace are known. */
-function shelf(key: string): { at: string; kept: boolean } {
-  const who = subject()
-  const space = org()
-  return who && space ? { at: `${DRAFTS}${who}:${space}:${key}`, kept: true } : { at: `:${key}`, kept: false }
-}
+let lastWho: string | undefined
 
 const tab = (): Storage | null => {
   try {
@@ -410,6 +405,29 @@ const tab = (): Storage | null => {
   } catch {
     return null
   }
+}
+
+/** Sweeps any earlier person's drafts even on a host that did not call `own()`. */
+function sweepOther(who: string | undefined): void {
+  if (!who || who === lastWho) return
+  lastWho = who
+  const mine = `${DRAFTS}${who}:`
+  for (const k of drafts.keys()) if (k.startsWith(DRAFTS) && !k.startsWith(mine)) drafts.delete(k)
+  try {
+    const store = tab()
+    if (!store) return
+    for (const k of Object.keys(store)) if (k.startsWith(DRAFTS) && !k.startsWith(mine)) store.removeItem(k)
+  } catch {
+    /* A tab that cannot store kept nothing to remove. */
+  }
+}
+
+/** Where conversation `key`'s draft is kept: written down once person and workspace are known. */
+function shelf(key: string): { at: string; kept: boolean } {
+  const who = subject()
+  sweepOther(who)
+  const space = org()
+  return who && space ? { at: `${DRAFTS}${who}:${space}:${key}`, kept: true } : { at: `:${key}`, kept: false }
 }
 
 /** The draft typed into conversation `key`, or '' where there is none. */

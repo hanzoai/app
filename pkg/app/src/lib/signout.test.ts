@@ -18,7 +18,7 @@ const said = vi.hoisted(() => ({ error: vi.fn() }))
 vi.mock('@hanzo/ui', () => ({ toast: said }))
 vi.mock('./host', () => ({ answers: () => false, SIGNIN: 'https://hanzo.ai' }))
 const who = vi.hoisted(() => ({ sub: undefined as string | undefined }))
-vi.mock('./session', () => ({ subject: () => who.sub }))
+vi.mock('./session', () => ({ subject: () => who.sub, DRAFTS: 'hanzo.draft:' }))
 
 const { endsAt, here, PATIENCE, signingOut, useSignOut } = await import('./signout')
 const { FRESH, useUnfinished } = await import('./unfinished')
@@ -62,11 +62,13 @@ describe('signing out', () => {
       return null
     }))()
 
-  test('tells Google One Tap not to sign the person straight back in, and then signs out', async () => {
+  test('tells Google One Tap not to sign the person straight back in, sweeps unsent drafts, and then signs out', async () => {
     const disable = vi.fn()
     ;(window as unknown as { google: unknown }).google = { accounts: { id: { disableAutoSelect: disable } } }
+    sessionStorage.setItem('hanzo.draft:u1:acme:new', 'private draft')
     await press()
     expect(disable).toHaveBeenCalledTimes(1)
+    expect(sessionStorage.getItem('hanzo.draft:u1:acme:new')).toBeNull()
     expect(state.out).toHaveBeenCalledTimes(1)
   })
 

@@ -19,6 +19,7 @@ import { answers, SIGNIN } from './host'
 import { where } from '../where'
 import { unfinished } from './unfinished'
 import { outward } from './outward'
+import { DRAFTS } from './session'
 
 /**
  * Whether the page in front of us is on an origin that answers IAM itself: one of
@@ -133,6 +134,12 @@ export function useSigningOut(): boolean {
 export async function signingOut(finish: () => Promise<void>): Promise<boolean> {
   if (held) return false
   hold(true)
+  // This tab's unsent drafts go with the person on every sign-out path, whether or not the host mounts /auth/logout.
+  try {
+    for (const k of Object.keys(window.sessionStorage)) if (k.startsWith(DRAFTS)) window.sessionStorage.removeItem(k)
+  } catch {
+    /* A tab that refuses storage kept no drafts. */
+  }
   // Google One Tap signs a returning person in on its own (`auto_select`), which
   // would put them straight back in the account they just left. Leaving says so.
   ;(window as unknown as { google?: { accounts?: { id?: { disableAutoSelect?: () => void } } } }).google?.accounts?.id?.disableAutoSelect?.()

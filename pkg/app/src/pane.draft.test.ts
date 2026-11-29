@@ -96,6 +96,16 @@ describe('a draft is the person’s own', () => {
     expect(Object.keys(sessionStorage).some((k) => k.startsWith(session.DRAFTS))).toBe(false)
   })
 
+  test('even on a host that did not call own(), another person signing in sweeps the earlier person’s drafts', async () => {
+    let { pane, session } = await load()
+    session.pick('acme')
+    pane.setDraft('new', 'mine')
+    expect(Object.keys(sessionStorage)).toEqual([`${session.DRAFTS}u1:acme:new`])
+    signIn('u2', ['acme'])
+    expect(pane.draftOf('new')).toBe('')
+    expect(Object.keys(sessionStorage).some((k) => k.startsWith(session.DRAFTS))).toBe(false)
+  })
+
   test('signed out, a draft is kept in this page only and never written down', async () => {
     localStorage.clear()
     const { pane } = await load()

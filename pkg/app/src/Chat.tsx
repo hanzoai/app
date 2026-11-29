@@ -56,7 +56,7 @@ import { Chat as ChatSurface, EFFORTS, Failure, Parts, Tune, useFamilies, words,
 import { carriedIn, carrying, compose, partsOf, said as told, weigh } from "./lib/attach";
 import { download, dropped, fileOf, pct, readable, refOf, retrieve, type Api, type FileRef, type WorkFile } from "./lib/files";
 import { Followed } from "./view";
-import { conversation, drop, hold, landed, localOf, readLocal, retry, retryable, spend, take, useDraft, usePane, useWorkFile, type Held, type Via } from "./pane";
+import { conversation, drop, hold, landed, paneOf, localOf, readLocal, retry, retryable, spend, take, useDraft, usePane, useWorkFile, type Held, type Via } from "./pane";
 import { Face, brief as castBrief, join, roleOf, castTurn, roster as rosterLine, rosterOf, speakers, speaksOf, voiceOf } from "./cast";
 import { cleanForSpeech, speakAgent } from "./speech";
 import { AgentMaker, HOUSE, useAgentShelf, useCrew } from "./crew";
@@ -1086,6 +1086,7 @@ function Chip({
   onRemove,
   onRetry,
   onSave,
+  announce = false,
 }: {
   name: string;
   type: string;
@@ -1101,6 +1102,8 @@ function Chip({
   onRetry?: () => void;
   /** Keeps it in the reader's Library. */
   onSave?: () => Promise<unknown>;
+  /** On the composer, a failure is announced as it happens; in a sent turn it is only read. */
+  announce?: boolean;
 }) {
   const { t, dir } = useI18n();
   const kind = kindOf(name, type);
@@ -1162,12 +1165,27 @@ function Chip({
     "data-state": state,
     "data-kind": kind,
     "data-stage": file?.stage ?? "",
-    ...(why ? { title: why } : null),
   } as object;
+  // WHY IT FAILED IS READ, NOT HOVERED: a title is all a phone never shows. A failed file says
+  // its reason under its row, beside its Retry and Remove; any other note stays its title.
+  const said = bad && why ? why : "";
+  const titled = !said && why ? { title: why } : null;
+  const shell = said ? {} : { ...marks, ...titled };
+  const framed = (row: React.ReactNode) =>
+    said ? (
+      <YStack {...marks} gap="$1" maxW="100%" minW={0} {...(kind === "file" ? { self: "center" } : null)} $sm={{ maxW: kind === "file" ? 320 : 280 }}>
+        {row}
+        <Text {...(announce ? { role: "alert" } : null)} data-slot="file-why" fontSize="$1" color={BAD} paddingInlineStart="$2.5">
+          {said}
+        </Text>
+      </YStack>
+    ) : (
+      row
+    );
 
   if (kind === "file")
-    return (
-      <XStack {...marks} self="center" items="center" gap="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$10" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 320 }}>
+    return framed(
+      <XStack {...shell} self="center" items="center" gap="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$10" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 320 }}>
         <XStack
           render="button"
           aria-label={t("Open {name}", { name })}
@@ -1191,13 +1209,13 @@ function Chip({
           ) : null}
         </XStack>
         {remove}
-      </XStack>
+      </XStack>,
     );
 
   const drawn = kind === "image" && picture && broken !== picture;
   const Glyph = kind === "pdf" ? FileText : ImageMark;
-  return (
-    <XStack {...marks} items="center" gap="$1" p="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$4" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 280 }}>
+  return framed(
+    <XStack {...shell} items="center" gap="$1" p="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$4" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 280 }}>
       <XStack
         render="button"
         aria-label={t("Open {name}", { name })}
@@ -1253,7 +1271,7 @@ function Chip({
         </YStack>
       </XStack>
       {remove}
-    </XStack>
+    </XStack>,
   );
 }
 
@@ -1319,6 +1337,7 @@ function HeldChip({ one, onOpen, onRemove, onRetry, onSave }: { one: Held; onOpe
       onOpen={() => onOpen(mark)}
       onRemove={onRemove}
       onRetry={onRetry}
+      announce
       // Its bytes are on this machine until the upload lands, and are kept by the workspace file it became.
       onSave={onSave && one.href ? () => onSave(one.href, file?.id ?? one.id) : undefined}
     />
@@ -2966,6 +2985,19 @@ function Thread({
   // the model reads with it (carried in the turn's own block, as files are), or
   // an answer of the plugin's own, drawn as the reply without asking a model.
   const [prepWrong, setPrepWrong] = useState<string | null>(null);
+  // The files a send stopped for, by id; said while any of them is still held and failed, so the
+  // sentence goes as soon as the person retries it into the workspace or removes it.
+  const [unsent, setUnsent] = useState<string[]>([]);
+  const stopped = files.filter((h) => h.state === "failed" && unsent.includes(h.id));
+  const unsentSaid =
+    stopped.length === 1
+      ? t("{file} did not upload, so nothing was sent. Retry or remove it, then send again.", { file: stopped[0].name })
+      : stopped.length
+        ? t("{files} did not upload, so nothing was sent. Retry or remove them, then send again.", { files: names(stopped, t) })
+        : null;
+  // A send waiting on its files holds the composer until it has gone or stopped: a second Send
+  // in that wait would send twice, or put back the wrong words.
+  const delivering = useRef(false);
   const answered = (text: string, reply: string) => {
     apply.current((held) => [
       ...held,
@@ -3007,7 +3039,8 @@ function Thread({
 
   const submit = (ask: string = draft) => {
     const rawText = ask.trim();
-    if (preparing || (!rawText && !files.length)) return;
+    if (preparing || delivering.current || (!rawText && !files.length)) return;
+    setUnsent([]);
     scrollAnchor.onSubmit();
     setWalletRecovery(null);
     const skillCmd = parseSkillCommand(rawText);
@@ -3123,10 +3156,31 @@ function Thread({
 
   const deliver = (text: string, extra: string) => {
     const holding = files.slice();
+    /*
+      A FILE THAT FAILS WHILE IT IS SENT NEVER GOES WITHOUT A WORD. Nothing is sent, the words
+      and the files stay on the composer, and it says which and what to do. One that had already
+      failed, its reason under it, is left behind as the person chose by sending; one removed
+      while the send waited is gone by their hand. `got` is what each held file came to.
+    */
+    const stopsFor = (got: readonly unknown[]): boolean => {
+      const still = new Set(paneOf(at).held.map((h) => h.id));
+      const lost = holding.filter((h, i) => !got[i] && h.state !== "failed" && still.has(h.id));
+      if (!lost.length) return false;
+      setDraft((now) => now || text);
+      setUnsent(lost.map((h) => h.id));
+      return true;
+    };
     // Signed out, files are only held on a host with its own engine (pane.ts `hold`): they are read here and go to it as parts.
     if (anonymous && holding.length) {
+      delivering.current = true;
       void (async () => {
-        const read = await Promise.all(holding.map(readLocal));
+        let read: Awaited<ReturnType<typeof readLocal>>[];
+        try {
+          read = await Promise.all(holding.map(readLocal));
+        } finally {
+          delivering.current = false;
+        }
+        if (stopsFor(read)) return;
         const attached = holding.flatMap((h, i) => {
           const got = read[i];
           return got ? [partOf({ id: h.id, name: h.name, type: h.type, size: h.size }, got)] : [];
@@ -3145,10 +3199,14 @@ function Thread({
       return;
     }
     setDraft("");
+    delivering.current = true;
     void (async () => {
       try {
         if (holding.some((h) => !h.file)) setPreparing(t("Uploading {files}", { files: names(holding, t) }));
-        const landedFiles = (await Promise.all(holding.map(landed))).filter((f): f is WorkFile => !!f);
+        const arrived = await Promise.all(holding.map(landed));
+        delivering.current = false;
+        if (stopsFor(arrived)) return;
+        const landedFiles = arrived.filter((f): f is WorkFile => !!f);
         spend(at);
         const attached = landedFiles.map(refOf);
         const reused = earlier.filter((f) => !attached.some((a) => a.id === f.id));
@@ -3170,6 +3228,7 @@ function Thread({
         if (!grounds?.passages.length) why = why ?? unread(now);
         guarded(compose(text, { attached, reused }, grounds, why, partly(now), extra));
       } finally {
+        delivering.current = false;
         setPreparing(null);
       }
     })();
@@ -3510,7 +3569,7 @@ function Thread({
       // WHAT GOES WITH THE MESSAGE, above the frame and at its width: the
       // pause and its ways past, wallet recovery, one chip a file, and talk mode's words.
       head:
-        previewing || files.length || turnedAway || prepWrong || preparing || talk.open || talk.refusal || banner || simulatedResetAt || walletRecovery ? (
+        previewing || files.length || turnedAway || prepWrong || unsentSaid || preparing || talk.open || talk.refusal || banner || simulatedResetAt || walletRecovery ? (
           <>
             {previewing ? <PreviewButton name={previewing.name} onOpen={() => see(previewing)} /> : null}
             {walletRecovery ? (
@@ -3596,7 +3655,7 @@ function Thread({
                     one={one}
                     onOpen={openFile}
                     onRemove={() => drop(at, one.id)}
-                    onRetry={one.state === "failed" && retryable(one.id) ? () => void retry(at, one.id, via) : undefined}
+                    onRetry={one.state === "failed" && retryable(one.id) ? () => (setUnsent((was) => was.filter((id) => id !== one.id)), void retry(at, one.id, via)) : undefined}
                     onSave={anonymous ? undefined : (url, id) => keepOne(url, id, one.name, one.type)}
                   />
                 ))}
@@ -3607,9 +3666,9 @@ function Thread({
                 {preparing}…
               </Text>
             ) : null}
-            {turnedAway || prepWrong ? (
+            {turnedAway || prepWrong || unsentSaid ? (
               <Text role="alert" fontSize="$2" color={BAD}>
-                {turnedAway || prepWrong}
+                {turnedAway || prepWrong || unsentSaid}
               </Text>
             ) : null}
             {/* TALK MODE'S OWN TURNS: what Hanzo is saying, or why it cannot. */}
