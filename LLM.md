@@ -648,7 +648,7 @@ catalog files under Enso or Zen (`house`).
   or a pull back out; the strip's full-screen button puts the panel over the
   window and Escape returns. A drag writes two elements a frame, no React commit.
   An answer that finishes writing a page while the panel is open opens it there.
-- `pane.ts` holds only what goes with the next message: files and refusals, and the unsent draft (`useDraft`), per conversation and outside React, so a draft survives a visit to Dev or Design and back. A file whose upload failed keeps the bytes it was picked from (`retry`) and its chip offers Retry.
+- `pane.ts` holds only what goes with the next message: files and refusals, and the unsent draft (`useDraft`), per conversation and outside React, so a draft survives a visit to Dev or Design and back. A file whose upload failed keeps the bytes it was picked from (`retry`) and its chip offers Retry. Its reason is drawn under the chip and announced (`role="alert"`), never only a hover `title` a phone cannot show. A file that fails while Send waits on it stops the send: nothing goes, the words and the files stay, and the composer says which file and what to do until it is retried or removed. One that had already failed, its reason in sight, is left behind as the person chose by sending (Chat.attach.gui.test.tsx).
 
 ## Agents
 

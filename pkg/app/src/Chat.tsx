@@ -1163,10 +1163,25 @@ function Chip({
     "data-stage": file?.stage ?? "",
     ...(why ? { title: why } : null),
   } as object;
+  // WHY IT FAILED IS READ, NOT HOVERED: a title is all a phone never shows. A failed file says
+  // its reason under its row, announced, beside its Retry and Remove.
+  const said = bad && why ? why : "";
+  const shell = said ? {} : marks;
+  const framed = (row: React.ReactNode) =>
+    said ? (
+      <YStack {...marks} gap="$1" maxW="100%" minW={0} $sm={{ maxW: 320 }}>
+        {row}
+        <Text role="alert" data-slot="file-why" fontSize="$1" color={BAD} paddingInlineStart="$2.5">
+          {said}
+        </Text>
+      </YStack>
+    ) : (
+      row
+    );
 
   if (kind === "file")
-    return (
-      <XStack {...marks} self="center" items="center" gap="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$10" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 320 }}>
+    return framed(
+      <XStack {...shell} self="center" items="center" gap="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$10" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 320 }}>
         <XStack
           render="button"
           aria-label={t("Open {name}", { name })}
@@ -1190,13 +1205,13 @@ function Chip({
           ) : null}
         </XStack>
         {remove}
-      </XStack>
+      </XStack>,
     );
 
   const drawn = kind === "image" && picture && broken !== picture;
   const Glyph = kind === "pdf" ? FileText : ImageMark;
-  return (
-    <XStack {...marks} items="center" gap="$1" p="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$4" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 280 }}>
+  return framed(
+    <XStack {...shell} items="center" gap="$1" p="$1" paddingInlineEnd={onRemove ? "$1" : "$2.5"} rounded="$4" borderWidth={1} borderColor="$edge" hoverStyle={{ borderColor: "var(--border-strong)" }} maxW="100%" minW={0} $sm={{ maxW: 280 }}>
       <XStack
         render="button"
         aria-label={t("Open {name}", { name })}
@@ -1252,7 +1267,7 @@ function Chip({
         </YStack>
       </XStack>
       {remove}
-    </XStack>
+    </XStack>,
   );
 }
 
@@ -2963,6 +2978,13 @@ function Thread({
   // the model reads with it (carried in the turn's own block, as files are), or
   // an answer of the plugin's own, drawn as the reply without asking a model.
   const [prepWrong, setPrepWrong] = useState<string | null>(null);
+  // The files a send stopped for, by id; said while any of them is still held and failed, so the
+  // sentence goes as soon as the person retries it into the workspace or removes it.
+  const [unsent, setUnsent] = useState<string[]>([]);
+  const stopped = files.filter((h) => h.state === "failed" && unsent.includes(h.id));
+  const unsentSaid = stopped.length
+    ? t("{files} did not upload, so nothing was sent. Retry or remove it, then send again.", { files: names(stopped, t) })
+    : null;
   const answered = (text: string, reply: string) => {
     apply.current((held) => [
       ...held,
@@ -3145,7 +3167,17 @@ function Thread({
     void (async () => {
       try {
         if (holding.some((h) => !h.file)) setPreparing(t("Uploading {files}", { files: names(holding, t) }));
-        const landedFiles = (await Promise.all(holding.map(landed))).filter((f): f is WorkFile => !!f);
+        const arrived = await Promise.all(holding.map(landed));
+        // A file that fails while it is sent never goes without a word: nothing is sent, the words
+        // and the files stay on the composer, and it says which and what to do. One that had
+        // already failed, its reason under it, is left behind as the person chose by sending.
+        const lost = holding.filter((h, i) => !arrived[i] && h.state !== "failed");
+        if (lost.length) {
+          setDraft(text);
+          setUnsent(lost.map((h) => h.id));
+          return;
+        }
+        const landedFiles = arrived.filter((f): f is WorkFile => !!f);
         spend(at);
         const attached = landedFiles.map(refOf);
         const reused = earlier.filter((f) => !attached.some((a) => a.id === f.id));
@@ -3504,7 +3536,7 @@ function Thread({
       // WHAT GOES WITH THE MESSAGE, above the frame and at its width: the
       // pause and its ways past, wallet recovery, one chip a file, and talk mode's words.
       head:
-        previewing || files.length || turnedAway || prepWrong || preparing || talk.open || talk.refusal || banner || simulatedResetAt || walletRecovery ? (
+        previewing || files.length || turnedAway || prepWrong || unsentSaid || preparing || talk.open || talk.refusal || banner || simulatedResetAt || walletRecovery ? (
           <>
             {previewing ? <PreviewButton name={previewing.name} onOpen={() => see(previewing)} /> : null}
             {walletRecovery ? (
@@ -3601,9 +3633,9 @@ function Thread({
                 {preparing}…
               </Text>
             ) : null}
-            {turnedAway || prepWrong ? (
+            {turnedAway || prepWrong || unsentSaid ? (
               <Text role="alert" fontSize="$2" color={BAD}>
-                {turnedAway || prepWrong}
+                {turnedAway || prepWrong || unsentSaid}
               </Text>
             ) : null}
             {/* TALK MODE'S OWN TURNS: what Hanzo is saying, or why it cannot. */}
