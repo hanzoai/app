@@ -616,18 +616,20 @@ function Projects() {
 
 function Chats() {
   const { t } = useI18n()
-  const { threads, loading } = useThreads()
+  const { threads, loading, error } = useThreads()
   const { open, empty } = useOpen()
   return (
     <HomeCard kind="chats" icon={<MARKS.chat.icon size={14} aria-hidden />} title={t('Chats')}>
-      {loading && threads.length === 0 ? (
-        <Waiting subject={t('your chats')} />
+      {/* A read that failed is said as a failure: "No chats yet." to someone with chats is false. */}
+      {(loading || error) && threads.length === 0 ? (
+        <Waiting wrong={error} subject={t('your chats')} />
       ) : threads.length === 0 ? (
         <Quiet>{t('No chats yet.')}</Quiet>
       ) : (
         <YStack gap="$1.5">
+          {/* A recent chat is resumed: selected AND opened, as the sidebar and the palette open one. */}
           {threads.slice(0, 3).map((one) => (
-            <Row key={one.id} onPress={() => open(one.id)}>
+            <Row key={one.id} onPress={() => (open(one.id), go(talk(one.id)))}>
               {one.title || t('Untitled')}
             </Row>
           ))}
