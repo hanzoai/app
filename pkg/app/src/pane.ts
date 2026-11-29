@@ -21,6 +21,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { localRead } from './lib/local'
 import { where } from './where'
+import { DRAFTS, ORG, org, subject } from './lib/session'
 import { chatKey, follow, pool, register, settled, upload, workspace, type Api, type WorkFile } from './lib/files'
 
 /**
@@ -380,19 +381,85 @@ export function usePane(key: string): Pane {
 // WHAT IS TYPED AND NOT YET SENT, PER CONVERSATION, kept outside React for the
 // reason the rest of this file is: the router mounts the apps, so a draft held in
 // the composer's own state is destroyed when the reader goes to Dev and comes
-// back. It is not written down, and it has its own listeners so a keystroke
-// redraws the field and nothing that only reads the held files.
+// back. It has its own listeners so a keystroke redraws the field and nothing
+// that only reads the held files.
+//
+// IT IS WRITTEN DOWN FOR THIS TAB, because switching workspace reloads the page
+// (the org menus `pick`, then reload), and a draft held only here was lost on
+// every switch. Each is the person's and the workspace's own — `DRAFTS` +
+// subject:org:conversation — so another workspace never sees it and coming back
+// finds it; `own` (lib/session) clears them when the person changes or signs
+// out. sessionStorage, not localStorage: unsent words stay with the tab they were
+// typed in. Until both the person and the workspace are known (signed out, or a
+// reader of several organizations who has not picked one yet) a draft is kept
+// here only, and is carried onto its shelf once they are.
+/** Each draft by its shelf, so a switch that does not reload (OrgSwitcher) shows the new workspace's own. */
 const drafts = new Map<string, string>()
 const draftListeners = new Set<() => void>()
 
-/** The draft typed into conversation `key`, or '' where there is none. */
-export const draftOf = (key: string): string => drafts.get(key) ?? ''
+let lastWho: string | undefined
 
-/** Sets conversation `key`'s draft; an empty one is forgotten. */
+const tab = (): Storage | null => {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage
+  } catch {
+    return null
+  }
+}
+
+/** Sweeps any earlier person's drafts even on a host that did not call `own()`. */
+function sweepOther(who: string | undefined): void {
+  if (!who || who === lastWho) return
+  lastWho = who
+  const mine = `${DRAFTS}${who}:`
+  for (const k of drafts.keys()) if (k.startsWith(DRAFTS) && !k.startsWith(mine)) drafts.delete(k)
+  try {
+    const store = tab()
+    if (!store) return
+    for (const k of Object.keys(store)) if (k.startsWith(DRAFTS) && !k.startsWith(mine)) store.removeItem(k)
+  } catch {
+    /* A tab that cannot store kept nothing to remove. */
+  }
+}
+
+/** Where conversation `key`'s draft is kept: written down once person and workspace are known. */
+function shelf(key: string): { at: string; kept: boolean } {
+  const who = subject()
+  sweepOther(who)
+  const space = org()
+  return who && space ? { at: `${DRAFTS}${who}:${space}:${key}`, kept: true } : { at: `:${key}`, kept: false }
+}
+
+/** The draft typed into conversation `key`, or '' where there is none. */
+export const draftOf = (key: string): string => {
+  const { at, kept } = shelf(key)
+  if (!drafts.has(at) && kept) {
+    // Typed before the person and workspace settled: it moves onto its shelf now.
+    const early = drafts.get(`:${key}`)
+    const found = early ?? tab()?.getItem(at) ?? ''
+    if (early) drafts.delete(`:${key}`)
+    if (found) put(at, found, true)
+  }
+  return drafts.get(at) ?? ''
+}
+
+function put(at: string, next: string, kept: boolean): void {
+  if (next) drafts.set(at, next)
+  else drafts.delete(at)
+  if (!kept) return
+  try {
+    if (next) tab()?.setItem(at, next)
+    else tab()?.removeItem(at)
+  } catch {
+    /* A tab that cannot store keeps the draft in memory, as before. */
+  }
+}
+
+/** Sets conversation `key`'s draft; an empty one is forgotten, here and in the tab. */
 export function setDraft(key: string, next: string): void {
   if (next === draftOf(key)) return
-  if (next) drafts.set(key, next)
-  else drafts.delete(key)
+  const { at, kept } = shelf(key)
+  put(at, next, kept)
   for (const l of draftListeners) l()
 }
 
@@ -400,9 +467,12 @@ export function setDraft(key: string, next: string): void {
 export function useDraft(key: string): [string, (next: string | ((was: string) => string)) => void] {
   const draft = useSyncExternalStore(
     (l) => {
+      // A workspace picked without a reload shows that workspace's draft at once.
       draftListeners.add(l)
+      window.addEventListener(ORG, l)
       return () => {
         draftListeners.delete(l)
+        window.removeEventListener(ORG, l)
       }
     },
     () => draftOf(key),
