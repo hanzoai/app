@@ -25,13 +25,14 @@
 // cannot leak an unfinished app.
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowUpRight, Check, Clock, Compass, FlaskConical, Lock, Search, Sparkles, Unlock } from 'lucide-react'
+import { ArrowUpRight, Check, Clock, Compass, FlaskConical, Globe, Lock, Search, Sparkles, Unlock } from 'lucide-react'
 import { useI18n } from '@hanzo/i18n/react'
 import { useIam } from '@hanzo/iam/react'
 import { Button, Dialog, DialogContent, DialogTitle, Input, Progress, Text, XStack, YStack } from '@hanzo/ui'
 import { api } from './lib/api'
 import { CatalogAppIcon } from './CatalogAppIcon'
 import { CoScientistDialog } from './CoScientist'
+import { PublishWithHanzoDialog } from './PublishWithHanzo'
 import {
   BETAS,
   CATALOG_99,
@@ -679,6 +680,7 @@ interface CatalogCardProps {
   onUnlockOne: (id: string) => void
   onToggleComplete: (id: string) => void
   onContribute: (entry: CatalogApp) => void
+  onPublish: (entry: CatalogApp) => void
 }
 
 /** Memoized card so selecting or unlocking one app never re-renders the other 98 cards. */
@@ -701,6 +703,7 @@ const CatalogCard = memo(function CatalogCard({
   onUnlockOne,
   onToggleComplete,
   onContribute,
+  onPublish,
 }: CatalogCardProps) {
   const isLive = entry.status === 'live'
   return (
@@ -804,7 +807,7 @@ const CatalogCard = memo(function CatalogCard({
           </Text>
         </XStack>
 
-        <XStack items="center" gap="$1.5">
+        <XStack items="center" gap="$1.5" flexWrap="wrap">
           <Button
             size="xs"
             variant="ghost"
@@ -816,6 +819,18 @@ const CatalogCard = memo(function CatalogCard({
             data-slot="beta-card-contribute"
           >
             {t('Contribute')}
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            rounded="$3"
+            onPress={(e?: { stopPropagation?: () => void }) => {
+              e?.stopPropagation?.()
+              onPublish(entry)
+            }}
+            data-slot="beta-card-publish"
+          >
+            {t('Publish')}
           </Button>
           {unlockedNow ? (
             <>
@@ -930,6 +945,7 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [dismissedFocus, setDismissedFocus] = useState(false)
   const [coScientistApp, setCoScientistApp] = useState<CatalogApp | null>(null)
+  const [publishApp, setPublishApp] = useState<CatalogApp | null>(null)
   const viewedRef = useRef(false)
 
   // Live countdown ticker for next daily unlock slot.
@@ -1029,6 +1045,10 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
 
   const handleContribute = useCallback((entry: CatalogApp) => {
     setCoScientistApp(entry)
+  }, [])
+
+  const handlePublish = useCallback((entry: CatalogApp) => {
+    setPublishApp(entry)
   }, [])
 
   const openFounders = useCallback(() => {
@@ -1264,6 +1284,19 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
               <XStack items="center" gap="$1.5">
                 <FlaskConical size={13} aria-hidden />
                 <Text fontSize="$2" color="$ink">{t('Co-scientist')}</Text>
+              </XStack>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              rounded="$3"
+              borderColor="var(--border-strong)"
+              onPress={() => handlePublish(focusedApp)}
+              data-slot="beta-spotlight-publish"
+            >
+              <XStack items="center" gap="$1.5">
+                <Globe size={13} aria-hidden />
+                <Text fontSize="$2" color="$ink">{t('Publish')}</Text>
               </XStack>
             </Button>
             <Button
@@ -1701,6 +1734,7 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
                 onUnlockOne={handleUnlockOne}
                 onToggleComplete={handleToggleComplete}
                 onContribute={handleContribute}
+                onPublish={handlePublish}
               />
             )
           })}
@@ -1713,6 +1747,13 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
         }}
         app={coScientistApp}
         onOpenEvolution={openEvolution}
+      />
+      <PublishWithHanzoDialog
+        open={publishApp !== null}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) setPublishApp(null)
+        }}
+        app={publishApp}
       />
     </YStack>
   )

@@ -20,12 +20,14 @@ import {
   ArrowUpRight,
   FlaskConical,
   GitBranch,
+  Globe,
   Search,
   ShieldCheck,
   ShieldOff,
 } from 'lucide-react'
 import { CatalogAppIcon } from '../CatalogAppIcon'
 import { CoScientistDialog } from '../CoScientist'
+import { PublishWithHanzoDialog } from '../PublishWithHanzo'
 import {
   BETA_APP_IDS,
   CATALOG_99,
@@ -231,6 +233,7 @@ export function EvolutionTab({
   const [suiteFilter, setSuiteFilter] = useState<'all' | CatalogSuite>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'live' | 'beta'>('all')
   const [coScientistApp, setCoScientistApp] = useState<CatalogApp | null>(null)
+  const [publishApp, setPublishApp] = useState<CatalogApp | null>(null)
   const [policy, setPolicy] = useState<ContributionPolicy>(() => readContributionPolicy())
 
   const updatePolicy = useCallback((patch: Partial<ContributionPolicy>) => {
@@ -342,6 +345,21 @@ export function EvolutionTab({
                   <FlaskConical size={12} aria-hidden />
                   <Text fontSize="$1" color="$ink">
                     {t('Contribute')}
+                  </Text>
+                </XStack>
+              </Button>
+              <Button
+                size="xs"
+                variant="outline"
+                rounded="$3"
+                borderColor="var(--border-strong)"
+                onPress={() => setPublishApp(selectedApp)}
+                data-slot="evolution-open-publish"
+              >
+                <XStack items="center" gap="$1">
+                  <Globe size={12} aria-hidden />
+                  <Text fontSize="$1" color="$ink">
+                    {t('Publish')}
                   </Text>
                 </XStack>
               </Button>
@@ -813,6 +831,15 @@ export function EvolutionTab({
                 </Button>
                 <Button
                   size="xs"
+                  variant="ghost"
+                  rounded="$3"
+                  onPress={() => setPublishApp(app)}
+                  data-slot={`evolution-publish-${app.id}`}
+                >
+                  {t('Publish')}
+                </Button>
+                <Button
+                  size="xs"
                   variant="outline"
                   rounded="$3"
                   borderColor="var(--border-strong)"
@@ -834,6 +861,13 @@ export function EvolutionTab({
         }}
         app={coScientistApp}
         onOpenEvolution={(appId) => onNavigate(sciencePath('evolution', '/science', appId))}
+      />
+      <PublishWithHanzoDialog
+        open={publishApp !== null}
+        onOpenChange={(open) => {
+          if (!open) setPublishApp(null)
+        }}
+        app={publishApp}
       />
     </YStack>
   )
