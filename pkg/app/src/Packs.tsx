@@ -5,31 +5,42 @@
 // true state of each app in it, and set up what it still needs.
 //
 // EVERY STATE IS AN ANSWER. Whether the reader may open an app is the rail's
-// own answer (`useTiers` for a place of this app, `useBetas` for a hosted app);
-// whether an app on Base is set up is the org's Base (`GET /v1/base/modules`).
-// Until an answer arrives the row says it is checking; an answer that failed
-// says why. No row is ever marked ready that the workspace did not say is.
+// own answer (`useTierAnswer` for a place of this app, `useBetas` for a hosted
+// app); whether an app on Base is set up is the org's Base
+// (`GET /v1/base/modules`). Until an answer arrives the row says it is
+// checking; an answer that failed says why. No row is ever marked ready that
+// the workspace did not say is, and no row is kept from an app the reader may
+// open because a read only an admin may make was refused.
 //
-// SETTING UP IS ONLY WHAT CAN BE SET UP TODAY. A pack's missing Base modules
-// install with Base's own route, one by one, and installing one that is already
-// there changes nothing — so pressing Set up twice installs nothing the second
-// time. The one-operation plan and apply of a whole pack is HIP-1471's
-// `/v1/workspace`, not built yet; see lib/packs.ts.
+// SETTING UP IS ONLY WHAT CAN BE SET UP TODAY, AND IT IS CONFIRMED. A pack's
+// missing Base modules install with Base's own route, after a confirm that
+// names each one; installing one that is already there changes nothing, so a
+// second Set up installs nothing. Asking for an app in beta is Betas' one
+// control (`Ask`). The one-operation plan and apply of a whole pack is
+// HIP-1471's `/v1/workspace`, not built yet; see lib/packs.ts.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { phrase } from '@hanzo/i18n'
 import { useI18n } from '@hanzo/i18n/react'
 import { useIam } from '@hanzo/iam/react'
 import { Check } from 'lucide-react'
 import { Box, Button, Text, XStack, YStack } from '@hanzo/ui'
-import { useBetas } from './Betas'
-import { install, modules as readModules } from './lib/base'
+import { Ask, useBetas } from './Betas'
+import { Confirm } from './Confirm'
+import { BaseError, install, modules as readModules } from './lib/base'
 import { hosted, visit } from './lib/host'
-import { betaOf, missing, PACKS, stateOf, type Member, type Modules, type Pack, type State } from './lib/packs'
+import { betaOf, missing, PACKS, stateOf, type Member, type Modules, type Opens, type Pack, type State } from './lib/packs'
 import { tap } from './lib/tap'
-import { useTiers } from './lib/tiers'
+import { useTierAnswer } from './lib/tiers'
 import { option } from './ground'
 import { useHost } from './host'
 import { opensPlace, placeOf } from './Shell'
+
+type T = ReturnType<typeof useI18n>['t']
+
+const UNREAD = phrase('What your workspace has installed could not be read. Try again in a moment.')
+const NOT_INSTALLED = phrase('Nothing was installed. Try again in a moment.')
+const ACCESS_UNREAD = phrase('Whether this is open to you could not be read. Try again in a moment.')
 
 /** A member's name, from the list that draws it: a place's label is authored English, a hosted app's name is a product's. */
 function describe(member: Member): { name: string; product: boolean } | null {
@@ -41,18 +52,28 @@ function describe(member: Member): { name: string; product: boolean } | null {
   return beta ? { name: beta.name, product: true } : null
 }
 
-/** The pane. */
+/** The pane. Signed out there is nothing to read, so it says so once rather than checking forever. */
 export function Packs() {
   const { t } = useI18n()
-  const { router } = useHost()
   const { isAuthenticated, accessToken } = useIam()
-  const signed = isAuthenticated && Boolean(accessToken)
-  const tiers = useTiers()
+  if (!(isAuthenticated && accessToken))
+    return (
+      <Text fontSize="$3" color="$soft">
+        {t('Sign in to see the starter packs and what is ready in your workspace.')}
+      </Text>
+    )
+  return <Chosen t={t} />
+}
+
+function Chosen({ t }: { t: T }) {
+  const { router } = useHost()
+  const tier = useTierAnswer()
   const betas = useBetas()
   const [chosen, setChosen] = useState<Pack['id']>('personal')
   const [modules, setModules] = useState<Modules>(null)
   const [turn, setTurn] = useState(0)
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState<string[] | null>(null)
   const [said, setSaid] = useState<string | null>(null)
 
   const pack = PACKS.find((p) => p.id === chosen) ?? PACKS[0]
@@ -61,33 +82,42 @@ export function Packs() {
   // The org's Base is read only for a pack with an app on it, and again after
   // anything was installed, so the rows show what it now holds.
   useEffect(() => {
-    if (!signed || !onBase) return
+    if (!onBase) return
     let live = true
     setModules(null)
     readModules()
       .then((list) => live && setModules(list))
-      .catch((e: unknown) => live && setModules({ error: e instanceof Error ? e.message : String(e) }))
+      .catch((e: unknown) => {
+        if (!live) return
+        const known = e instanceof BaseError
+        setModules({ error: known ? e.message : UNREAD, admin: known && e.reason === 'admin' })
+      })
     return () => {
       live = false
     }
-  }, [signed, onBase, turn])
+  }, [onBase, turn])
 
   const opened = useCallback(
-    (member: Member): boolean | null => {
+    (member: Member): Opens => {
       if ('place' in member.opens) {
         const place = placeOf(member.opens.place)
-        return place ? opensPlace(place, tiers) : false
+        if (!place) return false
+        if (!place.tier) return true
+        if (tier.answer === 'pending') return null
+        if (tier.answer === 'failed') return { error: ACCESS_UNREAD }
+        return opensPlace(place, tier.tiers)
       }
       return betas.ready ? betas.open(member.opens.beta) : null
     },
-    [tiers, betas],
+    [tier, betas],
   )
 
   const rows = useMemo(
-    () => pack.members.flatMap((member) => {
-      const named = describe(member)
-      return named ? [{ member, named, state: stateOf(member, opened(member), modules) }] : []
-    }),
+    () =>
+      pack.members.flatMap((member) => {
+        const app = describe(member)
+        return app ? [{ member, app, state: stateOf(member, opened(member), modules) }] : []
+      }),
     [pack, opened, modules],
   )
   const todo = missing(rows.map((r) => r.state))
@@ -98,14 +128,16 @@ export function Packs() {
     try {
       for (const name of names) await install(name)
     } catch (e) {
-      setSaid(e instanceof Error ? e.message : String(e))
+      setSaid(e instanceof BaseError ? e.message : NOT_INSTALLED)
     } finally {
       setBusy(false)
       setTurn((n) => n + 1)
     }
   }
 
-  const go = (member: Member) => {
+  const go = (href: string) => (/^https?:/.test(href) ? void window.open(href, '_blank', 'noopener,noreferrer') : visit(router, href))
+
+  const open = (member: Member) => {
     if ('place' in member.opens) {
       const place = placeOf(member.opens.place)
       if (place) visit(router, place.route)
@@ -114,8 +146,12 @@ export function Packs() {
     const beta = betaOf(member.opens.beta)
     if (!beta) return
     if (beta.embed) visit(router, hosted(beta.id))
-    else if (beta.href) window.open(beta.href, '_blank', 'noopener,noreferrer')
+    else if (beta.href) go(beta.href)
   }
+
+  /** What a confirm names: each module's own title and description, as Base listed it. */
+  const listed = (names: string[]) =>
+    names.map((name) => (modules && !('error' in modules) ? modules.find((m) => m.name === name) : undefined) ?? { name, title: name, description: '' })
 
   return (
     <YStack gap="$4" data-slot="packs">
@@ -123,17 +159,19 @@ export function Packs() {
         {t('A starter pack is a set of apps that work together. Choose one to see what it includes and what is ready in this workspace.')}
       </Text>
 
-      <XStack gap="$2" role="radiogroup" aria-label={t('Starter pack')}>
+      {/* Two toggle buttons, one pressed: each its own tab stop, as a button is. */}
+      <XStack gap="$2" role="group" aria-label={t('Starter pack')}>
         {PACKS.map((p) => {
           const active = p.id === chosen
           return (
             <Box
               key={p.id}
-              render={<button type="button" />}
+              // An install in flight, and what it says, belong to the pack it was asked from.
+              render={<button type="button" disabled={busy} />}
               {...tap}
-              role="radio"
-              aria-checked={active}
+              aria-pressed={active}
               onClick={() => {
+                if (busy) return
                 setChosen(p.id)
                 setSaid(null)
               }}
@@ -157,9 +195,9 @@ export function Packs() {
       </Text>
 
       <YStack gap="$2" role="list" aria-label={t(pack.name)}>
-        {rows.map(({ member, named, state }) => (
+        {rows.map(({ member, app, state }) => (
           <XStack
-            key={named.name}
+            key={app.name}
             role="listitem"
             data-state={state.kind}
             items="center"
@@ -172,49 +210,78 @@ export function Packs() {
           >
             <YStack flex={1} minW={0} gap="$1">
               <Text fontSize="$3" fontWeight="500" color="$ink">
-                {named.product ? named.name : t(named.name)}
+                {app.product ? app.name : t(app.name)}
               </Text>
               <Text fontSize="$2" color="$soft">
-                {t('{role} · {state}', { role: t(member.role), state: words(state, member, betas.asked, t) })}
+                {t('{role} · {state}', { role: t(member.role), state: words(state, t) })}
               </Text>
             </YStack>
-            {action(state, member, { go, setUp, busy, request: betas.request, asked: betas.asked, t })}
+            {action(state, member, { open, go, busy, confirm: setConfirming, t })}
           </XStack>
         ))}
       </YStack>
 
       {todo.length ? (
         <XStack>
-          <Button size="sm" disabled={busy} onClick={() => void setUp(todo)}>
-            {busy ? t('Setting up…') : t('Set up {pack}', { pack: t(pack.name) })}
+          <Button size="sm" disabled={busy} onClick={() => setConfirming(todo)}>
+            {busy ? t('Setting up…') : t('Set up what {pack} needs', { pack: t(pack.name) })}
           </Button>
         </XStack>
       ) : null}
 
       {said ? (
-        <Text fontSize="$2" color="$soft" role="alert">
+        <Text fontSize="$2" color="var(--state-error)" role="alert">
           {t(said)}
         </Text>
       ) : null}
+
+      <Confirm
+        open={confirming !== null}
+        title={t('Set up {pack}?', { pack: t(pack.name) })}
+        body={t('This adds these record collections to your organization’s Base. Nothing your organization already has is changed or removed, and they cannot be uninstalled.')}
+        detail={
+          <YStack gap="$2" data-slot="packs-confirm-list">
+            {listed(confirming ?? []).map((m) => (
+              <YStack key={m.name} gap="$0.5">
+                <Text fontSize="$2" fontWeight="500" color="$ink">
+                  {m.title || m.name}
+                </Text>
+                {m.description ? (
+                  <Text fontSize="$2" color="$soft">
+                    {m.description}
+                  </Text>
+                ) : null}
+              </YStack>
+            ))}
+          </YStack>
+        }
+        yes={t('Set up')}
+        onYes={() => {
+          const names = confirming ?? []
+          setConfirming(null)
+          void setUp(names)
+        }}
+        onOpenChange={(o) => {
+          if (!o) setConfirming(null)
+        }}
+      />
     </YStack>
   )
 }
 
-type T = ReturnType<typeof useI18n>['t']
-
 /** A row's state in words. */
-function words(state: State, member: Member, asked: (id: string) => boolean, t: T): string {
+function words(state: State, t: T): string {
   switch (state.kind) {
     case 'waiting':
       return t('Checking…')
     case 'ready':
-      return t('Ready')
+      return state.unchecked ? t(state.unchecked) : t('Ready')
     case 'install':
       return t('Needs setting up')
     case 'unavailable':
       return t(state.why)
     case 'locked':
-      return 'beta' in member.opens && asked(member.opens.beta) ? t('Access requested') : t('Not open to you yet')
+      return t('Not open to you yet')
   }
 }
 
@@ -222,27 +289,24 @@ function words(state: State, member: Member, asked: (id: string) => boolean, t: 
 function action(
   state: State,
   member: Member,
-  on: { go: (m: Member) => void; setUp: (names: string[]) => Promise<void>; busy: boolean; request: (ids: string[]) => Promise<void>; asked: (id: string) => boolean; t: T },
+  on: { open: (m: Member) => void; go: (href: string) => void; busy: boolean; confirm: (names: string[]) => void; t: T },
 ) {
   if (state.kind === 'ready')
     return (
-      <Button size="sm" variant="outline" onClick={() => on.go(member)}>
+      <Button size="sm" variant="outline" onClick={() => on.open(member)}>
         {on.t('Open')}
       </Button>
     )
   if (state.kind === 'install')
     return (
-      <Button size="sm" variant="outline" disabled={on.busy} onClick={() => void on.setUp([state.module])}>
+      <Button size="sm" variant="outline" disabled={on.busy} onClick={() => on.confirm([state.module])}>
         {on.t('Install')}
       </Button>
     )
-  if (state.kind === 'locked' && 'beta' in member.opens && !on.asked(member.opens.beta)) {
-    const id = member.opens.beta
-    return (
-      <Button size="sm" variant="outline" onClick={() => void on.request([id])}>
-        {on.t('Ask for access')}
-      </Button>
-    )
+  // Asking for an app in beta is Betas' one control: Request access, Requested, or turning experimental on.
+  if (state.kind === 'locked' && 'beta' in member.opens) {
+    const beta = betaOf(member.opens.beta)
+    return beta ? <Ask beta={beta} go={on.go} /> : null
   }
   return null
 }

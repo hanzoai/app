@@ -70,4 +70,16 @@ describe('the Base modules client', () => {
     vi.stubGlobal('fetch', answer(403))
     expect(await reason(install('crm'))).toBe('admin')
   })
+
+  test('an install Base refuses says the module needs a Hanzo administrator, not that the reader is no admin', async () => {
+    vi.stubGlobal('fetch', answer(403))
+    await expect(install('crm')).rejects.toThrow('Nothing was installed: this module changes something only a Hanzo administrator can set up.')
+    await expect(modules()).rejects.toThrow('Only an admin of this organization can see or install Base modules.')
+  })
+
+  test('a 200 that is not JSON is a failed read in our words, never the parser’s', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => JSON.parse('<!doctype html>') }))
+    await expect(modules()).rejects.toThrow('What your workspace has installed could not be read. Try again in a moment.')
+    expect(await reason(modules())).toBe('failed')
+  })
 })

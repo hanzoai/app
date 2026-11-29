@@ -208,11 +208,15 @@ repository or a site from any surface.
   place (`placeOf`, `opensPlace` in Shell.tsx) or a row of `BETAS` — and the
   Base module an app's records live in (the CRM is the org Base's `crm` module,
   HIP-1120; there is no second CRM or people store). Each row's state is an
-  answer: the tier or beta switch the rail reads, and `GET /v1/base/modules`
-  (`lib/base.ts`); it says Checking until that answer arrives and says why when
-  it fails (403 is admin-only, 404 is no Base here). Set up installs the missing
-  modules with `POST /v1/base/modules/{name}`, a grow that changes nothing when
-  repeated; Base has no uninstall, so nothing here offers one. A pack as one
+  answer: the tier (`useTierAnswer`, which says `pending` and `failed` where
+  `useTiers` gives only the set) or beta switch the rail reads, and
+  `GET /v1/base/modules` (`lib/base.ts`); it says Checking until that answer
+  arrives and says why when it fails (404 is no Base here). The module list is
+  an org admin's read, so a member's 403 keeps Open and says only an admin can
+  check it. Set up asks first (`Confirm`, naming each module as Base describes
+  it), then installs with `POST /v1/base/modules/{name}`, a grow that changes
+  nothing when repeated; Base has no uninstall, so nothing here offers one. An
+  app in beta the reader lacks draws Betas' one `Ask`. Signed out, one line. A pack as one
   planned, applied and rolled-back operation is HIP-1471's WorkspaceBlueprint
   and `/v1/workspace` (hips#33), not built yet: when it serves, `PACKS` becomes
   its blueprints and Set up its plan and apply.

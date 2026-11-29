@@ -80,35 +80,48 @@ export const betaOf = (id: string): Beta | undefined => BETAS.find((b) => b.id =
 /** The Base module a member needs, if any. */
 export const moduleOf = (member: Member): string | undefined => ('module' in member.opens ? member.opens.module : undefined)
 
-/** What the org's Base answered about its modules: not yet, the list, or why not (a message drawn through `t`). */
-export type Modules = null | readonly Module[] | { error: string }
+/**
+ * What the org's Base answered about its modules: not yet, the list, or why
+ * not — a message drawn through `t`, and whether the refusal was that only an
+ * org admin may read them (`admin`), which says nothing about the app itself.
+ */
+export type Modules = null | readonly Module[] | { error: string; admin?: boolean }
+
+/** Whether this reader may open an app: not yet known, yes or no, or why it could not be read. */
+export type Opens = null | boolean | { error: string }
 
 export type State =
   /** The answer this member needs has not arrived. */
   | { kind: 'waiting' }
-  /** It can be opened now. */
-  | { kind: 'ready' }
+  /** It can be opened now. `unchecked` says why whether it is set up could not be checked (drawn through `t`). */
+  | { kind: 'ready'; unchecked?: string }
   /** The reader may not open it: a tier or a beta they do not have. */
   | { kind: 'locked' }
   /** Its Base module is offered and not installed. */
   | { kind: 'install'; module: string }
-  /** Its Base module cannot be read or is not offered: `why` is drawn through `t`. */
+  /** Its Base module cannot be read or is not offered, or access could not be read: `why` is drawn through `t`. */
   | { kind: 'unavailable'; why: string }
 
 const NOT_OFFERED = phrase('This workspace does not offer what this app needs.')
+const ADMIN_CHECKS = phrase('Only an admin of this organization can check whether it is set up.')
 
 /**
  * One member's state. `open` is whether this reader may open the app (its
  * tier, or its beta switch); `modules` is what the org's Base answered, and
  * matters only to a member on Base.
+ *
+ * A member is not an org admin's to set up, so Base refusing a member its
+ * module list is not a reason to keep them out of an app they may open: they
+ * get Open, and the row says only an admin can check it.
  */
-export function stateOf(member: Member, open: boolean | null, modules: Modules): State {
+export function stateOf(member: Member, open: Opens, modules: Modules): State {
   if (open === null) return { kind: 'waiting' }
+  if (typeof open === 'object') return { kind: 'unavailable', why: open.error }
   if (!open) return { kind: 'locked' }
   const module = moduleOf(member)
   if (!module) return { kind: 'ready' }
   if (modules === null) return { kind: 'waiting' }
-  if ('error' in modules) return { kind: 'unavailable', why: modules.error }
+  if ('error' in modules) return modules.admin ? { kind: 'ready', unchecked: ADMIN_CHECKS } : { kind: 'unavailable', why: modules.error }
   const found = modules.find((m) => m.name === module)
   if (!found) return { kind: 'unavailable', why: NOT_OFFERED }
   return found.installed ? { kind: 'ready' } : { kind: 'install', module }

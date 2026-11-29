@@ -52,7 +52,18 @@ const SAID = {
   absent: phrase('Base is not running for this workspace, so nothing can be installed into it yet.'),
 } as const
 
-async function call(path: string, init: RequestInit | undefined, offline: string, failed: string, absent: string = SAID.absent): Promise<unknown> {
+/** What a call says, beyond the words every call shares. */
+interface Words {
+  offline: string
+  failed: string
+  /** A 404: by default, no Base runs for this workspace. */
+  absent?: string
+  /** A 403: by default, only an org admin may. */
+  refused?: string
+}
+
+async function call(path: string, init: RequestInit | undefined, words: Words): Promise<unknown> {
+  const { offline, failed, absent = SAID.absent, refused = SAID.admin } = words
   let res: Response
   try {
     res = await fetch(`${api()}${path}`, { ...init, headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...scope() } })
@@ -60,22 +71,26 @@ async function call(path: string, init: RequestInit | undefined, offline: string
     throw new BaseError(offline, 'offline')
   }
   if (res.status === 401) throw new BaseError(SAID['signed-out'], 'signed-out')
-  if (res.status === 403) throw new BaseError(SAID.admin, 'admin')
+  if (res.status === 403) throw new BaseError(refused, 'admin')
   if (res.status === 404) throw new BaseError(absent, 'absent')
   if (!res.ok) throw new BaseError(failed, 'failed')
-  return res.json()
+  // A 200 that is not JSON (a relay's or a fallback's HTML page) is a failed
+  // read, said in our words: the parser's own message is not a sentence to draw.
+  try {
+    return await res.json()
+  } catch {
+    throw new BaseError(failed, 'failed')
+  }
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 /** The modules this workspace's Base offers, each saying whether it is installed. */
 export async function modules(): Promise<Module[]> {
-  const body = await call(
-    '/v1/base/modules',
-    undefined,
-    phrase('What your workspace has installed could not be read. Check your connection and try again.'),
-    phrase('What your workspace has installed could not be read. Try again in a moment.'),
-  )
+  const body = await call('/v1/base/modules', undefined, {
+    offline: phrase('What your workspace has installed could not be read. Check your connection and try again.'),
+    failed: phrase('What your workspace has installed could not be read. Try again in a moment.'),
+  })
   if (!Array.isArray(body)) throw new BaseError(phrase('What your workspace has installed could not be read. Try again in a moment.'), 'failed')
   return body
     .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === 'object' && typeof (m as { name?: unknown }).name === 'string')
@@ -84,13 +99,15 @@ export async function modules(): Promise<Module[]> {
 
 /** Install one module into this workspace's Base. Installing one already there changes nothing. */
 export async function install(name: string): Promise<void> {
-  await call(
-    `/v1/base/modules/${encodeURIComponent(name)}`,
-    { method: 'POST' },
-    phrase('Nothing was installed. Check your connection and try again.'),
-    phrase('Nothing was installed. Try again in a moment.'),
+  await call(`/v1/base/modules/${encodeURIComponent(name)}`, { method: 'POST' }, {
+    offline: phrase('Nothing was installed. Check your connection and try again.'),
+    failed: phrase('Nothing was installed. Try again in a moment.'),
     // Install is offered only for a module the list named, so a 404 here is a
     // Base that no longer offers it, or no longer runs: either way, not here.
-    phrase('Nothing was installed: this workspace does not offer that module.'),
-  )
+    absent: phrase('Nothing was installed: this workspace does not offer that module.'),
+    // The list is an admin's read, so a reader who reached Install is one. A
+    // refusal then is Base's own (`orgAdminMayGrow`): the module grows a
+    // collection only a Hanzo administrator manages.
+    refused: phrase('Nothing was installed: this module changes something only a Hanzo administrator can set up.'),
+  })
 }

@@ -69,14 +69,28 @@ const local = (): boolean => {
   )
 }
 
-export function useTiers(): Set<Tier> {
+/**
+ * The tiers this reader's identity opens, and whether the cloud has said so yet.
+ *
+ * `answer` is `pending` until there is an answer to draw: the flags read in
+ * flight, or the facts read after mount (a SuperAdmin, a developer's machine)
+ * not yet read. `failed` is a flags read that did not answer; the tiers are
+ * then the empty set, the safe direction, and a caller that states a reader's
+ * access says it could not be read rather than that it is closed.
+ */
+export function useTierAnswer(): { tiers: Set<Tier>; answer: 'pending' | 'answered' | 'failed' } {
   const { user, accessToken } = useIam()
   const { organizations } = useOrganizations()
   const [flags, setFlags] = useState<Record<string, unknown>>({})
+  const [read, setRead] = useState<{ id: string; ok: boolean } | null>(null)
   const [here, setHere] = useState(false)
   const [superAdmin, setSuperAdmin] = useState(false)
+  const [mounted, setMounted] = useState(false)
 
-  useEffect(() => setHere(local()), [])
+  useEffect(() => {
+    setHere(local())
+    setMounted(true)
+  }, [])
   // IAM's answer off the token's own `orgs` claim (lib/auth/session), read after
   // mount like `local` so the first render matches the HTML it hydrates.
   useEffect(() => setSuperAdmin(isSuperAdmin()), [accessToken])
@@ -101,20 +115,33 @@ export function useTiers(): Set<Tier> {
       body: JSON.stringify({ distinct_id: id, person_properties: { org: organizations[0]?.name } }),
       signal: ac.signal,
     })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((body) => setFlags((body?.featureFlags as Record<string, unknown>) ?? {}))
-      .catch(() => setFlags({}))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((body) => {
+        setFlags((body?.featureFlags as Record<string, unknown>) ?? {})
+        setRead({ id, ok: true })
+      })
+      .catch(() => {
+        if (ac.signal.aborted) return
+        setFlags({})
+        setRead({ id, ok: false })
+      })
     return () => ac.abort()
   }, [id, superAdmin, organizations])
 
   // A platform admin, or a page served off a developer's own machine. Both see
   // every tier for the same reason: an app nobody can open is an app nobody can
   // work on.
-  if (superAdmin || here) return new Set<Tier>(ALL)
+  if (superAdmin || here) return { tiers: new Set<Tier>(ALL), answer: 'answered' }
   const tiers = new Set<Tier>()
   if (flags['tier.alpha'] === true) tiers.add('alpha')
   if (flags['tier.beta'] === true) tiers.add('beta')
-  return tiers
+  const answer = !mounted ? 'pending' : !id ? 'answered' : read?.id !== id ? 'pending' : read.ok ? 'answered' : 'failed'
+  return { tiers, answer }
+}
+
+/** The tiers this reader's identity opens: the empty set until the cloud answers, and on any refusal. */
+export function useTiers(): Set<Tier> {
+  return useTierAnswer().tiers
 }
 
 const HIDDEN_KEY = 'hanzo.hidden-tiers'

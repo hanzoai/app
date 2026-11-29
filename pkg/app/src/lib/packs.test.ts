@@ -15,7 +15,12 @@ describe('the starter packs', () => {
 
   test('name only apps that exist: every hosted member is a row of BETAS', () => {
     for (const pack of PACKS)
-      for (const m of pack.members) if ('beta' in m.opens) expect(betaOf(m.opens.beta), m.opens.beta).toBe(BETAS.find((b) => b.id === (m.opens as { beta: string }).beta))
+      for (const m of pack.members)
+        if ('beta' in m.opens) {
+          const id = m.opens.beta
+          expect(BETAS.some((b) => b.id === id), id).toBe(true)
+          expect(betaOf(id)?.id, id).toBe(id)
+        }
     expect(betaOf('nothing')).toBeUndefined()
   })
 
@@ -50,10 +55,21 @@ describe('a member state', () => {
     expect(stateOf(crm, false, installed)).toEqual({ kind: 'locked' })
   })
 
-  test('a Base that refused or does not offer the module says why, never ready', () => {
-    expect(stateOf(crm, true, { error: 'Only an admin…' })).toEqual({ kind: 'unavailable', why: 'Only an admin…' })
-    const none = stateOf(crm, true, [])
-    expect(none.kind).toBe('unavailable')
+  test('a Base that failed or does not offer the module says why, never ready', () => {
+    expect(stateOf(crm, true, { error: 'Base is not running…' })).toEqual({ kind: 'unavailable', why: 'Base is not running…' })
+    expect(stateOf(crm, true, []).kind).toBe('unavailable')
+  })
+
+  test('a member Base refuses the module list can still open an app they may open, told only an admin can check it', () => {
+    const state = stateOf(crm, true, { error: 'Only an admin…', admin: true })
+    expect(state.kind).toBe('ready')
+    expect(state.kind === 'ready' && state.unchecked).toBe('Only an admin of this organization can check whether it is set up.')
+    // …and an app they may not open stays locked.
+    expect(stateOf(crm, false, { error: 'Only an admin…', admin: true })).toEqual({ kind: 'locked' })
+  })
+
+  test('access that could not be read says so, never locked or ready', () => {
+    expect(stateOf(cal, { error: 'Could not be read.' }, null)).toEqual({ kind: 'unavailable', why: 'Could not be read.' })
   })
 
   test('what a pack still needs is each missing module once, so setting it up twice installs nothing', () => {
