@@ -52,6 +52,11 @@
       "import": "./dist/learn/*.js",
       "default": "./dist/learn/*.js"
     },
+    "./cluster/*": {
+      "types": "./dist/cluster/*.d.ts",
+      "import": "./dist/cluster/*.js",
+      "default": "./dist/cluster/*.js"
+    },
     "./assets/*": "./assets/*"
   },
   "files": [
