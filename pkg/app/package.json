@@ -71,7 +71,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prepack": "pnpm run build",
-    "lint:design": "hanzo-design-lint src"
+    "lint:design": "hanzo-design-lint src",
+    "demo:cross-app": "node ../../scripts/cross-app-demo.mjs"
   },
   "license": "Apache-2.0 OR MIT",
   "dependencies": {
