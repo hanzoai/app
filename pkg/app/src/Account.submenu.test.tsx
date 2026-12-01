@@ -139,7 +139,7 @@ vi.mock('./lib/accounts', () => ({
   useAccounts: () => ({ accounts: [], current: null, switchTo: vi.fn(), add: vi.fn(), leave: vi.fn() }),
 }))
 
-import { Account, SUBMENU_CLOSE_GRACE_MS, submenuPlacement } from './Account'
+import { Account, SUBMENU_CLOSE_GRACE_MS, bridgeBox, submenuPlacement } from './Account'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -306,5 +306,33 @@ describe('Account submenu positioning, hover-grace, hover-bridge, and click-to-t
     })
     expect(dom.querySelector('[data-slot="me-account-submenu"]')).toBeNull()
     expect(dom.querySelector('[data-slot="me-orgs-submenu"]')).not.toBeNull()
+  })
+
+  test('the hover bridge follows the side the submenu opened on (issue 705)', () => {
+    const { offset } = submenuPlacement(false)
+    // Beside the menu: a strip over the seam on the near edge.
+    expect(bridgeBox('right-start')).toMatchObject({ l: -20, r: undefined, width: 24 })
+    expect(bridgeBox('right-end')).toMatchObject({ l: -20, width: 24 })
+    expect(bridgeBox('left-start')).toMatchObject({ r: -20, l: undefined, width: 24 })
+    // Before the menu reports a placement, the default side: right in LTR, left in RTL.
+    expect(bridgeBox(null)).toMatchObject({ l: -20 })
+    expect(bridgeBox(null, true)).toMatchObject({ r: -20 })
+    // Narrow screens fall back below the trigger, over the rows under it: the bridge must span the top seam
+    // across the full width, so moving straight down never lands on "Add account" first.
+    const below = bridgeBox('bottom-start')
+    expect(below).toMatchObject({ l: 0, r: 0, b: undefined, width: undefined })
+    expect(-below.t!).toBeGreaterThan(offset)
+    expect(below.height! + below.t!).toBeGreaterThan(0)
+    const above = bridgeBox('top-start')
+    expect(above).toMatchObject({ l: 0, r: 0, t: undefined })
+    expect(-above.b!).toBeGreaterThan(offset)
+  })
+
+  test('each account submenu renders its hover bridge', () => {
+    const dom = mountAccount()
+    act(() => {
+      dom.querySelector('[data-slot="me-account"]')!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+    })
+    expect(dom.querySelector('[data-slot="me-account-bridge"]')).not.toBeNull()
   })
 })

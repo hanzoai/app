@@ -497,17 +497,42 @@ function useSubmenuHover({
   }
 }
 
-/** Invisible seam bridge along the submenu's inline-start edge so pointer transit never drops hover. */
-function SubmenuBridge({ slot, onEnter }: { slot: string; onEnter: () => void }) {
+/**
+ * Where the invisible hover bridge sits for a submenu at `placement`: over the seam between the submenu and the
+ * row that opened it. Beside the menu it is a strip on the near edge; below or above (the fallback on a narrow
+ * screen, where the submenu covers the rows under its trigger) it is a band along the near edge, so moving the
+ * pointer straight down never crosses the next row and lets the submenu close (issue 705).
+ */
+export function bridgeBox(placement: string | null | undefined, rtl = false): Record<'t' | 'b' | 'l' | 'r' | 'width' | 'height', number | undefined> {
+  const side = (placement ?? '').split('-')[0] || (rtl ? 'left' : 'right')
+  const none = { t: undefined, b: undefined, l: undefined, r: undefined, width: undefined, height: undefined }
+  if (side === 'bottom') return { ...none, t: -10, l: 0, r: 0, height: 14 }
+  if (side === 'top') return { ...none, b: -10, l: 0, r: 0, height: 14 }
+  if (side === 'left') return { ...none, t: -12, b: -12, r: -20, width: 24 }
+  return { ...none, t: -12, b: -12, l: -20, width: 24 }
+}
+
+/** Invisible seam bridge between the submenu and its trigger, on whichever side the submenu opened, so pointer transit never drops hover. */
+function SubmenuBridge({ slot, onEnter, rtl = false }: { slot: string; onEnter: () => void; rtl?: boolean }) {
+  const ref = useRef<HTMLElement | null>(null)
+  const [placement, setPlacement] = useState<string | null>(null)
+  useEffect(() => {
+    const host = ref.current?.closest?.('[data-placement]')
+    if (!host || typeof MutationObserver === 'undefined') return
+    const read = () => setPlacement(host.getAttribute('data-placement'))
+    read()
+    const watch = new MutationObserver(read)
+    watch.observe(host, { attributes: true, attributeFilter: ['data-placement'] })
+    return () => watch.disconnect()
+  }, [])
   return (
     <XStack
+      ref={ref as never}
       data-slot={slot}
+      data-placement={placement ?? undefined}
       aria-hidden
       position="absolute"
-      t={-12}
-      b={-12}
-      insetInlineStart={-20}
-      width={24}
+      {...bridgeBox(placement, rtl)}
       pointerEvents="auto"
       onMouseEnter={onEnter}
       onPointerEnter={onEnter}
@@ -845,7 +870,7 @@ export function Account({
                         pointerEvents="auto"
                         {...accountSub.contentProps}
                       >
-                        <SubmenuBridge slot="me-account-bridge" onEnter={accountSub.enterContent} />
+                        <SubmenuBridge slot="me-account-bridge" onEnter={accountSub.enterContent} rtl={rtl} />
                         <DropdownMenuItem data-slot="me-profile" onSelect={() => goSettings('account')}>
                           <Line icon={<CircleUserRound size={16} aria-hidden />}>{t('Profile')}</Line>
                         </DropdownMenuItem>
@@ -896,7 +921,7 @@ export function Account({
                         pointerEvents="auto"
                         {...orgsSub.contentProps}
                       >
-                        <SubmenuBridge slot="me-orgs-bridge" onEnter={orgsSub.enterContent} />
+                        <SubmenuBridge slot="me-orgs-bridge" onEnter={orgsSub.enterContent} rtl={rtl} />
                         <DropdownMenuLabel>{t('Organizations')}</DropdownMenuLabel>
                         {all.map((o) => (
                           <DropdownMenuItem key={o.name} onSelect={() => o.name !== currentOrg && onOrg(o.name)}>
@@ -973,7 +998,7 @@ export function Account({
                         pointerEvents="auto"
                         {...langSub.contentProps}
                       >
-                        <SubmenuBridge slot="me-lang-bridge" onEnter={langSub.enterContent} />
+                        <SubmenuBridge slot="me-lang-bridge" onEnter={langSub.enterContent} rtl={rtl} />
                         <XStack px="$2" pt="$1.5" pb="$1">
                           <SizableText
                             render={
@@ -1039,7 +1064,7 @@ export function Account({
                         pointerEvents="auto"
                         {...helpSub.contentProps}
                       >
-                        <SubmenuBridge slot="me-help-bridge" onEnter={helpSub.enterContent} />
+                        <SubmenuBridge slot="me-help-bridge" onEnter={helpSub.enterContent} rtl={rtl} />
                         {pages().map((p) => (
                           <DropdownMenuItem key={p.key} onSelect={() => out(p.href)}>
                             <Line icon={ICONS[p.key]} trail={p.key === 'help' ? <ArrowUpRight size={14} color="var(--text-tertiary)" aria-hidden /> : null}>
