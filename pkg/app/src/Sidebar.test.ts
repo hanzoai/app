@@ -301,13 +301,37 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
     expect(pane().borderColor).toBe('var(--edge)')
   })
 
-  test('Dev: renders Dev title, New run, Dev places (Projects, Issues, Templates), then Recents', () => {
+  test('Dev: renders Dev title, Priority toggle, Search, New run, Dev places (Projects, Issues, Templates), then Recents', () => {
     const html = column('dev')
-    expect(at(html, '>Dev<')).toBeLessThan(at(html, 'New run'))
+    expect(at(html, '>Dev<')).toBeLessThan(at(html, 'data-slot="priority-toggle"'))
+    expect(at(html, 'data-slot="priority-toggle"')).toBeLessThan(at(html, 'aria-label="Search"'))
+    expect(at(html, 'aria-label="Search"')).toBeLessThan(at(html, 'New run'))
     expect(at(html, 'New run')).toBeLessThan(at(html, 'data-slot="app-places"'))
     expect(at(html, 'data-slot="app-places"')).toBeLessThan(at(html, 'Templates'))
     expect(at(html, 'Templates')).toBeLessThan(at(html, 'data-slot="recents"'))
     expect(html).not.toContain(TABS)
+  })
+
+  test('clicking + New run on /dev resets DevHome via hanzo:new-chat before navigating to dev root', async () => {
+    const devWent: string[] = []
+    const events: string[] = []
+    const onNewChat = () => events.push('hanzo:new-chat')
+    window.addEventListener('hanzo:new-chat', onNewChat)
+    const devHost = { go: (p: string) => void devWent.push(p), path: '' } as unknown as Parameters<typeof Sidebar>[0]['host']
+    const box = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(box)
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    await act(async () =>
+      root.render(createElement(Sidebar, { pins, host: devHost, mode: 'dev', thread: null, go: noop, onShut: noop, onBack: noop })),
+    )
+    try {
+      await act(async () => void document.querySelector<HTMLElement>('[data-slot="app-new"]')!.click())
+      expect(events).toEqual(['hanzo:new-chat'])
+      expect(devWent).toEqual([''])
+    } finally {
+      window.removeEventListener('hanzo:new-chat', onNewChat)
+      await act(async () => (root.unmount(), box.remove()))
+    }
   })
 
   test('mobile drawer More shrinks as places are pinned and goes away when none is left in it', () => {

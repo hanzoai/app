@@ -1335,7 +1335,25 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
       ) : null}
 
       {/* Top Header */}
-      <YStack gap="$2" maxW={680}>
+      <YStack gap="$2.5" maxW={720}>
+        <XStack items="center" gap="$2" flexWrap="wrap" data-slot="beta-catalog-badges">
+          <XStack px="$2.5" py="$0.5" rounded={999} bg="$raised" borderWidth={1} borderColor="$edge">
+            <Text fontFamily="$mono" fontSize="$1" fontWeight="500" color="$ink">
+              {t('HIP-1418 · 99-App Catalog')}
+            </Text>
+          </XStack>
+          <XStack px="$2.5" py="$0.5" rounded={999} bg="$raised" borderWidth={1} borderColor="$edge" items="center" gap="$1.5">
+            <YStack width={6} height={6} rounded={999} bg="var(--state-online)" aria-hidden />
+            <Text fontFamily="$mono" fontSize="$1" fontWeight="500" color="$ink">
+              {t('{count} Live', { count: liveCount })}
+            </Text>
+          </XStack>
+          <XStack px="$2.5" py="$0.5" rounded={999} bg="$raised" borderWidth={1} borderColor="$edge">
+            <Text fontFamily="$mono" fontSize="$1" fontWeight="500" color="$soft">
+              {t('{count} Beta', { count: betaCount })}
+            </Text>
+          </XStack>
+        </XStack>
         <XStack items="center" gap="$2.5">
           <FlaskConical size={20} color="var(--foreground)" aria-hidden />
           <Text render="h1" m={0} fontSize="$7" lineHeight="$8" fontWeight="600" letterSpacing={-0.42} color="$ink">
@@ -1405,11 +1423,14 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
                   <XStack items="center" gap="$1.5">
                     <Sparkles size={14} aria-hidden />
                     <Text fontSize="$2" color="$ink">
-                      {t('Skip waitlist with Founders Edition ($99)')}
+                      {t('Skip waitlist with Founders Edition ($99 one-time)')}
                     </Text>
                   </XStack>
                 </Button>
               </XStack>
+              <Text fontSize="$1" color="$soft" lineHeight="$2" maxW={640} data-slot="beta-founders-note">
+                {t('Founders Edition is $99 one-time for immediate catalog admission. Metered inference, hosted compute, hosted storage, third-party services, and additional seats are billed separately.')}
+              </Text>
             </YStack>
           ) : (
             <YStack gap="$3">
@@ -1444,11 +1465,14 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
                   <XStack items="center" gap="$1.5">
                     <Sparkles size={14} aria-hidden />
                     <Text fontSize="$2" color="$ink">
-                      {t('Skip waitlist with Founders Edition ($99)')}
+                      {t('Skip waitlist with Founders Edition ($99 one-time)')}
                     </Text>
                   </XStack>
                 </Button>
               </XStack>
+              <Text fontSize="$1" color="$soft" lineHeight="$2" maxW={640} data-slot="beta-founders-note">
+                {t('Founders Edition is $99 one-time for immediate catalog admission. Metered inference, hosted compute, hosted storage, third-party services, and additional seats are billed separately.')}
+              </Text>
             </YStack>
           )}
         </YStack>
@@ -1670,7 +1694,7 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
               onPress={() => setSelectedSuite(suite)}
               data-slot={`beta-suite-${suite.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
             >
-              {t(CATALOG_SUITE_HEADING[suite])} ({suiteCounts.get(suite) ?? 0})
+              {`${t(CATALOG_SUITE_HEADING[suite])} (${suiteCounts.get(suite) ?? 0})`}
             </Button>
           ))}
         </XStack>

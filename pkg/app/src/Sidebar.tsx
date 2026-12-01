@@ -1017,7 +1017,10 @@ export function Sidebar({
     if (mode === 'learn') go(`${learn()}?view=adventure`)
     else if (anon) create()
     else if (mode === 'tabs') dispatchTabsAction({ kind: 'shell' })
-    else if (mode === 'dev') dev('')
+    else if (mode === 'dev') {
+      empty()
+      dev('')
+    }
     else if (mode === 'design') made ? made.go('') : go(design(''))
     else if (mode === 'studio') made ? made.go('') : go(studio(''))
     else if (mode === 'flow') go(flow('new'))
@@ -1589,7 +1592,7 @@ export function Sidebar({
               thread={thread}
               priorityMode={priorityMode}
               onOpen={open}
-              onNew={create}
+              onNew={mode === 'dev' ? createPrimary : create}
             />
           )}
 

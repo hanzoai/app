@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const captured = vi.hoisted(() => ({
+  mode: null as string | null,
+  conversation: undefined as string | null | undefined,
   onConversation: null as ((id: string | null) => void) | null,
   onOpenChat: null as ((id: string | null) => void) | null,
   onOpenDev: null as ((id: string | null) => void) | null,
@@ -26,9 +28,11 @@ vi.mock('@hanzo/dev/builder', () => ({
   },
 }))
 vi.mock('./core', () => ({
-  DevHome: (props: { onConversation?: (id: string | null) => void; onHandoff?: (e: unknown, prompt: string) => void }) => {
+  DevHome: (props: { mode?: string; conversation?: string | null; onConversation?: (id: string | null) => void; onHandoff?: (e: unknown, prompt: string) => void }) => {
+    captured.mode = props.mode ?? null
+    captured.conversation = props.conversation
     captured.onConversation = props.onConversation ?? null
-    return createElement('div', { 'data-slot': 'mock-dev-home' })
+    return createElement('div', { 'data-slot': 'mock-dev-home', 'data-mode': props.mode ?? '' })
   },
   DevChatList: (props: { onOpen?: (id: string | null) => void }) => {
     captured.onOpenChat = props.onOpen ?? null
@@ -38,7 +42,8 @@ vi.mock('./core', () => ({
     captured.onOpenDev = props.onOpen ?? null
     return createElement('div', { 'data-slot': 'mock-dev-list' })
   },
-  DevWorkspace: () => createElement('div', { 'data-slot': 'mock-workspace' }),
+  DevWorkspace: (props: { thread?: string | null }) =>
+    createElement('div', { 'data-slot': 'mock-workspace', 'data-thread': props.thread ?? '' }),
   DevProvider: ({ children }: { children?: unknown }) => children,
 }))
 vi.mock('./lib/api', () => ({ api: () => 'https://api.test' }))
@@ -57,6 +62,8 @@ import { ChatList, DevInterior, DevList, DevScope, environmentsOf, guestChat, is
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 afterEach(() => {
+  captured.mode = null
+  captured.conversation = undefined
   captured.onConversation = null
   captured.onOpenChat = null
   captured.onOpenDev = null
@@ -72,6 +79,24 @@ const dev = (runtime: unknown) => ({ runtime, environments: [], environment: 'cl
 const draw = (value: unknown, el = createElement(DevInterior, { host, path: '/dev' })) =>
   renderToStaticMarkup(createElement(Scope.Provider, { value: value as never }, el))
 
+async function mountScope(value: unknown, el: ReturnType<typeof createElement>) {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  await act(async () => {
+    root.render(createElement(Scope.Provider, { value: value as never }, el))
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  return {
+    container,
+    unmount: () => {
+      act(() => root.unmount())
+      container.remove()
+    },
+  }
+}
+
 describe('Dev and Chat interior', () => {
   test('nothing is drawn before the scope is there', () => {
     expect(draw(undefined)).toBe('')
@@ -79,10 +104,42 @@ describe('Dev and Chat interior', () => {
   test('the thread list nests under Dev only once a Mac is in use; before that the shell lists its own', () => {
     expect(draw(dev(null), createElement(DevList, { host, path: '/dev' }))).toBe('')
   })
-  test('Dev without a local runtime and Library/Builder sub-routes render @hanzo/dev/builder Builder', () => {
-    expect(draw(dev(null), createElement(DevInterior, { host: { go: () => {}, path: '' } as never, path: '/dev', mode: 'dev' }))).toContain('data-slot="mock-builder"')
+  test('/dev root without an active runtime renders DevHome (mode="dev") and stays in /dev without chat navigation', async () => {
+    const { container, unmount } = await mountScope(
+      dev(null),
+      createElement(DevInterior, { host: { go: () => {}, path: '' } as never, path: '/dev', mode: 'dev' }),
+    )
+    const homeEl = container.querySelector('[data-slot="mock-dev-home"]')
+    expect(homeEl).not.toBeNull()
+    expect(homeEl?.getAttribute('data-mode')).toBe('dev')
+    expect(captured.mode).toBe('dev')
+    expect(captured.conversation).toBeNull()
+    expect(captured.onConversation).toBeNull()
+    unmount()
+  })
+  test('/dev with an active runtime renders DevWorkspace on both /dev root and /dev/thread/<ref>', async () => {
+    const atRoot = await mountScope(
+      dev(mac('m1')),
+      createElement(DevInterior, { host: { go: () => {}, path: '' } as never, path: '/dev', mode: 'dev' }),
+    )
+    expect(atRoot.container.querySelector('[data-slot="mock-workspace"]')).not.toBeNull()
+    atRoot.unmount()
+
+    const atThread = await mountScope(
+      dev(mac('m1')),
+      createElement(DevInterior, { host: { go: () => {}, path: 'thread/th-42' } as never, path: '/dev/thread/th-42', mode: 'dev' }),
+    )
+    const ws = atThread.container.querySelector('[data-slot="mock-workspace"]')
+    expect(ws).not.toBeNull()
+    expect(ws?.getAttribute('data-thread')).toBe('th-42')
+    atThread.unmount()
+  })
+  test('explicit Builder sub-routes (/dev/artifacts, /dev/projects/...) still render @hanzo/dev/builder Builder', () => {
+    expect(draw(dev(null), createElement(DevInterior, { host: { go: () => {}, path: '-/artifacts' } as never, path: '/dev/artifacts', mode: 'dev' }))).toContain('data-slot="mock-builder"')
     expect(draw(dev(mac('m1')), createElement(DevInterior, { host: { go: () => {}, path: '-/artifacts' } as never, path: '/dev/artifacts', mode: 'dev' }))).toContain('data-slot="mock-builder"')
+    expect(draw(dev(null), createElement(DevInterior, { host: { go: () => {}, path: 'projects/hanzo/app' } as never, path: '/dev/projects/hanzo/app', mode: 'dev' }))).toContain('data-slot="mock-builder"')
     expect(isBuilderSubRoute('-/artifacts')).toBe(true)
+    expect(isBuilderSubRoute('projects/hanzo/app')).toBe(true)
     expect(isBuilderSubRoute('')).toBe(false)
     expect(isBuilderSubRoute('chat/t-123')).toBe(false)
   })

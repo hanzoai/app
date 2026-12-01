@@ -152,7 +152,8 @@ export const Scope = createContext<Dev | undefined>(undefined)
 /**
  * Finds the person's linked Macs once Dev or Chat is entered and keeps the environment they chose.
  * The Dev core's provider wraps everything that draws it (the sidebar's thread list and the interior
- * share one connection) only once a Mac or Cloud cell is in use; before that `<Builder>` is the default `/dev` surface.
+ * share one connection) only once a Mac or Cloud cell is in use; before that `DevHome` is the default
+ * `/dev` composer surface (explicit Builder sub-routes still render `<Builder>`).
  */
 export function DevScope({
   active,
@@ -408,19 +409,18 @@ export function DevInterior({
       </Suspense>
     )
   }
-  // Render @hanzo/build's Builder screens for Dev (Cloud workspace, Projects, Issues,
-  // Templates, Library/Artifacts, Scheduled tasks, Customize, Project detail) whenever no local
-  // runtime is connected or on any Builder sub-route, so clicking Dev or Library in the rail
-  // opens the real workspace instead of falling through to the active Chat thread.
-  if (!misroutedChat && mode === 'dev' && (!dev.runtime || isBuilderSubRoute(host?.path))) {
+  const thread = mode === 'dev' ? refOf(path) : null
+  // Explicit Builder sub-routes (Projects, Issues, Templates, Library/Artifacts, Scheduled tasks,
+  // Customize, Project detail, legacy runs) continue to render @hanzo/dev/builder's <Builder>.
+  // `/dev` root renders DevHome (matching Chat's composer & flow feel) until a runtime is active.
+  if (!misroutedChat && mode === 'dev' && !thread && isBuilderSubRoute(host?.path)) {
     return (
       <YStack data-slot="dev-builder" flex={1} minW={0} minH={0} height="100%" overflow="hidden">
         <Builder host={host} rail={false} />
       </YStack>
     )
   }
-  const thread = mode === 'dev' ? refOf(path) : null
-  if (dev.runtime && thread) {
+  if (mode === 'dev' && dev.runtime) {
     const dock = (ctx: { runtime: DevRuntime; thread: string | null }) => <Dock {...ctx} />
     return (
       <Suspense fallback={null}>
@@ -438,8 +438,8 @@ export function DevInterior({
           environment={dev.environment}
           onEnvironment={dev.choose}
           onHandoff={dev.handoff}
-          conversation={conversation}
-          onConversation={(id) => nav(talk(id ?? undefined))}
+          conversation={mode === 'chat' ? conversation : null}
+          onConversation={mode === 'chat' ? (id) => nav(talk(id ?? undefined)) : undefined}
         />
       </Suspense>
     </YStack>

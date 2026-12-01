@@ -303,6 +303,26 @@ describe('BetasPane progressive unlock game', () => {
     expect(document.querySelector('[data-catalog-app="docs"] [data-slot="beta-badge-beta"]')).not.toBeNull()
     expect(document.querySelector('[data-slot="beta-apply"]')).not.toBeNull()
 
+    // Header catalog badges and Founders $99 one-time honesty note match hanzo.ai/beta
+    const badges = document.querySelector('[data-slot="beta-catalog-badges"]')?.textContent ?? ''
+    expect(badges).toContain('HIP-1418 · 99-App Catalog')
+    expect(badges).toContain('10 Live')
+    expect(badges).toContain('89 Beta')
+    const foundersNote = document.querySelector('[data-slot="beta-founders-note"]')?.textContent ?? ''
+    expect(foundersNote).toContain('$99 one-time')
+    expect(foundersNote).toContain('Metered inference, hosted compute, hosted storage, third-party services, and additional seats are billed separately.')
+
+    // Suite filter pills render as a single text child with zero stray spaces around counts (e.g. "Intelligence (9)")
+    const suiteButtons = [...document.querySelectorAll('[data-slot="beta-suite-filters"] button')]
+    expect(suiteButtons.length).toBe(CATALOG_SUITES.length + 1)
+    expect(suiteButtons[0]?.textContent).toBe('All (99)')
+    expect(document.querySelector('[data-slot="beta-suite-intelligence"]')?.textContent).toBe('Intelligence (9)')
+    for (const btn of suiteButtons) {
+      expect(btn.childNodes.length).toBe(1)
+      expect(btn.textContent).toMatch(/^.+ \(\d+\)$/)
+      expect(btn.textContent).not.toMatch(/\(\s|\s\)/)
+    }
+
     await act(async () => void (document.querySelector('[data-slot="beta-apply"]') as HTMLElement).click())
     await act(async () => new Promise((r) => setTimeout(r, 0)))
 

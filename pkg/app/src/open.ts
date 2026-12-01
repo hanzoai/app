@@ -244,9 +244,12 @@ export function showSettings(pane: string | null): void {
 }
 
 /** Empties the conversation: no thread, nobody seated, and a fresh count so the pane
- *  hears it even when there was nothing to leave. "New chat" is this. */
+ *  hears it even when there was nothing to leave. "New chat" / "New run" is this. */
 export function empty(): void {
   set({ ...selection, thread: null, agents: [], emptied: selection.emptied + 1 })
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('hanzo:new-chat'))
+  }
 }
 
 export function useOpen(): Open {
