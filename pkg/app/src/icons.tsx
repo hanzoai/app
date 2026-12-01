@@ -1,5 +1,4 @@
 import {
-  AppWindow,
   CalendarClock,
   Clapperboard,
   Code2,
@@ -12,6 +11,7 @@ import {
   Shield,
   SlidersHorizontal,
   SquarePen,
+  SquareTerminal,
   Workflow,
   type LucideIcon,
   type LucideProps,
@@ -35,7 +35,7 @@ export const MARKS = {
   learn: pair(GraduationCap, Compass),
   cyber: pair(Shield, Plus),
   library: pair(Library, Plus),
-  tabs: pair(AppWindow, Plus),
+  tabs: pair(SquareTerminal, Plus),
   studio: pair(Clapperboard, Clapperboard),
   scheduled: pair(CalendarClock, CalendarClock),
   customize: pair(SlidersHorizontal, SlidersHorizontal),

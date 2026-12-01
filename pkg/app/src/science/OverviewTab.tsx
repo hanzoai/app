@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react'
+import { CatalogAppIcon } from '../CatalogAppIcon'
 import {
   classifyVerdict,
   verdictLabel,
@@ -95,6 +96,40 @@ export function OverviewTab({
 
   return (
     <YStack data-slot="science-overview" gap="$5">
+      {/* Hanzo Research Labs — Decentralized Training Header */}
+      <XStack
+        data-slot="research-labs-banner"
+        items="center"
+        justify="space-between"
+        flexWrap="wrap"
+        gap="$3"
+        p="$3.5"
+        rounded="$4"
+        borderWidth={1}
+        borderColor="$edge"
+        bg="$panel"
+      >
+        <XStack items="center" gap="$3" flex={1} minW={220}>
+          <CatalogAppIcon id="science" size={36} framed decorative />
+          <YStack gap="$0.5" flex={1} minW={0}>
+            <Text fontSize="$3" fontWeight="600" color="$ink">
+              {t('Hanzo Research Labs · Decentralized Training')}
+            </Text>
+            <Text fontSize="$1" color="$soft">
+              {t('{online} online nodes · {gpus} GPUs · {active} active decentralized training & evaluation runs', {
+                online: summary.onlineMachines,
+                gpus: summary.totalGpus,
+                active: summary.activeRuns,
+              })}
+            </Text>
+          </YStack>
+        </XStack>
+        <Button size="sm" variant="outline" onPress={() => onNavigateTab('machines')}>
+          <Server size={14} aria-hidden />
+          {t('Training Nodes')}
+        </Button>
+      </XStack>
+
       {/* Live Metrics Band */}
       <XStack gap="$3" flexWrap="wrap">
         {metricCard(

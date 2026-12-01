@@ -21,14 +21,18 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
+  CircleDot,
   Cloud,
   ExternalLink,
+  FolderGit2,
   Globe,
   GripVertical,
   Image as ImageMark,
   Info,
+  LayoutTemplate,
   Link2,
   ListFilter,
   LogIn,
@@ -40,7 +44,7 @@ import {
   Plus,
   Puzzle,
   Search,
-  Settings,
+  SquareTerminal,
 } from 'lucide-react'
 import { Gutter, library, NEW, own, Rename, tabs, useLanguage, useScheduled, type Host } from '@hanzo/dev/builder'
 import { rename, useDeviceNames, type Names } from '@hanzo/dev/names'
@@ -1675,42 +1679,59 @@ export function Sidebar({
                   <LogIn size={15} aria-hidden />
                   <Text fontSize="$2" color="$ink">{t('Log in')}</Text>
                 </XStack>
-                {drawer ? (
-                  <XStack
-                    render={<button type="button" />}
-                    data-slot="anon-settings"
-                    aria-label={t('Settings')}
-                    onClick={() => {
-                      if (typeof window !== 'undefined') {
-                        window.dispatchEvent(new CustomEvent('hanzo:anon-settings', { detail: { open: true } }))
-                      }
-                    }}
-                    items="center"
-                    gap="$1"
-                    px="$1.5"
-                    py="$1"
-                    minH={28}
-                    $touchable={{ minH: TOUCH }}
-                    $max-sm={{ minH: TOUCH }}
-                    rounded="$2"
-                    borderWidth={0}
-                    bg="transparent"
-                    cursor="pointer"
-                    hoverStyle={{ bg: '$hover' }}
-                    focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
-                  >
-                    <Settings size={16} aria-hidden />
-                  </XStack>
-                ) : null}
               </XStack>
             </YStack>
-          ) : at || mode === 'beta' || mode === 'hosted' ? null : devMode ? (
+          ) : at || mode === 'beta' || mode === 'hosted' ? null : (
             <YStack gap="$2" pt="$2" shrink={0} minW={0} maxW="100%">
+              {mode === 'dev' ? (
+                <XStack
+                  data-slot="dev-sidebar-footer-icons"
+                  items="center"
+                  justify="space-between"
+                  gap="$1"
+                  px="$1"
+                  pt="$1.5"
+                  borderTopWidth={1}
+                  borderColor="$edge"
+                >
+                  {[
+                    { id: 'dev-foot-projects', label: t('Projects'), icon: <FolderGit2 size={15} aria-hidden />, onPress: () => go(app('-/projects')) },
+                    { id: 'dev-foot-issues', label: t('Issues'), icon: <CircleDot size={15} aria-hidden />, onPress: () => go(app('-/issues')) },
+                    { id: 'dev-foot-templates', label: t('Templates'), icon: <LayoutTemplate size={15} aria-hidden />, onPress: () => go(app('-/templates')) },
+                    { id: 'dev-foot-done', label: t('Done'), icon: <CheckCircle2 size={15} aria-hidden />, onPress: () => go(app('-/archived')) },
+                    { id: 'dev-foot-terminal', label: t('Terminal'), icon: <SquareTerminal size={15} aria-hidden />, onPress: () => go(TERMINALS) },
+                  ].map((item) => (
+                    <Tooltip key={item.id} placement="top" offset={6}>
+                      <TooltipTrigger asChild>
+                        <XStack
+                          render={<button type="button" />}
+                          data-slot={item.id}
+                          aria-label={item.label}
+                          onClick={item.onPress}
+                          flex={1}
+                          height={30}
+                          rounded="$2"
+                          items="center"
+                          justify="center"
+                          cursor="pointer"
+                          opacity={0.78}
+                          hoverStyle={{ bg: '$hover', opacity: 1 }}
+                          pressStyle={{ bg: '$raised' }}
+                          focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
+                        >
+                          {item.icon}
+                        </XStack>
+                      </TooltipTrigger>
+                      <TooltipContent px="$2" py="$1" rounded="$2" bg="var(--popover)" borderWidth={1} borderColor="$edge" z="var(--z-tooltip)">
+                        <Text fontSize="$1" color="$ink">{item.label}</Text>
+                      </TooltipContent>
+                    </Tooltip>
+                  ))}
+                </XStack>
+              ) : null}
               <Made />
-              <Setup go={go} />
+              {devMode ? <Setup go={go} /> : null}
             </YStack>
-          ) : (
-            <Made />
           )}
 
           <UpdatePill />

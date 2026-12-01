@@ -6,7 +6,6 @@ import { XStack, YStack } from '@hanzo/gui'
 import { Button, Spinner, Text } from '@hanzo/ui'
 import {
   Activity,
-  Atom,
   Cloud,
   Cpu,
   FlaskConical,
@@ -15,6 +14,7 @@ import {
   ShieldAlert,
 } from 'lucide-react'
 export { scienceNav } from './nav'
+import { CatalogAppIcon } from '../CatalogAppIcon'
 import { CoScientistDialog } from '../CoScientist'
 import { PublishWithHanzoDialog } from '../PublishWithHanzo'
 import { catalogApp } from '../lib/catalog99'
@@ -380,25 +380,13 @@ export function Science({
       <YStack gap="$2.5">
         <XStack items="flex-start" justify="space-between" flexWrap="wrap" gap="$3">
           <XStack items="center" gap="$3" flex={1} minW={0}>
-            <XStack
-              width={40}
-              height={40}
-              rounded="$3"
-              bg="$raised"
-              borderWidth={1}
-              borderColor="$edge"
-              items="center"
-              justify="center"
-              shrink={0}
-            >
-              <Atom size={20} aria-hidden />
-            </XStack>
+            <CatalogAppIcon id="science" size={40} framed decorative />
             <YStack gap={2} flex={1} minW={0}>
               <Text fontSize="$6" fontWeight="600" color="$ink" data-slot="science-title">
-                Hanzo Science
+                Hanzo Research Labs
               </Text>
               <Text fontSize="$2" color="$soft" data-slot="science-subtitle">
-                {t('Research, discovery, experimentation and autonomous evolution')}
+                {t('Decentralized training, discovery, experimentation and autonomous evolution')}
               </Text>
             </YStack>
           </XStack>

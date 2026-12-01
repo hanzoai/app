@@ -53,7 +53,6 @@ import {
   ScanFace,
   Search,
   Server,
-  Settings,
   Share2,
   Shield,
   ShieldAlert,
@@ -167,7 +166,7 @@ export const NAV_PINNED_KEY = 'hanzo.nav.pinned'
 export const NAV_PINS_KEY = 'hanzo.nav.pins'
 
 /** The menu as it stands when nothing is pinned, in its order: each app's default place. */
-export const DEFAULT_NAV: readonly string[] = ['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs']
+export const DEFAULT_NAV: readonly string[] = ['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
 /** The old name of `DEFAULT_NAV`, for importers that still read it. */
 export const DEFAULT_PINNED_NAV = DEFAULT_NAV
 
@@ -455,9 +454,9 @@ export function useNavEntries({
           {
             id: 'tabs',
             slot: 'rail-tabs',
-            label: 'Tabs',
+            label: t('Terminal'),
             href: TERMINALS,
-                  on: mode === 'tabs',
+            on: mode === 'tabs',
             icon: <MARKS.tabs.icon aria-hidden />,
             onPress: onTabs,
           } satisfies NavEntry,
@@ -473,10 +472,10 @@ export function useNavEntries({
           {
             id: 'science',
             slot: 'rail-science',
-            label: t('Science'),
+            label: t('Research Labs'),
             href: SCIENCE,
             on: mode === 'research',
-            icon: <Atom size={17} aria-hidden />,
+            icon: betaIcon('science'),
             onPress: () => go(SCIENCE),
           } satisfies NavEntry,
           ...(cyberEnabled
@@ -954,18 +953,6 @@ export function Rail({
               }}
             >
               <CircleHelp size={18} aria-hidden />
-            </Mark>
-            <Mark
-              label={t('Settings')}
-              data-slot="anon-settings"
-              tooltip
-              onClick={() => {
-                if (typeof window !== 'undefined') {
-                  window.dispatchEvent(new CustomEvent('hanzo:anon-settings', { detail: { open: true } }))
-                }
-              }}
-            >
-              <Settings size={18} aria-hidden />
             </Mark>
           </YStack>
         ) : (

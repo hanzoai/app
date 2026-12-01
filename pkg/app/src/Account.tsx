@@ -9,6 +9,7 @@
 //   language selection, keyboard shortcuts, and organization creation.
 
 import { forget, trusts } from './lib/spend'
+import { MARK_PATHS } from '@hanzo/logo/logos'
 import { phrase, locales } from '@hanzo/i18n'
 import { useI18n } from '@hanzo/i18n/react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -183,19 +184,14 @@ function usePlan(orgName: string | null, enabled: boolean): string {
   return plan
 }
 
-/** The person's picture, or their initials. */
-export function Face({ host, size = 28 }: { host: Who; size?: number }) {
-  const p = host.person
-  const cleanSrc = p?.avatar && !(p.avatar.includes('gravatar.com/avatar/') && p.avatar.includes('d=identicon')) ? p.avatar : undefined
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    setFailed(false)
-  }, [cleanSrc])
+/** The user badge: crisp Hanzo H mark in monochrome contrast. */
+export function Face({ host: _host, size = 28 }: { host: Who; size?: number }) {
+  const glyphSize = Math.max(12, Math.round(size * 0.58))
   return (
     <XStack
       width={size}
       height={size}
-      rounded={9999}
+      rounded={Math.max(6, Math.round(size * 0.32))}
       items="center"
       justify="center"
       bg="$raised"
@@ -203,14 +199,16 @@ export function Face({ host, size = 28 }: { host: Who; size?: number }) {
       shrink={0}
       borderWidth={1}
       borderColor={STRONG}
+      data-slot="hanzo-user-mark"
     >
-      {cleanSrc && !failed ? (
-        <img src={cleanSrc} alt="" width={size} height={size} onError={() => setFailed(true)} />
-      ) : (
-        <SizableText size={size >= 30 ? '$2' : '$1'} fontWeight="600" color="$ink">
-          {initials(p?.name || p?.email || '')}
-        </SizableText>
-      )}
+      <svg
+        width={glyphSize}
+        height={glyphSize}
+        viewBox="0 0 67 67"
+        fill="var(--foreground)"
+        aria-hidden="true"
+        dangerouslySetInnerHTML={{ __html: MARK_PATHS }}
+      />
     </XStack>
   )
 }
@@ -797,7 +795,8 @@ export function Account({
             }}
             render={<button type="button" />}
             data-slot="me"
-            aria-label={t('Account: {name}', { name: [who, currentOrg].filter(Boolean).join(' · ') })}
+            {...({ title: host.person.email ? t('Signed in as {email}', { email: host.person.email }) : who } as object)}
+            aria-label={t('Account: {name}', { name: [host.person.email || who, currentOrg].filter(Boolean).join(' · ') })}
             width={narrow ? (above ? 44 : MARK) : '100%'}
             height={narrow ? (above ? 44 : MARK) : undefined}
             minH={narrow ? (above ? 44 : MARK) : 42}
@@ -824,8 +823,13 @@ export function Account({
             {narrow ? null : (
               <YStack flex={1} minW={0}>
                 <Text fontFamily="$body" fontSize="$2" fontWeight="500" color="$ink" numberOfLines={1} text="start">
-                  {who}
+                  {host.person.email || who}
                 </Text>
+                {host.person.email && host.person.name && host.person.name !== host.person.email ? (
+                  <Text fontFamily="$body" fontSize="$1" color="$soft" numberOfLines={1} text="start">
+                    {t('Signed in as {email}', { email: host.person.email })}
+                  </Text>
+                ) : null}
               </YStack>
             )}
           </XStack>
@@ -853,7 +857,7 @@ export function Account({
                   {planName ? tierPill : null}
                 </XStack>
                 <SizableText size="$1" color="$soft" numberOfLines={1}>
-                  {host.person.email || working}
+                  {host.person.email ? t('Signed in as {email}', { email: host.person.email }) : working}
                 </SizableText>
               </YStack>
             </DropdownMenuSubTrigger>

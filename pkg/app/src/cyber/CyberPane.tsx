@@ -56,6 +56,33 @@ import {
   type CyberTrafficRecord,
 } from './types'
 
+const CYBER_EXPERT_PROMPTS: ReadonlyArray<{ readonly label: string; readonly detail: string; readonly prompt: string }> = [
+  {
+    label: 'Red-team threat model',
+    detail: 'STRIDE + MITRE ATT&CK kill-chain mapping',
+    prompt:
+      'Act as a principal offensive security researcher. Build a STRIDE + MITRE ATT&CK threat model for this architecture, rank the top 5 exploitable attack paths, and propose verifiable mitigations.',
+  },
+  {
+    label: 'CVE & exploit triage',
+    detail: 'Root-cause, reachability & patch diffing',
+    prompt:
+      'Act as a vulnerability researcher. Analyze this CVE or advisory for real-world reachability, exploitation prerequisites, detection signatures, and minimal patch verification steps.',
+  },
+  {
+    label: 'Zero-trust IAM audit',
+    detail: 'Privilege escalation & lateral movement',
+    prompt:
+      'Act as a cloud security architect. Audit these IAM roles, tokens, and network policies for privilege escalation chains, confused-deputy flaws, and lateral-movement exposure.',
+  },
+  {
+    label: 'Incident forensics & IOCs',
+    detail: 'Timeline reconstruction & containment',
+    prompt:
+      'Act as a DFIR lead. Guide me through reconstructing an incident timeline, extracting high-signal IOCs/YARA rules, and executing a zero-evidence-loss containment playbook.',
+  },
+]
+
 function MetricCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
   return (
     <YStack
@@ -619,6 +646,49 @@ export function CyberPane({
             </XStack>
           </YStack>
         ) : null}
+
+        {/* Cybersecurity Expert Playbooks & Research Prompts */}
+        <YStack data-slot="cyber-expert-prompts" gap="$2">
+          <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
+            <XStack items="center" gap="$1.5">
+              <ShieldCheck size={14} aria-hidden />
+              <Text fontSize="$2" fontWeight="600" color="$ink">
+                Cyber Security Research &amp; Ops Prompts
+              </Text>
+            </XStack>
+            <Text fontSize="$1" color="$soft">
+              Launch an expert security investigation directly in Hanzo
+            </Text>
+          </XStack>
+          <XStack gap="$2" flexWrap="wrap">
+            {CYBER_EXPERT_PROMPTS.map((item) => (
+              <YStack
+                key={item.label}
+                render={<button type="button" />}
+                onClick={() => onNavigate?.(`/chat?q=${encodeURIComponent(item.prompt)}`)}
+                flex={1}
+                minW={190}
+                p="$2.5"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="$edge"
+                bg="var(--card)"
+                gap="$0.5"
+                items="flex-start"
+                cursor="pointer"
+                hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+                $platform-web={{ textAlign: 'left' }}
+              >
+                <Text fontSize="$2" fontWeight="600" color="$ink">
+                  {item.label}
+                </Text>
+                <Text fontSize="$1" color="$soft" numberOfLines={1}>
+                  {item.detail}
+                </Text>
+              </YStack>
+            ))}
+          </XStack>
+        </YStack>
 
         {/* Empty Onboarding State */}
         {!loading && engagements.length === 0 ? (

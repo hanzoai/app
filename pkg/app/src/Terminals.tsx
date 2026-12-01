@@ -348,20 +348,22 @@ export default function Terminals() {
         <YStack
           data-slot="terminals-empty"
           flex={1}
-          minH={0}
+          height="100%"
+          minH="100%"
           minW={0}
           overflowY="auto"
           overflowX="hidden"
         >
           <YStack
             width="100%"
-            maxW={760}
+            maxW={820}
+            minH="100%"
             mx="auto"
-            my="auto"
             px="$5"
             pt="$6"
-            pb="$12"
-            $max-sm={{ px: '$3', pt: '$5', pb: '$8' }}
+            pb="$8"
+            justify="center"
+            $max-sm={{ px: '$3', pt: '$5', pb: '$6' }}
             gap="$6"
           >
             <YStack gap="$1.5" maxW={580}>
@@ -461,16 +463,63 @@ export default function Terminals() {
             <YStack gap="$2.5" minW={0} data-slot="terminals-environments">
               <XStack items="center" gap="$1.5">
                 <Text fontSize="$2" fontWeight="600" color="$soft">
-                  {t('Available environments')}
+                  {t('Devices & Environments')}
                 </Text>
                 <InfoHint
-                  text={t('Cloud workspaces start on demand. Linked local computers stay ready here whenever hanzo link is running.')}
+                  text={t('This computer runs local Hanzo Engine & Dev via hanzod. Cloud workspaces and linked devices stay ready here across your account.')}
                   size={13}
                   side="top"
                 />
               </XStack>
 
               <YStack rounded="$4" bg="$panel" borderWidth={1} borderColor="$edge" overflow="hidden">
+                {!linkedLocalHosts.some((h) => isLocalSelf(h)) ? (
+                  <XStack
+                    render={<button type="button" />}
+                    data-slot="terminals-local-device"
+                    onClick={() => window.dispatchEvent(new CustomEvent('hanzo:open-local-terminal'))}
+                    width="100%"
+                    minW={0}
+                    minH={48}
+                    px="$3.5"
+                    py="$2.5"
+                    gap="$3"
+                    items="center"
+                    justify="space-between"
+                    bg="transparent"
+                    borderWidth={0}
+                    borderBottomWidth={1}
+                    borderBottomColor="$edge"
+                    cursor="pointer"
+                    transition="quickest"
+                    hoverStyle={{ bg: '$hover' }}
+                    focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)', outlineOffset: -2 }}
+                  >
+                    <XStack items="center" gap="$2.5" flex={1} minW={0}>
+                      <Laptop size={15} color="var(--foreground)" aria-hidden />
+                      <YStack flex={1} minW={0} items="flex-start" gap="$0.5">
+                        <Text fontSize="$2" fontWeight="500" color="$ink" numberOfLines={1} text="start">
+                          {localHost?.hostname ? `${localHost.hostname} (${t('This device')})` : t('This device (Local Node)')}
+                        </Text>
+                        <Text fontSize="$1" color="$soft" numberOfLines={1} text="start">
+                          {localHost?.origin ? `hanzod · ${localHost.origin.replace(/^https?:\/\//, '')}` : t('Local Hanzo node · terminal & local Zen models')}
+                        </Text>
+                      </YStack>
+                    </XStack>
+                    <XStack items="center" gap="$1.5" shrink={0}>
+                      <YStack
+                        width={7}
+                        height={7}
+                        rounded={9999}
+                        bg={localHost?.online ? 'var(--state-online)' : '$edge'}
+                        aria-hidden
+                      />
+                      <Text fontSize="$1" color="$soft">
+                        {localHost?.online ? t('Online') : t('Local')}
+                      </Text>
+                    </XStack>
+                  </XStack>
+                ) : null}
                 <XStack
                   render={<button type="button" />}
                   onClick={() => void startWorkspace('dev')}
