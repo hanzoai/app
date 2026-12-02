@@ -11,6 +11,7 @@ import {
   Lock,
   Plus,
   ShieldCheck,
+  Terminal,
 } from 'lucide-react'
 import { cyberPath, type CyberTab } from './types'
 
@@ -46,6 +47,13 @@ export function cyberNav(
           onPress: () => move(cyberPath('overview')),
         },
         {
+          id: 'chat',
+          label: t('Chat / Sandbox'),
+          active: activeTab === 'chat',
+          icon: <Terminal size={16} aria-hidden />,
+          onPress: () => move(cyberPath('chat')),
+        },
+        {
           id: 'graph',
           label: t('Mission Graph'),
           active: activeTab === 'graph',
@@ -61,7 +69,7 @@ export function cyberNav(
         },
         {
           id: 'approvals',
-          label: t('Kai Approvals'),
+          label: t('Approvals'),
           active: activeTab === 'approvals',
           icon: <ShieldCheck size={16} aria-hidden />,
           onPress: () => move(cyberPath('approvals')),

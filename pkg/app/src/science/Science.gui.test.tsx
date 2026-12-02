@@ -270,9 +270,9 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
     await new Promise((r) => setTimeout(r, 150))
 
-    expect(document.querySelector('[data-slot="science-title"]')?.textContent).toBe('Hanzo Science')
+    expect(document.querySelector('[data-slot="science-title"]')?.textContent).toBe('Hanzo Research Labs')
     expect(document.querySelector('[data-slot="science-subtitle"]')?.textContent).toBe(
-      'Research, discovery, experimentation and autonomous evolution',
+      'Decentralized training, discovery, experimentation and autonomous evolution',
     )
     expect(document.querySelector('[data-slot="science-workspace-strip"]')?.textContent).toContain(
       'Research workspace',

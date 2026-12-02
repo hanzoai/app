@@ -7,6 +7,7 @@
 
 export const CYBER_TABS = [
   'overview',
+  'chat',
   'graph',
   'findings',
   'approvals',
@@ -20,9 +21,10 @@ export type CyberTab = (typeof CYBER_TABS)[number]
 
 export const CYBER_TAB_LABELS: Readonly<Record<CyberTab, string>> = {
   overview: 'Overview',
+  chat: 'Chat / Sandbox',
   graph: 'Mission Graph',
   findings: 'Findings',
-  approvals: 'Kai Approvals',
+  approvals: 'Approvals',
   traffic: 'Traffic',
   attack: 'ATT&CK',
   coa: 'Course of Action',
@@ -55,6 +57,7 @@ export type CyberFindingStatus = 'open' | 'verified' | 'remediated' | 'false_pos
 export type CyberNodeKind = 'goal' | 'intent' | 'finding' | 'hint' | 'action'
 export type CyberApprovalStatus = 'pending' | 'approved' | 'denied' | 'always_allow'
 export type CyberRuleAction = 'allow' | 'block' | 'require_approval' | 'tag'
+export type CyberMessageRole = 'user' | 'assistant' | 'tool' | 'system'
 
 export interface CyberDashboard {
   org: string
@@ -80,9 +83,51 @@ export interface CyberEngagement {
   scope: string[]
   mode: string
   status: string
-  synthetic: boolean
+  synthetic?: boolean
+  sandboxId?: string
+  sandboxStatus?: string
+  sandboxImage?: string
   createdAt: number
   updatedAt: number
+}
+
+export interface CyberSandbox {
+  engagementId: string
+  sandboxId: string
+  status: string
+  image: string
+  createdAt: number
+}
+
+export interface CyberMessage {
+  id: string
+  engagementId: string
+  role: CyberMessageRole
+  content: string
+  command?: string
+  target?: string
+  stdout?: string
+  stderr?: string
+  exitCode?: number
+  sandboxId?: string
+  approvalId?: string
+  status?: string
+  createdAt: number
+}
+
+export interface CyberChatRequest {
+  message: string
+  command?: string
+  target?: string
+  approvalId?: string
+}
+
+export interface CyberChatResponse {
+  userMessage?: CyberMessage
+  assistantMessage?: CyberMessage
+  approval?: CyberApproval
+  status: string
+  sandboxId?: string
 }
 
 export interface CyberTask {
@@ -159,7 +204,8 @@ export interface CyberApproval {
   tool: string
   riskScore: number
   riskLevel: 'low' | 'medium' | 'high' | 'critical'
-  kaiRationale: string
+  rationale?: string
+  kaiRationale?: string
   status: CyberApprovalStatus
   decidedBy?: string
   decidedAt?: number
@@ -215,15 +261,6 @@ export interface CyberHardening {
   verbatimVerified: number
   openCritical: number
   checks: CyberHardeningCheck[]
-}
-
-export interface CyberSeedDemoResponse {
-  engagement: CyberEngagement
-  tasks: number
-  findings: number
-  traffic: number
-  approvals: number
-  rules: number
 }
 
 export function severityOrder(s: string): number {

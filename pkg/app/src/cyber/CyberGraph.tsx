@@ -22,7 +22,7 @@ const KIND_LABEL: Record<string, string> = {
   goal: 'Goal',
   intent: 'Intent',
   finding: 'Finding',
-  hint: 'Kai gate',
+  hint: 'Approval gate',
   action: 'Action',
 }
 

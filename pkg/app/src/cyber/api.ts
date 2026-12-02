@@ -2,8 +2,8 @@
  * Native Hanzo Cloud API client for `/v1/cyber/*`.
  *
  * Authenticates every request with the reader's standard Hanzo IAM (`hanzo.ai`)
- * bearer token and active organization header (`X-Org-Id`). Never uses a separate
- * Python backend or bespoke authentication.
+ * bearer token and active organization header (`X-Org-Id`). Never hardcodes an
+ * organization fallback or uses bespoke authentication.
  */
 
 import { api } from '../lib/api'
@@ -11,6 +11,8 @@ import { bearer, org as currentOrg } from '../lib/session'
 import type {
   CyberApproval,
   CyberAttackMatrix,
+  CyberChatRequest,
+  CyberChatResponse,
   CyberCoaItem,
   CyberDashboard,
   CyberEngagement,
@@ -18,9 +20,10 @@ import type {
   CyberGraphNode,
   CyberHardening,
   CyberInterceptRule,
+  CyberMessage,
   CyberNodeKind,
   CyberRuleAction,
-  CyberSeedDemoResponse,
+  CyberSandbox,
   CyberSeverity,
   CyberTask,
   CyberTaskGraph,
@@ -40,7 +43,7 @@ export function cyberHeaders(json = true): Record<string, string> {
   const headers: Record<string, string> = { Accept: 'application/json' }
   const token = bearer()
   if (token) headers.Authorization = `Bearer ${token}`
-  const orgId = currentOrg()
+  const orgId = currentOrg()?.trim()
   if (orgId) headers['X-Org-Id'] = orgId
   if (json) headers['Content-Type'] = 'application/json'
   return headers
@@ -105,10 +108,21 @@ export const cyberApi = {
       body: JSON.stringify(input),
     }),
 
-  seedDemo: () =>
-    request<CyberSeedDemoResponse>('/engagements/seed-demo', {
+  launchSandbox: (engagementId: string, input?: { image?: string }) =>
+    request<CyberSandbox>(`/engagements/${encodeURIComponent(engagementId)}/sandbox`, {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify(input ?? {}),
+    }),
+
+  listMessages: (engagementId: string) =>
+    request<{ data: CyberMessage[] }>(`/engagements/${encodeURIComponent(engagementId)}/messages`).then(
+      (r) => r.data ?? [],
+    ),
+
+  chat: (engagementId: string, input: CyberChatRequest) =>
+    request<CyberChatResponse>(`/engagements/${encodeURIComponent(engagementId)}/chat`, {
+      method: 'POST',
+      body: JSON.stringify(input),
     }),
 
   listTasks: (engagementId?: string) =>
