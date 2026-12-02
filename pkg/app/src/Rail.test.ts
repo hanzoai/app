@@ -96,7 +96,7 @@ beforeEach(() => {
 
 describe('persistent 52px icons-only rail with monochrome chrome', () => {
   test('defaults primary apps to Chat, Dev, Design, Studio, Flow, Learn, Library, Tabs without captions or duplicate + button', () => {
-    expect(DEFAULT_PINNED_NAV).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])
+    expect(DEFAULT_PINNED_NAV).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
     const html = draw5()
     expect(html).toContain('data-expanded="false"')
     expect(html).toContain('data-slot="rail-head"')
@@ -152,17 +152,17 @@ describe('persistent 52px icons-only rail with monochrome chrome', () => {
     const withCrm = toggledPinnedNav([], 'app-crm')
     expect(withCrm).toEqual(['app-crm'])
     // Pinning one extra app appends it to the normal list instead of hoisting it above Chat.
-    expect(unifiedNavOrder(withCrm)).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs', 'app-crm'])
+    expect(unifiedNavOrder(withCrm)).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'app-crm'])
     expect(toggledPinnedNav(withCrm, 'app-crm')).toEqual([])
     // Dragging ANY app onto ANY other app reorders the entire unified rail freely, including moving the top item down.
-    expect(reorderedPinnedNav(withCrm, 'app-crm', 'chat')).toEqual(['app-crm', 'chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])
-    expect(reorderedPinnedNav([], 'chat', 'dev')).toEqual(['dev', 'chat', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])
-    expect(reorderedPinnedNav([], 'chat', 'tabs', 'after')).toEqual(['dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs', 'chat'])
+    expect(reorderedPinnedNav(withCrm, 'app-crm', 'chat')).toEqual(['app-crm', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(reorderedPinnedNav([], 'chat', 'dev')).toEqual(['dev', 'chat', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(reorderedPinnedNav([], 'chat', 'library', 'after')).toEqual(['dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'chat'])
     expect(reorderedPinnedNav([], 'tabs', 'chat', 'before')).toEqual(['tabs', 'chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library'])
-    expect(reorderedPinnedNav([], 'flow', 'chat')).toEqual(['flow', 'chat', 'dev', 'design', 'studio', 'learn', 'library', 'tabs'])
+    expect(reorderedPinnedNav([], 'flow', 'chat')).toEqual(['flow', 'chat', 'dev', 'tabs', 'design', 'studio', 'learn', 'library'])
     expect(reorderedPinnedNav(['flow', 'chat', 'dev', 'design', 'studio', 'learn', 'library', 'tabs'], 'tabs', 'dev')).toEqual(['flow', 'chat', 'tabs', 'dev', 'design', 'studio', 'learn', 'library'])
-    expect(shiftedPinnedNav([], 'dev', -1)).toEqual(['dev', 'chat', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])
-    expect(shiftedPinnedNav([], 'chat', -1)).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])
+    expect(shiftedPinnedNav([], 'dev', -1)).toEqual(['dev', 'chat', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(shiftedPinnedNav([], 'chat', -1)).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
     // A hidden item is stepped over when shifting among visible items.
     const kept = ['chat', 'dev', 'ghost', 'design', 'studio', 'flow', 'learn', 'library', 'tabs']
     const seen = kept.filter((id) => id !== 'ghost')
@@ -177,24 +177,24 @@ describe('persistent 52px icons-only rail with monochrome chrome', () => {
   test('the rail stays strictly icon-only (no visible text captions under marks; full names live in aria-label and tooltip)', () => {
     const html = draw5()
     expect(html).not.toContain('data-slot="rail-caption"')
-    for (const label of ['Chat', 'Dev', 'Design', 'Studio', 'Flow', 'Learn', 'Library', 'Tabs', 'More']) {
+    for (const label of ['Chat', 'Dev', 'Terminal', 'Design', 'Studio', 'Flow', 'Learn', 'Library', 'More']) {
       expect(html).toContain(`aria-label="${label}"`)
     }
   })
 
   test('pinning an app adds it to the normal rail list without splitting pinned apps above everything, and custom drag order is preserved', () => {
     const order = (html: string) => [...html.matchAll(/data-nav-id="([^"]+)"/g)].map((m) => m[1])
-    expect(order(draw5())).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])
+    expect(order(draw5())).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
     expect(draw5()).not.toContain('data-slot="rail-pins-end"')
     const withOne = draw5({ pinned: ['scheduled'] })
-    expect(order(withOne)).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs', 'scheduled'])
+    expect(order(withOne)).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'scheduled'])
     expect(withOne).not.toContain('data-slot="rail-pins-end"')
     // A custom full drag order (from dragging any icon onto any other) is honored verbatim.
     const reordered = draw5({ pinned: ['scheduled', 'design', 'studio', 'chat', 'dev', 'flow', 'learn', 'library', 'tabs'] })
     expect(order(reordered)).toEqual(['scheduled', 'design', 'studio', 'chat', 'dev', 'flow', 'learn', 'library', 'tabs'])
     expect(reordered).not.toContain('data-slot="rail-pins-end"')
     // Unpinned, Scheduled tasks returns to More.
-    expect(order(draw5({ pinned: [] }))).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])
+    expect(order(draw5({ pinned: [] }))).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
   })
 })
 

@@ -143,7 +143,7 @@ const host = hostAt()
 const noop = () => {}
 /** Nothing pinned: the menu as it stands for someone who never pinned. */
 const pins: Pins = [[], noop, noop, noop]
-const EIGHT = ['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs']
+const EIGHT = ['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
 
 const column = (mode: Place['mode'], path = '', held: Pins = pins) => renderToStaticMarkup(createElement(Sidebar, { pins: held, host: hostAt(path), mode, thread: null, go: noop, onShut: noop, onBack: noop }))
 const drawerColumn = (mode: Place['mode'], path = '', held: Pins = pins) =>
@@ -180,7 +180,7 @@ beforeEach(() => {
 describe('the folded rail', () => {
   test('Pinned items (Chat, Dev, Design, Flow, Library, Tabs), then More, and the account at the foot; Dev places stay in Dev sidebar', () => {
     const html = rail('chat')
-    const order = ['Chat', 'Dev', 'Design', 'Flow', 'Library', 'Tabs', 'More'].map((n) => at(html, `aria-label="${n}"`))
+    const order = ['Chat', 'Dev', 'Terminal', 'Design', 'Flow', 'Library', 'More'].map((n) => at(html, `aria-label="${n}"`))
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(at(html, 'data-slot="me"')).toBeGreaterThan(order.at(-1)!)
     for (const place of ['Templates', 'Projects', 'Issues', 'Machines', 'Environments']) {
@@ -360,7 +360,7 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
     const order = (html: string) => [...html.matchAll(/data-slot="rail-([a-z-]+)"[^>]*aria-label=/g)].map((m) => m[1])
     expect(order(drawerColumn('chat'))).toEqual(EIGHT)
     const withScheduled = drawerColumn('chat', '', [['scheduled'], noop, noop, noop])
-    expect(order(withScheduled)).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs', 'scheduled'])
+    expect(order(withScheduled)).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'scheduled'])
     expect(withScheduled).not.toContain('data-slot="nav-pins-head"')
     // Scheduled tasks pinned is out of More; unpinned it is back in it.
     expect(withScheduled).not.toContain('data-item="pin-scheduled"')
@@ -419,9 +419,9 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
 
   test('the phone’s drawer lists the six apps and the grouped More, with Recents below', () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { pins, host: hostAt(''), mode: 'chat', thread: null, go: noop, onShut: noop, onBack: noop, drawer: true }))
-    const places = ['Chat', 'Dev', 'Design', 'Flow', 'Library', 'Tabs'].map((n) => at(html, `aria-label="${n}"`))
+    const places = ['Chat', 'Dev', 'Terminal', 'Design', 'Flow', 'Library'].map((n) => at(html, `aria-label="${n}"`))
     expect(places).toEqual([...places].sort((a, b) => a - b))
-    expect(at(html, 'aria-label="Tabs"')).toBeLessThan(at(html, 'aria-label="More"'))
+    expect(at(html, 'aria-label="Terminal"')).toBeLessThan(at(html, 'aria-label="More"'))
     expect(at(html, 'data-item="scheduled"')).toBeGreaterThan(at(html, 'aria-label="More"'))
     expect(html).toContain('data-item="pin-scheduled"')
   })
@@ -569,7 +569,7 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
       expect(html.split('data-slot="anon-login"').length - 1, mode).toBe(1)
       expect(html, mode).not.toContain('data-slot="anon-settings"')
       const drawerHtml = renderToStaticMarkup(createElement(Sidebar, { pins, host: { ...host, person: null } as never, mode, thread: null, go: noop, onShut: noop, onBack: noop, drawer: true }))
-      expect(drawerHtml, mode).toContain('data-slot="anon-settings"')
+      expect(drawerHtml, mode).not.toContain('data-slot="anon-settings"')
     }
   })
 

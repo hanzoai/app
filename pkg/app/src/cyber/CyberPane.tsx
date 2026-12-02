@@ -12,30 +12,33 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Input, XStack, YStack } from '@hanzo/gui'
 import { Button, Text } from '@hanzo/ui'
 import {
-  Activity,
   AlertTriangle,
-  CheckCircle2,
-  Crosshair,
-  FlaskConical,
   GitFork,
-  ListChecks,
-  Lock,
   Plus,
   RefreshCw,
   Shield,
   ShieldAlert,
   ShieldCheck,
-  Trash2,
+  Terminal,
 } from 'lucide-react'
 import { useBetas } from '../Betas'
-import { org as currentOrg } from '../lib/session'
+import { ORG, org as currentOrg } from '../lib/session'
 import { CyberApiError, cyberApi } from './api'
+import { CyberChat } from './CyberChat'
 import { CyberGraph } from './CyberGraph'
+import { MetricCard, Pill } from './CyberPrimitives'
+import {
+  CyberApprovalsView,
+  CyberAttackView,
+  CyberCoaView,
+  CyberFindingsView,
+  CyberHardeningView,
+  CyberTrafficView,
+} from './CyberViews'
 import {
   CYBER_TABS,
   CYBER_TAB_LABELS,
   cyberPath,
-  formatTime,
   parseCyberTab,
   severityOrder,
   type CyberApproval,
@@ -49,6 +52,7 @@ import {
   type CyberInterceptRule,
   type CyberNodeKind,
   type CyberRuleAction,
+  type CyberSandbox,
   type CyberSeverity,
   type CyberTab,
   type CyberTask,
@@ -82,52 +86,6 @@ const CYBER_EXPERT_PROMPTS: ReadonlyArray<{ readonly label: string; readonly det
       'Act as a DFIR lead. Guide me through reconstructing an incident timeline, extracting high-signal IOCs/YARA rules, and executing a zero-evidence-loss containment playbook.',
   },
 ]
-
-function MetricCard({ label, value, sub }: { label: string; value: string | number; sub?: string }) {
-  return (
-    <YStack
-      flex={1}
-      minW={148}
-      p="$3"
-      rounded="$3"
-      borderWidth={1}
-      borderColor="$edge"
-      bg="var(--card)"
-      gap="$1"
-    >
-      <Text fontSize="$1" fontFamily="$mono" color="$soft" textTransform="uppercase">
-        {label}
-      </Text>
-      <Text fontSize="$6" fontWeight="600" color="$ink" fontFamily="$mono">
-        {value}
-      </Text>
-      {sub ? (
-        <Text fontSize="$1" color="$soft" numberOfLines={1}>
-          {sub}
-        </Text>
-      ) : null}
-    </YStack>
-  )
-}
-
-function Pill({ label, strong = false }: { label: string; strong?: boolean }) {
-  return (
-    <XStack
-      px="$2"
-      py="$0.5"
-      rounded="$2"
-      borderWidth={1}
-      borderColor={strong ? '$ink' : '$edge'}
-      bg={strong ? '$raised' : 'var(--card)'}
-      items="center"
-      shrink={0}
-    >
-      <Text fontSize="$1" fontFamily="$mono" fontWeight={strong ? '600' : '500'} color={strong ? '$ink' : '$soft'}>
-        {label}
-      </Text>
-    </XStack>
-  )
-}
 
 export function CyberPane({
   path = '/cyber',
@@ -169,7 +127,6 @@ export function CyberPane({
   const [coa, setCoa] = useState<CyberCoaItem[]>([])
   const [hardening, setHardening] = useState<CyberHardening | null>(null)
 
-  // Creation forms
   const [showNewEng, setShowNewEng] = useState(false)
   const [newEngName, setNewEngName] = useState('')
   const [newEngTarget, setNewEngTarget] = useState('')
@@ -180,7 +137,7 @@ export function CyberPane({
   const [newNodeDetail, setNewNodeDetail] = useState('')
 
   const [newRuleName, setNewRuleName] = useState('')
-  const [newRuleHost, setNewRuleHost] = useState('*.mdtf.test')
+  const [newRuleHost, setNewRuleHost] = useState('*.example.test')
   const [newRulePath, setNewRulePath] = useState('/*')
   const [newRuleAction, setNewRuleAction] = useState<CyberRuleAction>('require_approval')
 
@@ -266,9 +223,14 @@ export function CyberPane({
   useEffect(() => {
     if (typeof window === 'undefined') return
     const onNew = () => setShowNewEng(true)
+    const onOrgChange = () => void refresh('')
     window.addEventListener('hanzo:cyber-new-engagement', onNew)
-    return () => window.removeEventListener('hanzo:cyber-new-engagement', onNew)
-  }, [])
+    window.addEventListener(ORG, onOrgChange)
+    return () => {
+      window.removeEventListener('hanzo:cyber-new-engagement', onNew)
+      window.removeEventListener(ORG, onOrgChange)
+    }
+  }, [refresh])
 
   const switchEngagement = async (engId: string) => {
     setSelectedEngId(engId)
@@ -283,19 +245,6 @@ export function CyberPane({
       setSelectedNode(g.nodes[0] ?? null)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    }
-  }
-
-  const handleSeedDemo = async () => {
-    setBusy('seed')
-    setError(null)
-    try {
-      const res = await cyberApi.seedDemo()
-      await refresh(res.engagement.id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(null)
     }
   }
 
@@ -318,11 +267,27 @@ export function CyberPane({
       setNewEngScope('')
       setShowNewEng(false)
       await refresh(created.id)
+      onNavigate?.(cyberPath('chat'))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(null)
     }
+  }
+
+  const handleSandboxUpdated = (sandbox: CyberSandbox) => {
+    setEngagements((prev) =>
+      prev.map((eng) =>
+        eng.id === sandbox.engagementId
+          ? {
+              ...eng,
+              sandboxId: sandbox.sandboxId,
+              sandboxStatus: sandbox.status,
+              sandboxImage: sandbox.image,
+            }
+          : eng,
+      ),
+    )
   }
 
   const handleAddNode = async () => {
@@ -434,9 +399,7 @@ export function CyberPane({
   }
 
   const filteredFindings = useMemo(() => {
-    const list = severityFilter
-      ? findings.filter((f) => f.severity === severityFilter)
-      : findings
+    const list = severityFilter ? findings.filter((f) => f.severity === severityFilter) : findings
     return [...list].sort((a, b) => severityOrder(b.severity) - severityOrder(a.severity))
   }, [findings, severityFilter])
 
@@ -479,13 +442,13 @@ export function CyberPane({
           <Pill label="ALPHA" strong />
         </XStack>
         <Text fontSize="$3" color="$soft" maxW={460} text="center">
-          Hanzo Cyber is currently in private alpha for Hanzo internal organizations and authorized security
-          evaluators (`beta.cyber`). Sign in with a Hanzo organization account or request alpha access via your
+          Hanzo Cyber is currently in private alpha for authorized organizations and security evaluators
+          (`beta.cyber`). Sign in with an authorized organization account or request alpha access via your
           administrator.
         </Text>
         <XStack gap="$2">
           <Button size="sm" variant="outline" onClick={() => onNavigate?.('/beta')}>
-            View Betas & Access
+            View Betas &amp; Access
           </Button>
           <Button size="sm" onClick={() => onNavigate?.('/chat')}>
             Back to Workspace
@@ -496,6 +459,7 @@ export function CyberPane({
   }
 
   const activeEngagement = engagements.find((e) => e.id === selectedEngId) ?? null
+  const activeOrg = dashboard?.org?.trim() || currentOrg()?.trim() || null
 
   return (
     <YStack data-slot="cyber-pane" flex={1} minH={0} height="100%" bg="$background">
@@ -517,10 +481,8 @@ export function CyberPane({
             Hanzo Cyber
           </Text>
           <Pill label="ALPHA" strong />
-          <Pill label={`ORG: ${dashboard?.org ?? currentOrg() ?? 'hanzo'}`} />
-          {activeEngagement ? (
-            <Pill label={activeEngagement.synthetic ? `${activeEngagement.name} · SYNTHETIC` : activeEngagement.name} />
-          ) : null}
+          {activeOrg ? <Pill label={`ORG: ${activeOrg}`} /> : null}
+          {activeEngagement ? <Pill label={activeEngagement.name} /> : null}
         </XStack>
 
         <XStack items="center" gap="$2" flexWrap="wrap">
@@ -541,10 +503,6 @@ export function CyberPane({
           <Button size="sm" variant="outline" onClick={() => setShowNewEng((v) => !v)}>
             <Plus size={14} aria-hidden />
             New Engagement
-          </Button>
-          <Button size="sm" variant="outline" disabled={busy === 'seed'} onClick={() => void handleSeedDemo()}>
-            <FlaskConical size={14} aria-hidden />
-            {busy === 'seed' ? 'Seeding…' : 'Seed MDTF Lab'}
           </Button>
           <Button size="sm" variant="ghost" disabled={loading} onClick={() => void refresh()}>
             <RefreshCw size={14} aria-hidden />
@@ -617,14 +575,14 @@ export function CyberPane({
               <Input
                 flex={1}
                 minW={200}
-                placeholder="Engagement name (e.g. Tactical C2 Enclave)"
+                placeholder="Engagement name (e.g. Production API Review)"
                 value={newEngName}
                 onChangeText={setNewEngName}
               />
               <Input
                 flex={1}
                 minW={200}
-                placeholder="Primary target host (e.g. enclave.example.test)"
+                placeholder="Primary target host (e.g. api.example.com)"
                 value={newEngTarget}
                 onChangeText={setNewEngTarget}
               />
@@ -647,50 +605,50 @@ export function CyberPane({
           </YStack>
         ) : null}
 
-        {/* Cybersecurity Expert Playbooks & Research Prompts */}
-        <YStack data-slot="cyber-expert-prompts" gap="$2">
-          <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
-            <XStack items="center" gap="$1.5">
-              <ShieldCheck size={14} aria-hidden />
-              <Text fontSize="$2" fontWeight="600" color="$ink">
-                Cyber Security Research &amp; Ops Prompts
+        {activeTab === 'overview' ? (
+          <YStack data-slot="cyber-expert-prompts" gap="$2">
+            <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
+              <XStack items="center" gap="$1.5">
+                <ShieldCheck size={14} aria-hidden />
+                <Text fontSize="$2" fontWeight="600" color="$ink">
+                  Cyber Security Research &amp; Ops Prompts
+                </Text>
+              </XStack>
+              <Text fontSize="$1" color="$soft">
+                Launch an expert security investigation directly in Hanzo
               </Text>
             </XStack>
-            <Text fontSize="$1" color="$soft">
-              Launch an expert security investigation directly in Hanzo
-            </Text>
-          </XStack>
-          <XStack gap="$2" flexWrap="wrap">
-            {CYBER_EXPERT_PROMPTS.map((item) => (
-              <YStack
-                key={item.label}
-                render={<button type="button" />}
-                onClick={() => onNavigate?.(`/chat?q=${encodeURIComponent(item.prompt)}`)}
-                flex={1}
-                minW={190}
-                p="$2.5"
-                rounded="$3"
-                borderWidth={1}
-                borderColor="$edge"
-                bg="var(--card)"
-                gap="$0.5"
-                items="flex-start"
-                cursor="pointer"
-                hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
-                $platform-web={{ textAlign: 'left' }}
-              >
-                <Text fontSize="$2" fontWeight="600" color="$ink">
-                  {item.label}
-                </Text>
-                <Text fontSize="$1" color="$soft" numberOfLines={1}>
-                  {item.detail}
-                </Text>
-              </YStack>
-            ))}
-          </XStack>
-        </YStack>
+            <XStack gap="$2" flexWrap="wrap">
+              {CYBER_EXPERT_PROMPTS.map((item) => (
+                <YStack
+                  key={item.label}
+                  render={<button type="button" />}
+                  onClick={() => onNavigate?.(`/chat?q=${encodeURIComponent(item.prompt)}`)}
+                  flex={1}
+                  minW={190}
+                  p="$2.5"
+                  rounded="$3"
+                  borderWidth={1}
+                  borderColor="$edge"
+                  bg="var(--card)"
+                  gap="$0.5"
+                  items="flex-start"
+                  cursor="pointer"
+                  hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+                  $platform-web={{ textAlign: 'left' }}
+                >
+                  <Text fontSize="$2" fontWeight="600" color="$ink">
+                    {item.label}
+                  </Text>
+                  <Text fontSize="$1" color="$soft" numberOfLines={1}>
+                    {item.detail}
+                  </Text>
+                </YStack>
+              ))}
+            </XStack>
+          </YStack>
+        ) : null}
 
-        {/* Empty Onboarding State */}
         {!loading && engagements.length === 0 ? (
           <YStack p="$6" rounded="$4" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$3" items="flex-start">
             <XStack items="center" gap="$2">
@@ -700,23 +658,19 @@ export function CyberPane({
               </Text>
             </XStack>
             <Text fontSize="$3" color="$soft" maxW={640}>
-              Create an authorized engagement with explicit Rules of Engagement scope, or load the synthetic MDTF
-              Tactical Enclave lab dataset to test verbatim proof verification, reasoning graphs, and Kai risk gates.
+              Create an authorized engagement with explicit Rules of Engagement scope to launch an isolated
+              operator sandbox, run recon commands, verify findings with verbatim HTTP proof, and review
+              risk-gated action approvals.
             </Text>
             <XStack gap="$2">
-              <Button size="sm" disabled={busy === 'seed'} onClick={() => void handleSeedDemo()}>
-                <FlaskConical size={14} aria-hidden />
-                Load Synthetic MDTF Lab Demo
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setShowNewEng(true)}>
+              <Button size="sm" onClick={() => setShowNewEng(true)}>
                 <Plus size={14} aria-hidden />
-                Create Engagement
+                New Engagement
               </Button>
             </XStack>
           </YStack>
         ) : null}
 
-        {/* TAB: OVERVIEW */}
         {activeTab === 'overview' && engagements.length > 0 ? (
           <YStack gap="$4">
             <XStack gap="$3" flexWrap="wrap">
@@ -732,12 +686,39 @@ export function CyberPane({
                 sub={`${dashboard?.findingsVerified ?? 0}/${dashboard?.findingsTotal ?? 0} bound to HTTP proof`}
               />
               <MetricCard
-                label="Pending Kai Gates"
+                label="Pending Approvals"
                 value={dashboard?.pendingApprovals ?? 0}
                 sub={`${dashboard?.rulesCount ?? rules.length} scope rules active`}
               />
               <MetricCard label="Captured Traffic" value={dashboard?.trafficCount ?? traffic.length} sub="HTTP proof corpus" />
             </XStack>
+
+            {activeEngagement ? (
+              <XStack
+                p="$3.5"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="$edge"
+                bg="var(--card)"
+                justify="space-between"
+                items="center"
+                flexWrap="wrap"
+                gap="$2"
+              >
+                <YStack gap="$0.5">
+                  <Text fontSize="$3" fontWeight="600" color="$ink">
+                    Operator Chat &amp; Sandbox — {activeEngagement.name}
+                  </Text>
+                  <Text fontSize="$2" fontFamily="$mono" color="$soft">
+                    Target: {activeEngagement.target} · Sandbox: {(activeEngagement.sandboxStatus || 'ready').toUpperCase()}
+                  </Text>
+                </YStack>
+                <Button size="sm" onClick={() => goTab('chat')}>
+                  <Terminal size={14} aria-hidden />
+                  Open Chat / Sandbox
+                </Button>
+              </XStack>
+            ) : null}
 
             <XStack gap="$4" flexWrap="wrap" items="flex-start">
               <YStack flex={1} minW={300} p="$3.5" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$2.5">
@@ -792,11 +773,11 @@ export function CyberPane({
                   <XStack items="center" gap="$2">
                     <ShieldAlert size={15} aria-hidden />
                     <Text fontSize="$3" fontWeight="600" color="$ink">
-                      Kai Risk Gate Queue
+                      Approval Queue
                     </Text>
                   </XStack>
                   <Button size="sm" variant="ghost" onClick={() => goTab('approvals')}>
-                    Manage gates
+                    Manage approvals
                   </Button>
                 </XStack>
                 {approvals.slice(0, 4).map((a) => (
@@ -827,14 +808,21 @@ export function CyberPane({
           </YStack>
         ) : null}
 
-        {/* TAB: MISSION GRAPH */}
+        {activeTab === 'chat' && activeEngagement ? (
+          <CyberChat
+            engagement={activeEngagement}
+            onEngagementUpdated={handleSandboxUpdated}
+            onActivity={() => void refresh(activeEngagement.id)}
+          />
+        ) : null}
+
         {activeTab === 'graph' && engagements.length > 0 ? (
           <YStack gap="$3">
             <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
               <XStack items="center" gap="$2">
                 <GitFork size={16} aria-hidden />
                 <Text fontSize="$3" fontWeight="600" color="$ink">
-                  Autonomous Reasoning Graph (GOAL → INTENT → FINDING → KAI GATE)
+                  Autonomous Reasoning Graph (GOAL → INTENT → FINDING → APPROVAL GATE)
                 </Text>
               </XStack>
               {tasks.length > 0 ? (
@@ -911,457 +899,62 @@ export function CyberPane({
           </YStack>
         ) : null}
 
-        {/* TAB: FINDINGS + VERBATIM PROOF VERIFICATION */}
         {activeTab === 'findings' && engagements.length > 0 ? (
-          <YStack gap="$3">
-            <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
-              <XStack gap="$1.5" flexWrap="wrap">
-                {['', 'critical', 'high', 'medium', 'low'].map((sev) => (
-                  <Button
-                    key={sev || 'all'}
-                    size="sm"
-                    variant={severityFilter === sev ? 'default' : 'outline'}
-                    onClick={() => setSeverityFilter(sev)}
-                  >
-                    {sev ? sev.toUpperCase() : 'ALL'}
-                  </Button>
-                ))}
-              </XStack>
-              <Button size="sm" variant="outline" onClick={() => setShowNewFinding((v) => !v)}>
-                <Plus size={14} aria-hidden />
-                Record Finding
-              </Button>
-            </XStack>
-
-            {showNewFinding ? (
-              <YStack p="$3" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$2">
-                <XStack gap="$2" flexWrap="wrap">
-                  <Input flex={2} minW={220} placeholder="Finding title" value={newFindingTitle} onChangeText={setNewFindingTitle} />
-                  <XStack items="center" gap="$1">
-                    {(['critical', 'high', 'medium', 'low'] as const).map((sev) => (
-                      <Button
-                        key={sev}
-                        size="sm"
-                        variant={newFindingSeverity === sev ? 'default' : 'outline'}
-                        onClick={() => setNewFindingSeverity(sev)}
-                      >
-                        {sev}
-                      </Button>
-                    ))}
-                  </XStack>
-                </XStack>
-                <XStack gap="$2" flexWrap="wrap">
-                  <Input flex={1} minW={200} placeholder="Affected endpoint URL" value={newFindingTarget} onChangeText={setNewFindingTarget} />
-                  <Input flex={1} minW={220} placeholder="Exact verbatim quote from HTTP response" value={newFindingQuote} onChangeText={setNewFindingQuote} />
-                </XStack>
-                <XStack gap="$2">
-                  <Button size="sm" disabled={busy === 'create-finding'} onClick={() => void handleCreateFinding()}>
-                    Save Finding
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setShowNewFinding(false)}>
-                    Cancel
-                  </Button>
-                </XStack>
-              </YStack>
-            ) : null}
-
-            <XStack gap="$3" flexWrap="wrap" items="flex-start">
-              <YStack flex={1} minW={300} gap="$2">
-                {filteredFindings.map((f) => {
-                  const active = selectedFinding?.id === f.id
-                  return (
-                    <YStack
-                      key={f.id}
-                      render="button"
-                      onClick={() => setSelectedFindingId(f.id)}
-                      p="$3"
-                      rounded="$3"
-                      borderWidth={1}
-                      borderColor={active ? '$ink' : '$edge'}
-                      bg={active ? '$raised' : 'var(--card)'}
-                      hoverStyle={{ bg: '$hover' }}
-                      gap="$1.5"
-                      cursor="pointer"
-                    >
-                      <XStack justify="space-between" items="center" width="100%" gap="$2">
-                        <Text fontSize="$3" fontWeight="600" color="$ink" numberOfLines={1} flex={1}>
-                          {f.title}
-                        </Text>
-                        <Pill label={f.severity.toUpperCase()} strong={f.severity === 'critical'} />
-                      </XStack>
-                      <XStack items="center" gap="$2" flexWrap="wrap">
-                        <Pill label={f.verified ? 'VERBATIM VERIFIED' : 'UNVERIFIED'} strong={f.verified} />
-                        {f.cwe ? <Pill label={f.cwe} /> : null}
-                        {f.mitreTechnique ? <Pill label={f.mitreTechnique} /> : null}
-                      </XStack>
-                    </YStack>
-                  )
-                })}
-              </YStack>
-
-              {selectedFinding ? (
-                <YStack flex={1.3} minW={340} p="$4" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$3">
-                  <XStack justify="space-between" items="flex-start" gap="$2">
-                    <YStack gap="$1" flex={1}>
-                      <Text fontSize="$4" fontWeight="600" color="$ink">
-                        {selectedFinding.title}
-                      </Text>
-                      <Text fontSize="$2" fontFamily="$mono" color="$soft">
-                        {selectedFinding.target}
-                      </Text>
-                    </YStack>
-                    <Button
-                      size="sm"
-                      disabled={busy === `verify-${selectedFinding.id}` || !selectedFinding.trafficId}
-                      onClick={() => void handleVerifyFinding(selectedFinding)}
-                    >
-                      <CheckCircle2 size={14} aria-hidden />
-                      {busy === `verify-${selectedFinding.id}` ? 'Verifying…' : 'Verify Proof'}
-                    </Button>
-                  </XStack>
-
-                  <XStack gap="$2" flexWrap="wrap">
-                    <Pill label={selectedFinding.severity.toUpperCase()} strong />
-                    <Pill label={selectedFinding.status.toUpperCase()} />
-                    {selectedFinding.cwe ? <Pill label={selectedFinding.cwe} /> : null}
-                    {selectedFinding.mitreTechnique ? (
-                      <Pill label={`${selectedFinding.mitreTechnique} · ${selectedFinding.mitreTactic ?? ''}`} />
-                    ) : null}
-                  </XStack>
-
-                  <YStack p="$3" rounded="$2" borderWidth={1} borderColor="$edge" bg="$background" gap="$1">
-                    <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                      VERBATIM EVIDENCE QUOTE ({selectedFinding.verified ? 'CONFIRMED' : 'PENDING'})
-                    </Text>
-                    <Text fontSize="$2" fontFamily="$mono" color="$ink">
-                      {selectedFinding.evidenceQuote || 'No quote bound'}
-                    </Text>
-                    {selectedFinding.verificationNote ? (
-                      <Text fontSize="$1" color="$soft">
-                        {selectedFinding.verificationNote}
-                      </Text>
-                    ) : null}
-                  </YStack>
-
-                  {boundTraffic ? (
-                    <YStack p="$3" rounded="$2" borderWidth={1} borderColor="$edge" bg="$background" gap="$1">
-                      <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                        BOUND CAPTURED HTTP TRAFFIC · {boundTraffic.method} {boundTraffic.url} ({boundTraffic.statusCode})
-                      </Text>
-                      <Text fontSize="$1" fontFamily="$mono" color="$ink">
-                        {boundTraffic.responseBody}
-                      </Text>
-                    </YStack>
-                  ) : null}
-
-                  <YStack gap="$1">
-                    <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                      Remediation
-                    </Text>
-                    <Text fontSize="$2" color="$ink">
-                      {selectedFinding.remediation || 'No remediation recorded yet.'}
-                    </Text>
-                  </YStack>
-                </YStack>
-              ) : null}
-            </XStack>
-          </YStack>
+          <CyberFindingsView
+            findings={filteredFindings}
+            severityFilter={severityFilter}
+            onSeverityFilter={setSeverityFilter}
+            selectedFinding={selectedFinding}
+            onSelectFinding={setSelectedFindingId}
+            boundTraffic={boundTraffic}
+            busy={busy}
+            showNewFinding={showNewFinding}
+            onToggleNewFinding={() => setShowNewFinding((v) => !v)}
+            newFindingTitle={newFindingTitle}
+            onNewFindingTitle={setNewFindingTitle}
+            newFindingSeverity={newFindingSeverity}
+            onNewFindingSeverity={setNewFindingSeverity}
+            newFindingTarget={newFindingTarget}
+            onNewFindingTarget={setNewFindingTarget}
+            newFindingQuote={newFindingQuote}
+            onNewFindingQuote={setNewFindingQuote}
+            onCreateFinding={() => void handleCreateFinding()}
+            onVerifyFinding={(finding) => void handleVerifyFinding(finding)}
+          />
         ) : null}
 
-        {/* TAB: KAI APPROVALS & INTERCEPT RULES */}
         {activeTab === 'approvals' && engagements.length > 0 ? (
-          <YStack gap="$4">
-            <YStack gap="$2">
-              <XStack items="center" gap="$2">
-                <ShieldCheck size={16} aria-hidden />
-                <Text fontSize="$3" fontWeight="600" color="$ink">
-                  Kai Risk-Gated Action Approvals
-                </Text>
-              </XStack>
-              {approvals.map((a) => (
-                <YStack key={a.id} p="$3.5" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$2">
-                  <XStack justify="space-between" items="center" flexWrap="wrap" gap="$2">
-                    <Text fontSize="$3" fontWeight="600" color="$ink">
-                      {a.action}
-                    </Text>
-                    <XStack gap="$1.5">
-                      <Pill label={`KAI RISK ${a.riskScore}/100 (${a.riskLevel.toUpperCase()})`} strong={a.riskScore >= 65} />
-                      <Pill label={a.status.toUpperCase()} strong={a.status === 'pending'} />
-                    </XStack>
-                  </XStack>
-                  <Text fontSize="$2" fontFamily="$mono" color="$soft">
-                    Target: {a.target} · Tool: {a.tool}
-                  </Text>
-                  <Text fontSize="$2" color="$soft">
-                    {a.kaiRationale}
-                  </Text>
-                  {a.status === 'pending' ? (
-                    <XStack gap="$2" pt="$1">
-                      <Button
-                        size="sm"
-                        disabled={busy === `decide-${a.id}`}
-                        onClick={() => void handleDecideApproval(a.id, 'approved')}
-                      >
-                        Approve Once
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy === `decide-${a.id}`}
-                        onClick={() => void handleDecideApproval(a.id, 'always_allow')}
-                      >
-                        Always Allow Target
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busy === `decide-${a.id}`}
-                        onClick={() => void handleDecideApproval(a.id, 'denied')}
-                      >
-                        Deny
-                      </Button>
-                    </XStack>
-                  ) : (
-                    <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                      Decided by {a.decidedBy || 'operator'} at {formatTime(a.decidedAt ?? 0)}
-                    </Text>
-                  )}
-                </YStack>
-              ))}
-            </YStack>
-
-            <YStack p="$3.5" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$3">
-              <Text fontSize="$3" fontWeight="600" color="$ink">
-                Rules of Engagement · Scope & Intercept Guardrails
-              </Text>
-              <XStack gap="$2" flexWrap="wrap">
-                <Input flex={1.5} minW={180} placeholder="Rule name" value={newRuleName} onChangeText={setNewRuleName} />
-                <Input flex={1} minW={140} placeholder="Match host" value={newRuleHost} onChangeText={setNewRuleHost} />
-                <Input flex={1} minW={120} placeholder="Match path" value={newRulePath} onChangeText={setNewRulePath} />
-                <XStack items="center" gap="$1" flexWrap="wrap">
-                  {(
-                    [
-                      ['require_approval', 'Require approval'],
-                      ['allow', 'Allow'],
-                      ['block', 'Block'],
-                      ['tag', 'Tag'],
-                    ] as const
-                  ).map(([val, label]) => (
-                    <Button
-                      key={val}
-                      size="sm"
-                      variant={newRuleAction === val ? 'default' : 'outline'}
-                      onClick={() => setNewRuleAction(val)}
-                    >
-                      {label}
-                    </Button>
-                  ))}
-                </XStack>
-                <Button size="sm" disabled={busy === 'create-rule'} onClick={() => void handleCreateRule()}>
-                  Add Rule
-                </Button>
-              </XStack>
-              <YStack gap="$2">
-                {rules.map((r) => (
-                  <XStack
-                    key={r.id}
-                    p="$2.5"
-                    rounded="$2"
-                    borderWidth={1}
-                    borderColor="$edge"
-                    bg="$background"
-                    justify="space-between"
-                    items="center"
-                    gap="$2"
-                  >
-                    <YStack flex={1} minW={0}>
-                      <Text fontSize="$2" fontWeight="600" color="$ink">
-                        {r.name}
-                      </Text>
-                      <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                        {r.matchHost} {r.matchPath}
-                      </Text>
-                    </YStack>
-                    <XStack items="center" gap="$2">
-                      <Pill label={r.action.toUpperCase()} strong={r.action === 'block' || r.action === 'require_approval'} />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={busy === `del-rule-${r.id}`}
-                        onClick={() => void handleDeleteRule(r.id)}
-                      >
-                        <Trash2 size={14} aria-hidden />
-                      </Button>
-                    </XStack>
-                  </XStack>
-                ))}
-              </YStack>
-            </YStack>
-          </YStack>
+          <CyberApprovalsView
+            approvals={approvals}
+            rules={rules}
+            busy={busy}
+            onDecideApproval={(id, decision) => void handleDecideApproval(id, decision)}
+            newRuleName={newRuleName}
+            onNewRuleName={setNewRuleName}
+            newRuleHost={newRuleHost}
+            onNewRuleHost={setNewRuleHost}
+            newRulePath={newRulePath}
+            onNewRulePath={setNewRulePath}
+            newRuleAction={newRuleAction}
+            onNewRuleAction={setNewRuleAction}
+            onCreateRule={() => void handleCreateRule()}
+            onDeleteRule={(id) => void handleDeleteRule(id)}
+          />
         ) : null}
 
-        {/* TAB: TRAFFIC INSPECTOR */}
         {activeTab === 'traffic' && engagements.length > 0 ? (
-          <XStack gap="$3" flexWrap="wrap" items="flex-start">
-            <YStack flex={1} minW={280} gap="$2">
-              <XStack items="center" gap="$2">
-                <Activity size={15} aria-hidden />
-                <Text fontSize="$3" fontWeight="600" color="$ink">
-                  Captured HTTP Exchanges ({traffic.length})
-                </Text>
-              </XStack>
-              {traffic.map((tr) => {
-                const active = selectedTraffic?.id === tr.id
-                return (
-                  <YStack
-                    key={tr.id}
-                    render="button"
-                    onClick={() => setSelectedTrafficId(tr.id)}
-                    p="$2.5"
-                    rounded="$3"
-                    borderWidth={1}
-                    borderColor={active ? '$ink' : '$edge'}
-                    bg={active ? '$raised' : 'var(--card)'}
-                    hoverStyle={{ bg: '$hover' }}
-                    gap="$1"
-                    cursor="pointer"
-                  >
-                    <XStack justify="space-between" items="center" width="100%">
-                      <Pill label={`${tr.method} · ${tr.statusCode}`} strong />
-                      <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                        {tr.latencyMs}ms
-                      </Text>
-                    </XStack>
-                    <Text fontSize="$2" fontFamily="$mono" color="$ink" numberOfLines={1}>
-                      {tr.url}
-                    </Text>
-                  </YStack>
-                )
-              })}
-            </YStack>
-
-            {selectedTraffic ? (
-              <YStack flex={1.5} minW={340} p="$4" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$3">
-                <Text fontSize="$3" fontWeight="600" fontFamily="$mono" color="$ink">
-                  {selectedTraffic.method} {selectedTraffic.url}
-                </Text>
-                <YStack p="$3" rounded="$2" borderWidth={1} borderColor="$edge" bg="$background" gap="$1">
-                  <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                    Request
-                  </Text>
-                  <Text fontSize="$1" fontFamily="$mono" color="$ink">
-                    {selectedTraffic.requestHeaders}
-                    {selectedTraffic.requestBody ? `\n\n${selectedTraffic.requestBody}` : ''}
-                  </Text>
-                </YStack>
-                <YStack p="$3" rounded="$2" borderWidth={1} borderColor="$edge" bg="$background" gap="$1">
-                  <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                    RESPONSE ({selectedTraffic.statusCode})
-                  </Text>
-                  <Text fontSize="$1" fontFamily="$mono" color="$ink">
-                    {selectedTraffic.responseHeaders}
-                    {selectedTraffic.responseBody ? `\n\n${selectedTraffic.responseBody}` : ''}
-                  </Text>
-                </YStack>
-              </YStack>
-            ) : null}
-          </XStack>
+          <CyberTrafficView
+            traffic={traffic}
+            selectedTraffic={selectedTraffic}
+            onSelectTraffic={setSelectedTrafficId}
+          />
         ) : null}
 
-        {/* TAB: MITRE ATT&CK */}
-        {activeTab === 'attack' && engagements.length > 0 ? (
-          <YStack gap="$3">
-            <XStack items="center" gap="$2">
-              <Crosshair size={16} aria-hidden />
-              <Text fontSize="$3" fontWeight="600" color="$ink">
-                MITRE ATT&CK Technique Coverage
-              </Text>
-            </XStack>
-            <XStack gap="$3" flexWrap="wrap">
-              {(attack?.techniques ?? []).map((tech) => (
-                <YStack key={tech.techniqueId} minW={240} flex={1} p="$3.5" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$1.5">
-                  <XStack justify="space-between" items="center">
-                    <Pill label={tech.techniqueId} strong />
-                    <Pill label={tech.maxSeverity.toUpperCase()} />
-                  </XStack>
-                  <Text fontSize="$3" fontWeight="600" color="$ink">
-                    {tech.name}
-                  </Text>
-                  <Text fontSize="$1" fontFamily="$mono" color="$soft">
-                    Tactic: {tech.tactic} · {tech.verifiedCount}/{tech.findingCount} verified
-                  </Text>
-                </YStack>
-              ))}
-            </XStack>
-          </YStack>
-        ) : null}
+        {activeTab === 'attack' && engagements.length > 0 ? <CyberAttackView attack={attack} /> : null}
 
-        {/* TAB: COURSE OF ACTION */}
-        {activeTab === 'coa' && engagements.length > 0 ? (
-          <YStack gap="$3">
-            <XStack items="center" gap="$2">
-              <ListChecks size={16} aria-hidden />
-              <Text fontSize="$3" fontWeight="600" color="$ink">
-                Prioritized Courses of Action
-              </Text>
-            </XStack>
-            {coa.map((item) => (
-              <YStack key={item.id} p="$3.5" rounded="$3" borderWidth={1} borderColor="$edge" bg="var(--card)" gap="$1.5">
-                <XStack justify="space-between" items="center" flexWrap="wrap" gap="$2">
-                  <Text fontSize="$3" fontWeight="600" color="$ink">
-                    {item.title}
-                  </Text>
-                  <XStack gap="$1.5">
-                    <Pill label={item.priority} strong={item.priority === 'P0'} />
-                    <Pill label={`-${item.riskReduction}% RISK`} />
-                    <Pill label={`EFFORT: ${item.effort.toUpperCase()}`} />
-                  </XStack>
-                </XStack>
-                <Text fontSize="$2" color="$soft">
-                  {item.summary}
-                </Text>
-              </YStack>
-            ))}
-          </YStack>
-        ) : null}
+        {activeTab === 'coa' && engagements.length > 0 ? <CyberCoaView coa={coa} /> : null}
 
-        {/* TAB: HARDENING */}
-        {activeTab === 'hardening' && engagements.length > 0 ? (
-          <YStack gap="$3">
-            <XStack items="center" justify="space-between">
-              <XStack items="center" gap="$2">
-                <Lock size={16} aria-hidden />
-                <Text fontSize="$3" fontWeight="600" color="$ink">
-                  Enclave Hardening & Governance Posture
-                </Text>
-              </XStack>
-              <Pill label={`SCORE ${hardening?.score ?? 0}/100`} strong />
-            </XStack>
-            {(hardening?.checks ?? []).map((chk) => (
-              <XStack
-                key={chk.id}
-                p="$3"
-                rounded="$3"
-                borderWidth={1}
-                borderColor="$edge"
-                bg="var(--card)"
-                justify="space-between"
-                items="center"
-                gap="$3"
-              >
-                <YStack flex={1} gap="$0.5">
-                  <Text fontSize="$3" fontWeight="600" color="$ink">
-                    {chk.control}
-                  </Text>
-                  <Text fontSize="$2" color="$soft">
-                    {chk.detail}
-                  </Text>
-                </YStack>
-                <Pill label={chk.status.toUpperCase()} strong={chk.status !== 'pass'} />
-              </XStack>
-            ))}
-          </YStack>
-        ) : null}
+        {activeTab === 'hardening' && engagements.length > 0 ? <CyberHardeningView hardening={hardening} /> : null}
       </YStack>
     </YStack>
   )

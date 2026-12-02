@@ -1,4 +1,5 @@
 export { CyberPane, default } from './CyberPane'
+export { CyberChat } from './CyberChat'
 export { CyberGraph } from './CyberGraph'
 export { cyberNav } from './nav'
 export { CyberApiError, cyberApi, cyberHeaders } from './api'
@@ -13,6 +14,8 @@ export {
   type CyberApprovalStatus,
   type CyberAttackMatrix,
   type CyberAttackTechnique,
+  type CyberChatRequest,
+  type CyberChatResponse,
   type CyberCoaItem,
   type CyberDashboard,
   type CyberEngagement,
@@ -22,9 +25,11 @@ export {
   type CyberHardening,
   type CyberHardeningCheck,
   type CyberInterceptRule,
+  type CyberMessage,
+  type CyberMessageRole,
   type CyberNodeKind,
   type CyberRuleAction,
-  type CyberSeedDemoResponse,
+  type CyberSandbox,
   type CyberSeverity,
   type CyberTab,
   type CyberTask,
