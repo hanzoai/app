@@ -112,16 +112,20 @@ repository or a site from any surface.
   register its whole client surface on the route (81 KB on a model page).
 - Gmail from the browser is `lib/gmail` (`@hanzo/app/lib/gmail`): the one
   reader and writer of Setup's Google token store (`hanzo.onboarding.google.*`),
-  `connect()` (Setup's consent popup), `gmail(email?)` (the live token that may
-  send, the chosen account else the most recently connected) and `send(token,
-  message)` (one RFC 2822 multipart/alternative message). The token stays in
-  the browser: about an hour, no refresh, reconnect when it ends.
+  `connect(options?)` (Setup's consent popup, asking only `openid email profile
+  gmail.send` upfront and adding scopes incrementally via
+  `include_granted_scopes=true`), `GOOGLE_MCP_ENDPOINTS` (official Google
+  Workspace remote MCP servers including `https://gmailmcp.googleapis.com/mcp/v1`),
+  `gmail(email?)` (the live token that may send, the chosen account else the
+  most recently connected) and `send(token, message)` (one RFC 2822
+  multipart/alternative message). The token stays in the browser: about an hour,
+  no refresh, reconnect when it ends.
 - Setup's three steps are GitHub, Slack and a plugin. Step 3 opens Dev's
   Customize (`-/customize/plugins`) and is done once the org has a row in
   `GET /v1/tool/plugins/authored` or `GET /v1/tool/mcp/servers`. Google
   Workspace is the private beta `workspace` (lib/betas): its connect is drawn
   only where `opens('workspace')` lets the reader in, until Google verifies the
-  Drive and Gmail scopes; nobody else meets the unverified-app screen.
+  `gmail.send` OAuth scope; nobody else meets the unverified-app screen.
 - Setup's GitHub is Projects' GitHub (`linked`): the org's App (`GET
   /v1/provider`) or the reader's own link (`github-user` in `GET
   /v1/connection`, whose list is `connections`). It follows both ways, so a

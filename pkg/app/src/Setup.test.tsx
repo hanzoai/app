@@ -189,7 +189,7 @@ describe('Setup 1-2-3 in-app onboarding', () => {
     expect(beta).toContain('Add Google account')
   })
 
-  test('builds Google Workspace authorize URL with Drive/Docs/Sheets/Gmail/Calendar scopes and select_account consent', () => {
+  test('builds Google authorize URL with send-only Gmail scope upfront and incremental consent', () => {
     const raw = buildGoogleWorkspaceAuthorizeUrl('https://hanzo.ai', 'test-client-id', 'gws_test')
     const u = new URL(raw)
     expect(u.origin).toBe('https://accounts.google.com')
@@ -203,11 +203,7 @@ describe('Setup 1-2-3 in-app onboarding', () => {
       'openid',
       'email',
       'profile',
-      'https://www.googleapis.com/auth/drive',
-      'https://www.googleapis.com/auth/documents',
-      'https://www.googleapis.com/auth/spreadsheets',
-      'https://www.googleapis.com/auth/gmail.modify',
-      'https://www.googleapis.com/auth/calendar',
+      'https://www.googleapis.com/auth/gmail.send',
     ])
   })
 
@@ -253,13 +249,13 @@ describe('what Setup reads as connected', () => {
     expect(linked(null, { connectors: [{ provider: 'github-user' }] })).toBeNull()
   })
 
-  test('Slack and Google addresses come from either answer', () => {
+  test('Slack and Google addresses come from either answer, including google-user', () => {
     const found = linked(
       { providers: [{ id: 'slack', connected: true }, { id: 'google', connected: true, connection: { account: 'Z@Hanzo.ai ' } }] },
-      { connections: [{ provider: 'google', account: 'me@gmail.com' }] },
+      { connections: [{ provider: 'google', account: 'me@gmail.com' }, { provider: 'google-user', account: 'user@gmail.com' }] },
     )
     expect(found?.ids.has('slack')).toBe(true)
-    expect(found?.google).toEqual(['z@hanzo.ai', 'me@gmail.com'])
+    expect(found?.google).toEqual(['z@hanzo.ai', 'me@gmail.com', 'user@gmail.com'])
   })
 
   test('Disconnect lets go of the reader’s own link, else the org’s App accounts', () => {

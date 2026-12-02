@@ -23,14 +23,19 @@ export const RETURN = 'https://hanzo.app/?at=-/settings/integrations'
 /** The message, channel and storage key one answer travels by. */
 export const RETURNED = 'hanzo-oauth-return'
 
-/** What the provider answered. */
-export type Answer = { type: typeof RETURNED; provider: string; ok: true; account: string } | { type: typeof RETURNED; provider: string; ok: false; reason: string }
+/** What the provider answered. User-scoped OAuth (`github/user`, `google/user`) carries `grant` to exchange via `/complete`. */
+export type Answer =
+  | { type: typeof RETURNED; provider: string; ok: true; account: string; grant?: string }
+  | { type: typeof RETURNED; provider: string; ok: false; reason: string }
 
 /** The answer a return page's query carries, or null when it carries none. */
 export function answered(search: string): Answer | null {
   const q = new URLSearchParams(search)
   const ok = q.get('connected')
   if (ok) return { type: RETURNED, provider: ok, ok: true, account: q.get('account') ?? '' }
+  const complete = q.get('complete')
+  const grant = q.get('grant')
+  if (complete && grant) return { type: RETURNED, provider: complete, ok: true, account: q.get('account') ?? '', grant }
   const failed = q.get('error')
   if (failed && q.has('reason')) return { type: RETURNED, provider: failed, ok: false, reason: q.get('reason') ?? '' }
   return null
@@ -39,10 +44,13 @@ export function answered(search: string): Answer | null {
 /** `data` as an answer for `provider`, or null when it is anything else. */
 export function heard(data: unknown, provider: string): Answer | null {
   if (!data || typeof data !== 'object') return null
-  const a = data as { type?: unknown; provider?: unknown; ok?: unknown; account?: unknown; reason?: unknown }
+  const a = data as { type?: unknown; provider?: unknown; ok?: unknown; account?: unknown; reason?: unknown; grant?: unknown }
   if (a.type !== RETURNED || a.provider !== provider || typeof a.ok !== 'boolean') return null
   const text = (v: unknown) => (typeof v === 'string' ? v : '')
-  return a.ok ? { type: RETURNED, provider, ok: true, account: text(a.account) } : { type: RETURNED, provider, ok: false, reason: text(a.reason) }
+  const grant = text(a.grant)
+  return a.ok
+    ? { type: RETURNED, provider, ok: true, account: text(a.account), ...(grant ? { grant } : {}) }
+    : { type: RETURNED, provider, ok: false, reason: text(a.reason) }
 }
 
 /**

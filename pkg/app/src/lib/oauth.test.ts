@@ -32,6 +32,7 @@ describe('the return page', () => {
 
   test('reads what the callback put on its query', () => {
     expect(answered('?at=-/settings/integrations&connected=github&account=acme')).toEqual({ type: RETURNED, provider: 'github', ok: true, account: 'acme' })
+    expect(answered('?at=-/settings/integrations&complete=google&grant=g123')).toEqual({ type: RETURNED, provider: 'google', ok: true, account: '', grant: 'g123' })
     expect(answered('?at=-/settings/integrations&error=github&reason=invalid+state')).toEqual({ type: RETURNED, provider: 'github', ok: false, reason: 'invalid state' })
     expect(answered('?at=-/settings/integrations')).toBeNull()
     expect(answered('?error=access_denied')).toBeNull()

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
 import { useIam } from '@hanzo/iam/react'
 import { Input, Text, XStack, YStack } from '@hanzo/gui'
@@ -23,6 +23,8 @@ import { Network } from '../network'
 import { api } from '../lib/api'
 import { scope } from '../lib/session'
 import { enter } from '../lib/destination'
+import { GOOGLE_MCP_ENDPOINTS } from '../lib/gmail'
+import { RETURN, awaitAnswer } from '../lib/oauth'
 import { slackSyncChannels } from './api'
 import { CLIP, PILL, ROUND, WORD } from './kit'
 import { DIM, FLOOR, GROUND, INK, LINE, PICKED, RAISED } from './ink'
@@ -33,8 +35,10 @@ type SectionId = 'popular' | 'channels' | 'business' | 'productivity'
 
 interface ConnectorDef {
   id: string
-  /** Backend provider id when multiple surfaces share one OAuth provider (e.g. gmail -> google). */
+  /** Backend provider id when multiple surfaces share one OAuth provider (e.g. google-drive -> google). */
   providerId?: string
+  /** Official vendor remote Streamable-HTTP MCP server URL (e.g. https://gmailmcp.googleapis.com/mcp/v1). */
+  mcpEndpoint?: string
   name: string
   description: string
   section: SectionId
@@ -48,8 +52,25 @@ export const CONNECTOR_CATALOG: readonly ConnectorDef[] = [
   { id: 'slack', name: 'Slack', description: 'Sync @hanzo to Slack channels, threads, and workspace DMs', section: 'popular', filter: 'channels', network: 'slack' },
   { id: 'github', name: 'GitHub', description: 'Triage PRs, issues, CI runs, and release flows', section: 'popular', filter: 'productivity', icon: siGithub },
   { id: 'linear', name: 'Linear', description: 'Track issues, cycles, projects, and triage', section: 'popular', filter: 'productivity', icon: siLinear },
-  { id: 'gmail', providerId: 'google', name: 'Gmail', description: 'Read, draft, triage, and manage Gmail threads', section: 'popular', filter: 'productivity', network: 'gmail' },
-  { id: 'google-drive', providerId: 'google', name: 'Google Drive', description: 'Drive, Docs, Sheets, and Slides', section: 'popular', filter: 'productivity', icon: siGoogledrive },
+  {
+    id: 'gmail',
+    name: 'Gmail',
+    description: 'Send email from your Gmail address, or link Official Google Gmail MCP',
+    section: 'popular',
+    filter: 'productivity',
+    network: 'gmail',
+    mcpEndpoint: GOOGLE_MCP_ENDPOINTS.gmail,
+  },
+  {
+    id: 'google-drive',
+    providerId: 'google',
+    name: 'Google Drive',
+    description: 'Drive, Docs, Sheets, and Slides',
+    section: 'popular',
+    filter: 'productivity',
+    icon: siGoogledrive,
+    mcpEndpoint: GOOGLE_MCP_ENDPOINTS.drive,
+  },
   { id: 'whatsapp', name: 'WhatsApp', description: 'Reply to customer and team chats on WhatsApp', section: 'popular', filter: 'channels', network: 'whatsapp' },
 
   // Messaging & Social
@@ -72,7 +93,16 @@ export const CONNECTOR_CATALOG: readonly ConnectorDef[] = [
   // Productivity & Developer
   { id: 'notion', name: 'Notion', description: 'Create docs, tasks, and databases', section: 'productivity', filter: 'productivity', icon: siNotion },
   { id: 'supabase', name: 'Supabase', description: 'Manage and query Postgres databases', section: 'productivity', filter: 'productivity', icon: siSupabase },
-  { id: 'google-calendar', providerId: 'google', name: 'Google Calendar', description: 'Read availability and schedule events', section: 'productivity', filter: 'productivity', icon: siGooglecalendar },
+  {
+    id: 'google-calendar',
+    providerId: 'google',
+    name: 'Google Calendar',
+    description: 'Read availability and schedule events',
+    section: 'productivity',
+    filter: 'productivity',
+    icon: siGooglecalendar,
+    mcpEndpoint: GOOGLE_MCP_ENDPOINTS.calendar,
+  },
   { id: 'outlook', providerId: 'microsoft', name: 'Outlook', description: 'Read and send Microsoft 365 mail and invites', section: 'productivity', filter: 'productivity', network: 'outlook' },
 ]
 
@@ -97,6 +127,8 @@ interface ProviderState {
   account?: string
   scope?: 'org' | 'user'
   connectionId?: string
+  mcpServerId?: string
+  userGoogle?: boolean
 }
 
 function backendId(item: ConnectorDef): string {
@@ -163,13 +195,32 @@ export function ConnectorsCatalog({
   const [syncingSlack, setSyncingSlack] = useState(false)
   const [turn, setTurn] = useState(0)
 
+  const onConnectedRef = useRef(onConnected)
+  onConnectedRef.current = onConnected
+  const tRef = useRef(t)
+  tRef.current = t
+
+  const completeGoogleUserGrant = useCallback(async (grant: string): Promise<{ connected: boolean; account: string }> => {
+    const r = await fetch(`${api()}/v1/provider/google/user/complete`, {
+      method: 'POST',
+      headers: { ...scope(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grant }),
+    })
+    if (!r.ok) return { connected: false, account: '' }
+    const j = (await r.json().catch(() => ({}))) as Record<string, unknown>
+    const account = String(j.email ?? j.account ?? j.login ?? '')
+    return { connected: j.connected !== false, account }
+  }, [])
+
   const load = useCallback(async () => {
     if (!signed) return
     const headers = scope()
     const next: Record<string, ProviderState> = {}
-    const [provRes, connRes] = await Promise.allSettled([
+    const [provRes, connRes, googleUserRes, mcpRes] = await Promise.allSettled([
       fetch(`${api()}/v1/provider`, { headers }).then((r) => (r.ok ? r.json() : null)),
       fetch(`${api()}/v1/connection`, { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${api()}/v1/provider/google/user`, { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${api()}/v1/tool/mcp/servers`, { headers }).then((r) => (r.ok ? r.json() : null)),
     ])
     if (provRes.status === 'fulfilled' && provRes.value?.providers) {
       for (const p of provRes.value.providers as Record<string, unknown>[]) {
@@ -184,31 +235,106 @@ export function ConnectorsCatalog({
         }
       }
     }
-    if (connRes.status === 'fulfilled' && connRes.value?.connectors) {
-      for (const c of connRes.value.connectors as Record<string, unknown>[]) {
+    const connRows =
+      connRes.status === 'fulfilled'
+        ? ((connRes.value?.connections ?? connRes.value?.connectors) as Record<string, unknown>[] | undefined)
+        : undefined
+    if (Array.isArray(connRows)) {
+      for (const c of connRows) {
         const rawId = String(c.id ?? '')
         const prov = String(c.provider ?? rawId.split(':')[0] ?? '').toLowerCase()
         if (!prov) continue
-        next[prov] = {
+        const account = String(c.account ?? c.label ?? c.name ?? next[prov]?.account ?? '')
+        const entry: ProviderState = {
           connected: true,
           available: next[prov]?.available ?? true,
-          account: String(c.account ?? c.label ?? c.name ?? next[prov]?.account ?? ''),
+          account,
           scope: next[prov]?.connected ? next[prov]?.scope : 'user',
           connectionId: rawId || `${prov}:default`,
+        }
+        next[prov] = entry
+        if (prov === 'google-user') {
+          next.gmail = { ...entry, scope: 'user', userGoogle: true }
+        }
+      }
+    }
+    if (googleUserRes.status === 'fulfilled' && googleUserRes.value && typeof googleUserRes.value === 'object') {
+      const gu = googleUserRes.value as Record<string, unknown>
+      if (gu.connected === true) {
+        next.gmail = {
+          connected: true,
+          available: true,
+          account: String(gu.email ?? gu.account ?? gu.login ?? next.gmail?.account ?? ''),
+          scope: 'user',
+          connectionId: next.gmail?.connectionId,
+          userGoogle: true,
+        }
+      }
+    }
+    if (mcpRes.status === 'fulfilled' && Array.isArray(mcpRes.value?.servers)) {
+      const byUrl = new Map<string, Record<string, unknown>>()
+      for (const s of mcpRes.value.servers as Record<string, unknown>[]) {
+        const u = String(s.url ?? '').trim().replace(/\/+$/, '')
+        if (u) byUrl.set(u, s)
+      }
+      for (const item of CONNECTOR_CATALOG) {
+        if (!item.mcpEndpoint) continue
+        const hit = byUrl.get(item.mcpEndpoint.replace(/\/+$/, ''))
+        if (hit && !next[item.id]?.connected) {
+          next[item.id] = {
+            connected: true,
+            available: true,
+            account: 'Official MCP',
+            scope: 'org',
+            mcpServerId: String(hit.id ?? ''),
+          }
         }
       }
     }
     setRegistry(next)
     if (pendingOAuth && next[pendingOAuth]?.connected) {
       setPendingOAuth(null)
-      setStatusNote(t('Connected {name}.', { name: pendingOAuth }))
-      onConnected?.()
+      setStatusNote(tRef.current('Connected {name}.', { name: pendingOAuth }))
+      onConnectedRef.current?.()
     }
-  }, [signed, pendingOAuth, onConnected, t])
+  }, [signed, pendingOAuth])
 
   useEffect(() => {
     void load()
   }, [turn, load])
+
+  // Complete a parked `?complete=google&grant=<id>` OAuth return if this page received it directly.
+  useEffect(() => {
+    if (!signed || typeof window === 'undefined') return
+    const q = new URLSearchParams(window.location.search)
+    const provider = q.get('complete')
+    const grant = q.get('grant')
+    const errProvider = q.get('error')
+    if (provider !== 'google' && errProvider !== 'google') return
+
+    const nextUrl = new URL(window.location.href)
+    for (const k of ['complete', 'grant', 'error', 'reason']) nextUrl.searchParams.delete(k)
+    window.history.replaceState(window.history.state, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`)
+
+    if (errProvider === 'google') {
+      const reason = q.get('reason') || tRef.current('Could not connect Gmail right now.')
+      setStatusNote(reason)
+      return
+    }
+    if (grant) {
+      void completeGoogleUserGrant(grant).then(async (res) => {
+        await load()
+        setStatusNote(
+          res.connected
+            ? res.account
+              ? tRef.current('Connected Gmail ({account}).', { account: res.account })
+              : tRef.current('Connected Gmail.')
+            : tRef.current('Gmail did not finish connecting. Try again.'),
+        )
+        if (res.connected) onConnectedRef.current?.()
+      })
+    }
+  }, [signed, completeGoogleUserGrant, load])
 
   // Re-check live provider status whenever the user returns from an OAuth popup/tab.
   useEffect(() => {
@@ -247,7 +373,24 @@ export function ConnectorsCatalog({
 
     if (state?.connected) {
       try {
-        if (state.scope === 'user' && state.connectionId) {
+        if (state.mcpServerId) {
+          await fetch(`${api()}/v1/tool/mcp/servers/${encodeURIComponent(state.mcpServerId)}`, {
+            method: 'DELETE',
+            headers: scope(),
+          }).catch(() => null)
+        } else if (item.id === 'gmail' || state.userGoogle) {
+          if (state.connectionId) {
+            await fetch(`${api()}/v1/connection/${encodeURIComponent(state.connectionId)}`, {
+              method: 'DELETE',
+              headers: scope(),
+            }).catch(() => null)
+          }
+          await fetch(`${api()}/v1/provider/google/user/disconnect`, {
+            method: 'POST',
+            headers: { ...scope(), 'Content-Type': 'application/json' },
+            body: '{}',
+          }).catch(() => null)
+        } else if (state.scope === 'user' && state.connectionId) {
           await fetch(`${api()}/v1/connection/${encodeURIComponent(state.connectionId)}`, {
             method: 'DELETE',
             headers: scope(),
@@ -268,11 +411,59 @@ export function ConnectorsCatalog({
     }
 
     try {
-      // User-scoped Google / GitHub connectors also expose `/user/connect`.
-      const connectPaths =
-        target === 'google'
-          ? [`/v1/provider/google/connect`, `/v1/provider/google/user/connect`]
-          : [`/v1/provider/${encodeURIComponent(target)}/connect`]
+      // Gmail uses the narrow per-user `gmail.send` endpoint (`/v1/provider/google/user/connect`)
+      // rather than the org-wide Drive/Sheets `/v1/provider/google/connect` bundle, avoiding
+      // Restricted-scope warnings and completing the returned grant cleanly.
+      if (item.id === 'gmail') {
+        const r = await fetch(`${api()}/v1/provider/google/user/connect`, {
+          method: 'POST',
+          headers: { ...scope(), 'Content-Type': 'application/json' },
+          body: JSON.stringify({ return: RETURN }),
+        })
+        if (r.ok) {
+          const j = (await r.json()) as { authorizeUrl?: string; connected?: boolean }
+          if (j.authorizeUrl) {
+            const popup = window.open(j.authorizeUrl, 'hanzo-oauth-google', 'width=600,height=700')
+            if (popup) {
+              setPendingOAuth('gmail')
+              setStatusNote(t('Complete Gmail authorization in the popup — only send permission is requested upfront.'))
+              awaitAnswer(popup, 'google', (answer) => {
+                void (async () => {
+                  if (answer) {
+                    if (answer.ok) {
+                      if (answer.grant) await completeGoogleUserGrant(answer.grant)
+                    } else {
+                      setStatusNote(('reason' in answer && answer.reason) || t('Could not connect Gmail right now.'))
+                    }
+                  }
+                  setPendingOAuth(null)
+                  await load()
+                  onConnected?.()
+                })()
+              })
+            } else {
+              window.open(j.authorizeUrl, '_blank', 'noopener,noreferrer')
+              setPendingOAuth('gmail')
+              setStatusNote(
+                t('Complete {name} authorization in the opened tab — status updates automatically once approved.', {
+                  name: item.name,
+                }),
+              )
+            }
+            return
+          }
+          if (j.connected) {
+            await load()
+            onConnected?.()
+            return
+          }
+        }
+        setConfiguring(item)
+        setSecret('')
+        return
+      }
+
+      const connectPaths = [`/v1/provider/${encodeURIComponent(target)}/connect`]
 
       for (const p of connectPaths) {
         const r = await fetch(`${api()}${p}`, {
@@ -304,6 +495,44 @@ export function ConnectorsCatalog({
     } catch {
       setConfiguring(item)
       setSecret('')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const connectOfficialMcp = async (item: ConnectorDef) => {
+    if (!item.mcpEndpoint) return
+    setBusyId(item.id)
+    setStatusNote(null)
+    try {
+      const trimmed = secret.trim()
+      const authSecret = trimmed ? (trimmed.startsWith('Bearer ') ? trimmed : `Bearer ${trimmed}`) : undefined
+      const r = await fetch(`${api()}/v1/tool/mcp/servers`, {
+        method: 'POST',
+        headers: { ...scope(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: `${item.id}-mcp`,
+          url: item.mcpEndpoint,
+          transport: 'streamable-http',
+          ...(authSecret ? { header: 'Authorization', secret: authSecret } : {}),
+        }),
+      })
+      if (!r.ok) {
+        const j = (await r.json().catch(() => ({}))) as { error?: { message?: string }; message?: string }
+        setStatusNote(
+          j.error?.message ||
+            j.message ||
+            t('Could not add Official {name} MCP server. Ensure you have organization admin permissions.', {
+              name: item.name,
+            }),
+        )
+        return
+      }
+      await load()
+      setStatusNote(t('Added Official {name} MCP ({url}).', { name: item.name, url: item.mcpEndpoint }))
+      setConfiguring(null)
+      setSecret('')
+      onConnected?.()
     } finally {
       setBusyId(null)
     }
@@ -558,9 +787,14 @@ export function ConnectorsCatalog({
                   {t('Connect {name}', { name: configuring.name })}
                 </Text>
                 <Text fontSize={12} lineHeight={17} color={DIM}>
-                  {t('Paste an API key or bot token for {name}. Verified live before sealing in KMS.', {
-                    name: configuring.name,
-                  })}
+                  {configuring.mcpEndpoint
+                    ? t('Add Official {name} MCP ({url}), or seal an OAuth / API token in KMS.', {
+                        name: configuring.name,
+                        url: configuring.mcpEndpoint,
+                      })
+                    : t('Paste an API key or bot token for {name}. Verified live before sealing in KMS.', {
+                        name: configuring.name,
+                      })}
                 </Text>
               </YStack>
             </XStack>
@@ -568,16 +802,21 @@ export function ConnectorsCatalog({
               <X size={14} color={DIM} aria-hidden />
             </XStack>
           </XStack>
-          <XStack gap={8} items="center">
+          <XStack gap={8} items="center" flexWrap="wrap">
             <Input
               unstyled
               autoFocus
               type="password"
               value={secret}
               onChange={(e) => setSecret(e.target.value)}
-              placeholder={`${configuring.name} token`}
+              placeholder={
+                configuring.mcpEndpoint
+                  ? t('Optional OAuth bearer token for {name} MCP', { name: configuring.name })
+                  : `${configuring.name} token`
+              }
               aria-label={t('{name} credential', { name: configuring.name })}
               flex={1}
+              minW={200}
               height={36}
               px={12}
               rounded={9}
@@ -588,6 +827,23 @@ export function ConnectorsCatalog({
               fontSize={13}
               placeholderTextColor="$placeholderColor"
             />
+            {configuring.mcpEndpoint ? (
+              <XStack
+                {...PILL}
+                render="button"
+                {...{ type: 'button' }}
+                height={36}
+                px={14}
+                bg={PICKED}
+                borderColor={LINE}
+                onClick={() => void connectOfficialMcp(configuring)}
+              >
+                <Plug size={13} color={INK} aria-hidden />
+                <Text {...WORD} fontSize={13} color={INK}>
+                  {t('Add Official MCP')}
+                </Text>
+              </XStack>
+            ) : null}
             <XStack
               {...PILL}
               render="button"
@@ -635,7 +891,7 @@ export function ConnectorsCatalog({
                 {items.map((item) => {
                   const state = stateOf(item)
                   const connected = Boolean(state?.connected)
-                  const waiting = pendingOAuth === backendId(item)
+                  const waiting = pendingOAuth === item.id || pendingOAuth === backendId(item)
                   const busy = busyId === item.id
                   const isSlack = item.id === 'slack'
                   return (
@@ -687,6 +943,35 @@ export function ConnectorsCatalog({
                           <RefreshCw size={12} color={INK} aria-hidden />
                           <Text fontSize={12} lineHeight={16} fontWeight="500" color={INK}>
                             {syncingSlack ? t('Syncing…') : t('Sync channels')}
+                          </Text>
+                        </XStack>
+                      ) : null}
+
+                      {item.mcpEndpoint && !connected ? (
+                        <XStack
+                          render="button"
+                          {...{ type: 'button' }}
+                          aria-label={t('Configure {name} Official MCP', { name: item.name })}
+                          disabled={busy}
+                          onClick={() => {
+                            setConfiguring(item)
+                            setSecret('')
+                          }}
+                          height={30}
+                          px={10}
+                          rounded={999}
+                          items="center"
+                          gap={5}
+                          bg="transparent"
+                          borderWidth={1}
+                          borderColor={LINE}
+                          cursor="pointer"
+                          opacity={busy ? 0.5 : 1}
+                          hoverStyle={{ bg: PICKED }}
+                        >
+                          <Plug size={12} color={DIM} aria-hidden />
+                          <Text fontSize={12} lineHeight={16} fontWeight="500" color={DIM}>
+                            MCP
                           </Text>
                         </XStack>
                       ) : null}

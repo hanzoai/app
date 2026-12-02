@@ -18,7 +18,6 @@
 
 import { phrase } from '@hanzo/i18n'
 import { api } from './api'
-import { answers } from './host'
 import { scope } from './session'
 
 export const GOOGLE_KEY = 'hanzo.onboarding.google.v2'
@@ -27,24 +26,48 @@ export const GOOGLE_TOKENS_KEY = 'hanzo.onboarding.google.tokens'
 
 export const DEFAULT_GOOGLE_CLIENT_ID = '113591532635-s8pvqrebprkbndluhftddmdap4htvu1p.apps.googleusercontent.com'
 
-/**
- * What the Google connect asks for: who the person is, and the Workspace the
- * assistant works in for them — Drive, Docs, Sheets, Gmail and Calendar, read
- * and write — so it can study, ingest and create documents across their
- * business and act on the tasks they hand it. Full Drive and gmail.modify are
- * restricted scopes: Google verifies each in use and requires a security
- * assessment for them.
- */
-export const GOOGLE_WORKSPACE_SCOPES = [
-  'openid',
-  'email',
-  'profile',
-  'https://www.googleapis.com/auth/drive',
-  'https://www.googleapis.com/auth/documents',
-  'https://www.googleapis.com/auth/spreadsheets',
+/** Non-sensitive identity scopes — never trigger Google's unverified-app screen. */
+export const GOOGLE_IDENTITY_SCOPES = ['openid', 'email', 'profile'] as const
+
+/** Sensitive scope for sending mail via Gmail API without reading/modifying the inbox (no CASA audit). */
+export const GOOGLE_GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send'
+
+/** Non-sensitive per-file Drive scope (files opened/created with Hanzo) — zero Google review required. */
+export const GOOGLE_DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file'
+
+/** Sensitive Calendar events scope — narrower than full calendar management. */
+export const GOOGLE_CALENDAR_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
+
+/** Restricted inbox-read/modify scopes — requested incrementally only after Google approves them. */
+export const GOOGLE_GMAIL_READ_SCOPES = [
+  'https://www.googleapis.com/auth/gmail.readonly',
   'https://www.googleapis.com/auth/gmail.modify',
-  'https://www.googleapis.com/auth/calendar',
-].join(' ')
+] as const
+
+/** Official Google Workspace remote Streamable-HTTP MCP endpoints (`/mcp/v1`). */
+export const GOOGLE_MCP_ENDPOINTS = {
+  gmail: 'https://gmailmcp.googleapis.com/mcp/v1',
+  drive: 'https://drivemcp.googleapis.com/mcp/v1',
+  docs: 'https://docsmcp.googleapis.com/mcp/v1',
+  sheets: 'https://sheetsmcp.googleapis.com/mcp/v1',
+  slides: 'https://slidesmcp.googleapis.com/mcp/v1',
+  calendar: 'https://calendarmcp.googleapis.com/mcp/v1',
+} as const
+
+/**
+ * What the initial Google connect asks for: who the person is, and sending mail
+ * they wrote or approved (`gmail.send`). Restricted scopes (`drive`, `gmail.modify`,
+ * `gmail.readonly`) are never bundled upfront; features that need additional scopes
+ * ask incrementally via `connect({ scopes })` with `include_granted_scopes=true`.
+ */
+export const GOOGLE_WORKSPACE_SCOPES = [...GOOGLE_IDENTITY_SCOPES, GOOGLE_GMAIL_SEND_SCOPE].join(' ')
+
+function resolveScopes(scopes?: string | readonly string[]): string {
+  if (!scopes) return GOOGLE_WORKSPACE_SCOPES
+  const raw = typeof scopes === 'string' ? scopes.split(/\s+/) : scopes
+  const merged = Array.from(new Set([...GOOGLE_IDENTITY_SCOPES, ...raw.map((s) => s.trim()).filter(Boolean)]))
+  return merged.join(' ')
+}
 
 /** Google's own lifetime for a browser token, for one kept before `expiresAt` was. */
 const LIFE = 3600_000
@@ -146,48 +169,56 @@ export function gmail(email?: string): { token: string; email?: string; expires:
   return { token: h.accessToken, email: who === 'default' ? undefined : who, expires: ends(h) }
 }
 
-/** Google's consent address for this origin. */
-export function buildGoogleWorkspaceAuthorizeUrl(origin: string, clientId = DEFAULT_GOOGLE_CLIENT_ID, state = 'gws'): string {
+/** Google's consent address for this origin, using incremental authorization (`include_granted_scopes=true`). */
+export function buildGoogleWorkspaceAuthorizeUrl(
+  origin: string,
+  clientId = DEFAULT_GOOGLE_CLIENT_ID,
+  state = 'gws',
+  scopes: string | readonly string[] = GOOGLE_WORKSPACE_SCOPES,
+): string {
   const cleanOrigin = origin.replace(/\/+$/, '')
   const u = new URL('https://accounts.google.com/o/oauth2/v2/auth')
   u.searchParams.set('client_id', clientId || DEFAULT_GOOGLE_CLIENT_ID)
   u.searchParams.set('redirect_uri', `${cleanOrigin}/v1/iam/oauth/callback`)
   u.searchParams.set('response_type', 'token')
-  u.searchParams.set('scope', GOOGLE_WORKSPACE_SCOPES)
+  u.searchParams.set('scope', resolveScopes(scopes))
   u.searchParams.set('include_granted_scopes', 'true')
   u.searchParams.set('prompt', 'select_account consent')
   u.searchParams.set('state', state)
   return u.toString()
 }
 
-/** The consent address: the platform's client when it names one, else this origin's own. */
-async function authorizeUrl(): Promise<string> {
+/**
+ * The consent address: discovers the deployment's Google OAuth `client_id` from
+ * `/v1/provider/google/user/connect` (falling back to `/v1/provider/google/connect`
+ * or `DEFAULT_GOOGLE_CLIENT_ID`), without mutating a server-signed OAuth URL's
+ * `scope` parameter (which triggers Google's unverified-app scope mismatch warning).
+ */
+async function authorizeUrl(scopes: string | readonly string[] = GOOGLE_WORKSPACE_SCOPES): Promise<string> {
   let clientId = DEFAULT_GOOGLE_CLIENT_ID
-  try {
-    const res = await fetch(`${api()}/v1/provider/google/connect`, {
-      method: 'POST',
-      headers: { ...scope(), 'Content-Type': 'application/json' },
-      body: '{}',
-    })
-    if (res.ok) {
-      const j = (await res.json().catch(() => null)) as { authorizeUrl?: string } | null
-      if (j?.authorizeUrl) {
-        const parsed = new URL(j.authorizeUrl)
-        const cid = parsed.searchParams.get('client_id')
-        if (cid) clientId = cid
-        if (!answers(window.location.hostname)) {
-          parsed.searchParams.set('scope', GOOGLE_WORKSPACE_SCOPES)
-          parsed.searchParams.set('access_type', 'offline')
-          parsed.searchParams.set('include_granted_scopes', 'true')
-          parsed.searchParams.set('prompt', 'select_account consent')
-          return parsed.toString()
+  for (const path of ['/v1/provider/google/user/connect', '/v1/provider/google/connect']) {
+    try {
+      const res = await fetch(`${api()}${path}`, {
+        method: 'POST',
+        headers: { ...scope(), 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+      if (res.ok) {
+        const j = (await res.json().catch(() => null)) as { authorizeUrl?: string } | null
+        if (j?.authorizeUrl) {
+          const parsed = new URL(j.authorizeUrl)
+          const cid = parsed.searchParams.get('client_id')
+          if (cid) {
+            clientId = cid
+            break
+          }
         }
       }
+    } catch {
+      /* try next discovery path or fall back to DEFAULT_GOOGLE_CLIENT_ID */
     }
-  } catch {
-    /* the origin's own consent below */
   }
-  return buildGoogleWorkspaceAuthorizeUrl(window.location.origin, clientId, `gws_${Date.now().toString(36)}`)
+  return buildGoogleWorkspaceAuthorizeUrl(window.location.origin, clientId, `gws_${Date.now().toString(36)}`, scopes)
 }
 
 /** Keep the token, name its account, and tell the platform it was connected. */
@@ -214,12 +245,12 @@ async function complete(accessToken: string, granted: string | null, expiresIn: 
 /**
  * Google's consent in a popup, the one Setup opens: resolves with the address
  * once the token is kept, and refuses if the window closes without one or
- * Google answers an error. A blocked popup opens the consent in a tab instead,
- * and the token arrives through the site's callback (`message` below).
+ * Google answers an error. Pass `{ scopes }` to incrementally request additional
+ * permissions (`drive.file`, `calendar.events`, or `gmail.readonly` once verified).
  */
-export async function connect(): Promise<string> {
+export async function connect(options?: { scopes?: string | readonly string[] }): Promise<string> {
   if (typeof window === 'undefined') throw new Error(phrase('Gmail can be connected only in a browser.'))
-  const url = await authorizeUrl()
+  const url = await authorizeUrl(options?.scopes)
   const popup = window.open(url, 'hanzo-oauth-google', 'width=600,height=700')
   return new Promise<string>((resolve, reject) => {
     let done = false

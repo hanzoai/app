@@ -69,7 +69,9 @@ export function linked(providersData: unknown, connectionsData: unknown): Linked
   const ids = new Set<string>()
   const google: string[] = []
   const address = (id: string, account: unknown) => {
-    if (id === 'google' && typeof account === 'string' && account.trim()) google.push(account.trim().toLowerCase())
+    if ((id === 'google' || id === 'google-user' || id === 'gmail') && typeof account === 'string' && account.trim()) {
+      google.push(account.trim().toLowerCase())
+    }
   }
   for (const p of fromProviders ?? []) {
     if (!p.connected) continue
@@ -202,6 +204,7 @@ export function Setup({ go }: { go?: (address: string) => void } = {}) {
       const remoteSlack = connectedSet.has('slack')
       const remoteGoogle =
         connectedSet.has('google') ||
+        connectedSet.has('google-user') ||
         connectedSet.has('gmail') ||
         connectedSet.has('google-drive') ||
         connectedSet.has('google-calendar')
@@ -747,7 +750,7 @@ export function Setup({ go }: { go?: (address: string) => void } = {}) {
                   ) : null}
                 </XStack>
                 <Text fontSize="$1" color="$soft">
-                  {t('Grant Drive, Docs, Sheets, Gmail & Calendar permissions. Add personal, work, or multiple org accounts.')}
+                  {t('Send email from your Gmail address. Additional Workspace permissions ask only when needed.')}
                 </Text>
                 {accountList.length > 0 ? (
                   <XStack gap="$1" flexWrap="wrap">
@@ -982,7 +985,7 @@ export function Setup({ go }: { go?: (address: string) => void } = {}) {
                           {t('Google Workspace · private beta')}
                         </Text>
                         <Text fontSize="$1" color="$soft">
-                          {t('Edit Drive files, Docs, Sheets, Gmail & Calendar across personal and business accounts')}
+                          {t('Send email from your Gmail address; extra Workspace permissions ask incrementally when needed')}
                         </Text>
                       </YStack>
                     </XStack>

@@ -1,5 +1,16 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { GOOGLE_TOKENS_KEY, gmail, keep, raw, send } from './gmail'
+import {
+  GOOGLE_DRIVE_FILE_SCOPE,
+  GOOGLE_GMAIL_SEND_SCOPE,
+  GOOGLE_MCP_ENDPOINTS,
+  GOOGLE_TOKENS_KEY,
+  GOOGLE_WORKSPACE_SCOPES,
+  buildGoogleWorkspaceAuthorizeUrl,
+  gmail,
+  keep,
+  raw,
+  send,
+} from './gmail'
 
 /** A localStorage that holds what it is given. */
 const memory = (seed: Record<string, string> = {}) => {
@@ -62,11 +73,23 @@ describe('gmail()', () => {
   test('keep() is what gmail() reads, with the lifetime Google gave', () => {
     const store = memory()
     vi.stubGlobal('window', { localStorage: store })
-    keep('Ada@Example.com', { accessToken: 'fresh', scope: MODIFY, expiresIn: 3599 })
+    keep('Ada@Example.com', { accessToken: 'fresh', scope: GOOGLE_WORKSPACE_SCOPES, expiresIn: 3599 })
     const got = gmail()
     expect(got).toMatchObject({ token: 'fresh', email: 'ada@example.com' })
     expect(got!.expires).toBeGreaterThan(Date.now() + 3500_000)
     expect(JSON.parse(store.getItem('hanzo.onboarding.google.accounts')!)).toEqual(['ada@example.com'])
+  })
+
+  test('incremental scopes keep identity + include_granted_scopes without bundling Restricted scopes', () => {
+    expect(GOOGLE_WORKSPACE_SCOPES).toBe(`openid email profile ${GOOGLE_GMAIL_SEND_SCOPE}`)
+    expect(GOOGLE_WORKSPACE_SCOPES).not.toContain('gmail.modify')
+    expect(GOOGLE_WORKSPACE_SCOPES).not.toContain('/auth/drive ')
+    expect(GOOGLE_MCP_ENDPOINTS.gmail).toBe('https://gmailmcp.googleapis.com/mcp/v1')
+    const incremental = new URL(
+      buildGoogleWorkspaceAuthorizeUrl('https://hanzo.ai', 'cid', 'st', [GOOGLE_DRIVE_FILE_SCOPE]),
+    )
+    expect(incremental.searchParams.get('include_granted_scopes')).toBe('true')
+    expect(incremental.searchParams.get('scope')).toBe(`openid email profile ${GOOGLE_DRIVE_FILE_SCOPE}`)
   })
 })
 
