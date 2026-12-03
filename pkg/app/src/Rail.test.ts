@@ -177,7 +177,7 @@ describe('persistent 52px icons-only rail with monochrome chrome', () => {
   test('the rail stays strictly icon-only (no visible text captions under marks; full names live in aria-label and tooltip)', () => {
     const html = draw5()
     expect(html).not.toContain('data-slot="rail-caption"')
-    for (const label of ['Chat', 'Dev', 'Terminal', 'Design', 'Studio', 'Flow', 'Learn', 'Library', 'More']) {
+    for (const label of ['Chat', 'Dev', 'Tabs', 'Design', 'Studio', 'Flow', 'Learn', 'Library', 'More']) {
       expect(html).toContain(`aria-label="${label}"`)
     }
   })

@@ -180,7 +180,7 @@ beforeEach(() => {
 describe('the folded rail', () => {
   test('Pinned items (Chat, Dev, Design, Flow, Library, Tabs), then More, and the account at the foot; Dev places stay in Dev sidebar', () => {
     const html = rail('chat')
-    const order = ['Chat', 'Dev', 'Terminal', 'Design', 'Flow', 'Library', 'More'].map((n) => at(html, `aria-label="${n}"`))
+    const order = ['Chat', 'Dev', 'Tabs', 'Design', 'Flow', 'Library', 'More'].map((n) => at(html, `aria-label="${n}"`))
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(at(html, 'data-slot="me"')).toBeGreaterThan(order.at(-1)!)
     for (const place of ['Templates', 'Projects', 'Issues', 'Machines', 'Environments']) {
@@ -419,9 +419,9 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
 
   test('the phone’s drawer lists the six apps and the grouped More, with Recents below', () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { pins, host: hostAt(''), mode: 'chat', thread: null, go: noop, onShut: noop, onBack: noop, drawer: true }))
-    const places = ['Chat', 'Dev', 'Terminal', 'Design', 'Flow', 'Library'].map((n) => at(html, `aria-label="${n}"`))
+    const places = ['Chat', 'Dev', 'Tabs', 'Design', 'Flow', 'Library'].map((n) => at(html, `aria-label="${n}"`))
     expect(places).toEqual([...places].sort((a, b) => a - b))
-    expect(at(html, 'aria-label="Terminal"')).toBeLessThan(at(html, 'aria-label="More"'))
+    expect(at(html, 'aria-label="Tabs"')).toBeLessThan(at(html, 'aria-label="More"'))
     expect(at(html, 'data-item="scheduled"')).toBeGreaterThan(at(html, 'aria-label="More"'))
     expect(html).toContain('data-item="pin-scheduled"')
   })

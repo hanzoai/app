@@ -1699,7 +1699,7 @@ export function Sidebar({
                     { id: 'dev-foot-issues', label: t('Issues'), icon: <CircleDot size={15} aria-hidden />, onPress: () => go(app('-/issues')) },
                     { id: 'dev-foot-templates', label: t('Templates'), icon: <LayoutTemplate size={15} aria-hidden />, onPress: () => go(app('-/templates')) },
                     { id: 'dev-foot-done', label: t('Done'), icon: <CheckCircle2 size={15} aria-hidden />, onPress: () => go(app('-/archived')) },
-                    { id: 'dev-foot-terminal', label: t('Terminal'), icon: <SquareTerminal size={15} aria-hidden />, onPress: () => go(TERMINALS) },
+                    { id: 'dev-foot-terminal', label: 'Tabs', icon: <SquareTerminal size={15} aria-hidden />, onPress: () => go(TERMINALS) },
                   ].map((item) => (
                     <Tooltip key={item.id} placement="top" offset={6}>
                       <TooltipTrigger asChild>

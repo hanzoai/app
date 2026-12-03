@@ -454,7 +454,7 @@ export function useNavEntries({
           {
             id: 'tabs',
             slot: 'rail-tabs',
-            label: t('Terminal'),
+            label: 'Tabs',
             href: TERMINALS,
             on: mode === 'tabs',
             icon: <MARKS.tabs.icon aria-hidden />,
