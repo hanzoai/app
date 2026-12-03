@@ -4,6 +4,8 @@
   "description": "Hanzo's app SDK: @hanzo/app (the shell and the first-party apps) and @hanzo/mod (the contract every app is built on).",
   "type": "module",
   "scripts": {
+    "dev": "pnpm --filter @hanzo/app-web dev",
+    "dev:build": "pnpm --filter @hanzo/app-web build",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
