@@ -1,0 +1,47 @@
+{
+  "name": "@hanzo/app-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Standalone OSS local sovereign + optional Hanzo Cloud runner for @hanzo/app (zero Next, zero Vite, zero private dependencies).",
+  "type": "module",
+  "license": "Apache-2.0 OR MIT",
+  "scripts": {
+    "dev": "node --experimental-strip-types --no-warnings scripts/dev.ts",
+    "build": "node --experimental-strip-types --no-warnings scripts/build.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hanzo/ai": "catalog:",
+    "@hanzo/app": "workspace:*",
+    "@hanzo/appearance": "catalog:",
+    "@hanzo/design": "catalog:",
+    "@hanzo/dev": "^4.2.7",
+    "@hanzo/event": "catalog:",
+    "@hanzo/gui": "catalog:",
+    "@hanzo/i18n": "catalog:",
+    "@hanzo/iam": "catalog:",
+    "@hanzo/logo": "catalog:",
+    "@hanzo/ui": "catalog:",
+    "@hanzo/usage": "catalog:",
+    "@hanzo/voice": "catalog:",
+    "@hanzogui/core": "catalog:",
+    "@hanzogui/shell": "catalog:",
+    "@hanzogui/web": "catalog:",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-native-web": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "esbuild": "^0.28.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
