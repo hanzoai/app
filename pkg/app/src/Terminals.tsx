@@ -155,7 +155,7 @@ export default function Terminals() {
             what: [what, keeps, unseen].filter(Boolean).join(' '),
             // A yes is kept per person, for a start they will see: never one that loses its files,
             // nor one past the plan's streamed tabs (or with no limit told), where it runs unseen.
-            once: !fleet.account || ask.temporary || ask.beyond || ask.limit === null || ask.limit === 0,
+            once: Boolean(ask.temporary || ask.beyond),
             // The Workspace stops waiting at `expires`: the question goes with it, so a yes after
             // it cannot seem to start anything, and the person is told nothing started.
             expires: ask.expires,

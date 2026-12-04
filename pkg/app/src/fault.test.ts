@@ -52,6 +52,13 @@ describe('catches', () => {
     const extErr = new TypeError('Failed to fetch')
     extErr.stack = 'TypeError: Failed to fetch\n    at o (chrome-extension://abcdef/content.js:2:17856)\n    at window.fetch (https://hanzo.app/assets/main.js:14:4052)'
     expect(catches('rejection', extErr, '/design')).toBeNull()
+    const mIdErr = new TypeError("Cannot read properties of undefined (reading 'M_ID')")
+    mIdErr.stack = "TypeError: Cannot read properties of undefined (reading 'M_ID')\n    at chrome-extension://eppiocemhmnlbhjplcgkofciiegomcon/executors/200.js:1:42"
+    expect(catches('error', mIdErr, '/')).toBeNull()
+    const safariExtErr = new Error('extension boom')
+    safariExtErr.stack = 'fn@safari-web-extension://abc123/content.js:4:12'
+    expect(catches('error', safariExtErr, '/')).toBeNull()
+    expect(catches('error', 'Script error.', '/')).toBeNull()
     // Real application errors are still captured.
     const realErr = new TypeError("Cannot read properties of null (reading 'navigate')")
     expect(catches('rejection', realErr, '/chat/1')).not.toBeNull()

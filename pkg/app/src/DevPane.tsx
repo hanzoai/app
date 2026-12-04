@@ -19,7 +19,7 @@ import type { DevEnvironment, DevRuntime } from '@hanzo/dev'
 import { useI18n } from '@hanzo/i18n/react'
 import { api } from './lib/api'
 import { bearer, hasSession } from './lib/session'
-import { cell, machines, release, type RuntimeHost } from './devRuntime'
+import { machines, release, type RuntimeHost, startCloudDevTurn } from './devRuntime'
 import { Builder, DEV_HANDOFF, route, type Host } from '@hanzo/dev/builder'
 import { app, go, talk, TERMINALS } from './lib/host'
 import { createScrollAnchor, type ScrollAnchorHandle } from './lib/scrollAnchor'
@@ -142,7 +142,7 @@ interface Dev {
   environment: string | null
   choose: (id: string) => void
   /** A turn for a Mac or Cloud cell: mount its runtime (leasing Cloud on demand) and open Dev with `prompt`. */
-  handoff: (environment: DevEnvironment, prompt: string) => Promise<void> | void
+  handoff: (environment: DevEnvironment, prompt: string, options?: { readonly model?: string | undefined; readonly effort?: string | null | undefined; readonly runtimeMode?: string | undefined }) => Promise<void> | void
   /** The runtime would not pair: it is not offered again this session. */
   fail: (runtime: DevRuntime) => void
 }
@@ -205,7 +205,7 @@ export function DevScope({
       remember(id)
       setChosen(id)
     },
-    handoff: async (e, prompt) => {
+    handoff: async (e, prompt, options) => {
       storeHandoffPrompt(prompt)
       if (e.runtime) {
         setUsing(e.runtime)
@@ -213,10 +213,20 @@ export function DevScope({
         return
       }
       if (e.kind === 'cloud') {
-        const leased = await cell(host)
-        if (leased) setUsing(leased)
-        if (path !== app('')) nav(app(''))
+        const mode = options?.runtimeMode === 'approval-required' ? 'manual' : 'auto'
+        const sessionId = await startCloudDevTurn(host, {
+          input: prompt,
+          model: options?.model,
+          effort: options?.effort,
+          mode,
+        })
+        try {
+          window.sessionStorage.removeItem(DEV_HANDOFF)
+        } catch {}
+        nav(app(sessionId))
+        return
       }
+      throw new Error(t('Select a ready Dev environment before running this task.'))
     },
     fail: (r) => {
       setSkip((prev) => new Set(prev).add(r.id))
@@ -429,7 +439,7 @@ export function DevInterior({
     )
   }
   return (
-    <YStack ref={chatWrapRef} flex={1} minH={0} minW={0} height="100%">
+    <YStack ref={chatWrapRef} flex={1} width="100%" minH={0} minW={0} height="100%">
       <Suspense fallback={null}>
         <Home
           cloud={cloud()}

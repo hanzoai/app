@@ -75,7 +75,7 @@ import { Learning } from './Learning'
 import { isPlans, leave, useDevHost } from './dev'
 import { useBuildSpend } from './Confirm'
 import { Gate } from './Gate'
-import { DevInterior, DevScope } from './DevPane'
+import { DevInterior, DevScope, guestChat } from './DevPane'
 import { useHost } from './host'
 import { useKept } from './kept'
 import { CHEVRON } from './icons'
@@ -98,7 +98,7 @@ import { app, CHAT, CYBER, cyber, design, flow, go, hosted, LEARN, learn, place,
 import { catalogAlias, catalogAppForRoute } from './lib/catalog99'
 import { cyberNav } from './cyber/nav'
 import { parseCyberTab } from './cyber/types'
-import { designNav, parseDesignView } from './design/nav'
+import { DESIGN_COMMAND_EVENT, designNav, parseDesignView, type DesignCommand, type DesignTabInfo, type DesignView } from './design/nav'
 import { flowNav } from './flow/nav'
 import { parseFlowRoute } from './flow/types'
 import { learnNav } from './learn/nav'
@@ -312,6 +312,52 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   // Studio's host: Dev's host scoped to /studio using the shared spend confirm.
   const making = useMaking()
   const designAt = at.mode === 'design' ? at.at : ''
+  const [designSection, setDesignSection] = useState<DesignView>('recent')
+  const [designTabs, setDesignTabs] = useState<readonly DesignTabInfo[]>([])
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onCmd = (e: Event) => {
+      const cmd = (e as CustomEvent<{ command?: DesignCommand }>).detail?.command
+      if (cmd === 'recent') {
+        setDesignSection('recent')
+        setClosed(false)
+      } else if (cmd === 'new' || cmd === 'tab-select') {
+        setDesignSection('canvas')
+        setClosed(true)
+      } else if (cmd === 'storage') {
+        setDesignSection('storage')
+        setClosed(false)
+      }
+    }
+    const onMsg = (e: MessageEvent) => {
+      const data = e.data as { type?: unknown; location?: unknown; tabs?: unknown } | null
+      if (!data) return
+      if (data.type === 'hanzo:design:tabs' && Array.isArray(data.tabs)) {
+        const parsed = data.tabs
+          .filter((item): item is DesignTabInfo => Boolean(item && typeof item === 'object' && typeof (item as DesignTabInfo).id === 'string'))
+          .map((item) => ({
+            id: item.id,
+            name: typeof item.name === 'string' && item.name.trim() ? item.name : 'Untitled',
+            active: Boolean(item.active),
+            dirty: Boolean(item.dirty),
+          }))
+        setDesignTabs(parsed)
+        return
+      }
+      if (data.type !== 'hanzo:design:state') return
+      if (data.location === 'recent' || data.location === 'storage' || data.location === 'canvas') {
+        setDesignSection(data.location)
+        if (data.location === 'canvas') setClosed(true)
+        else setClosed(false)
+      }
+    }
+    window.addEventListener(DESIGN_COMMAND_EVENT, onCmd)
+    window.addEventListener('message', onMsg)
+    return () => {
+      window.removeEventListener(DESIGN_COMMAND_EVENT, onCmd)
+      window.removeEventListener('message', onMsg)
+    }
+  }, [])
   const studioAt = at.mode === 'studio' ? at.at : ''
   const studioMaker = useMemo<Host & { spend: typeof making.spend }>(
     () => ({
@@ -492,7 +538,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
         : mode === 'cyber'
           ? cyberNav(parseCyberTab(here), move, t)
           : mode === 'design'
-            ? designNav(parseDesignView(here), move, t)
+            ? designNav(parseDesignView(here) === 'components' ? 'components' : designSection, move, t, designTabs)
             : mode === 'studio'
               ? studioPlaces(studioMaker, (p) => studioMaker.go(p), 'studio')
               : mode === 'flow'
@@ -770,7 +816,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 minW={0}
                 minH={0}
               >
-                {activeCatalogApp && !inSettings && !anonSettings && mode !== 'beta' && mode !== 'research' ? (
+                {false && activeCatalogApp && !inSettings && !anonSettings ? (
                   <XStack
                     position="absolute"
                     b={12}
@@ -845,7 +891,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                     />
                   </YStack>
                 ) : mode === 'chat' ? (
-                  <Split framed>
+                  <Split framed side={guestChat('chat')}>
                     <DevInterior host={host} path={here} mode="chat" conversation={asked} onGo={move} />
                   </Split>
                 ) : mode === 'tabs' ? (

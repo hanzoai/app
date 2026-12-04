@@ -132,7 +132,8 @@ const INGEST_QUERY_RE = /[?&]ingest_?key=/i
 const INGEST_ERROR_RE = /\/v1\/event(?:\/|\?|$|\b)|[?&]ingest_?key=|\/events\?ingest_?key=/i
 const RESIZE_OBSERVER_NOISE_RE = /resizeobserver loop/i
 const ABORT_NOISE_RE = /signal is aborted|the user aborted a request/i
-const EXTENSION_FRAME_RE = /\b(?:chrome|moz|safari-web?)-extension:\/\//i
+const EXTENSION_FRAME_RE = /\b(?:chrome|moz|safari(?:-web)?)-extension:\/\//i
+const SCRIPT_ERROR_RE = /^script error\.?$/i
 
 /** True when `url` targets the telemetry/event ingest endpoint itself. */
 export function isEventIngestUrl(url: string): boolean {
@@ -149,14 +150,20 @@ export function isEventIngestUrl(url: string): boolean {
  * True for non-actionable browser lifecycle or third-party extension noise:
  *  - ResizeObserver loop notifications
  *  - AbortError / `signal is aborted without reason` from navigation/unmount aborts
- *  - Unhandled `Failed to fetch` whose first stack frame is inside a browser extension
+ *  - Uncaught errors/rejections originating in browser extensions (`chrome-extension://`, etc.)
+ *  - Opaque stackless cross-origin `Script error.` events
  */
 export function isBenignNoise(kind: Kind, rawMessage: string, rawStack: string, err?: unknown): boolean {
   if (RESIZE_OBSERVER_NOISE_RE.test(rawMessage)) return true
   if (typeof err === 'object' && err && (err as { name?: unknown }).name === 'AbortError') return true
   if (ABORT_NOISE_RE.test(rawMessage)) return true
-  if (kind === 'rejection' && /^failed to fetch$/i.test(rawMessage.trim())) {
-    const topFrame = rawStack.split('\n').find((l) => /\bat\b|@/.test(l)) ?? ''
+  if (kind === 'error' || kind === 'rejection') {
+    const trimmedMsg = rawMessage.trim()
+    const trimmedStack = rawStack.trim()
+    if (SCRIPT_ERROR_RE.test(trimmedMsg) && !trimmedStack) return true
+    if (EXTENSION_FRAME_RE.test(trimmedMsg)) return true
+    const frames = rawStack.split('\n').filter((l) => /\bat\b|@/.test(l) || EXTENSION_FRAME_RE.test(l))
+    const topFrame = frames[0] ?? ''
     if (EXTENSION_FRAME_RE.test(topFrame)) return true
   }
   return false
@@ -213,6 +220,8 @@ export function listen(): void {
   window.addEventListener('error', (e) => {
     // A resource that failed to load is not a thrown error: its target is the element.
     if (e.target && e.target !== window) return
+    // Ignore uncaught exceptions thrown directly by browser extension scripts.
+    if (typeof e.filename === 'string' && EXTENSION_FRAME_RE.test(e.filename)) return
     catches('error', e.error ?? e.message)
   })
   window.addEventListener('unhandledrejection', (e) => void catches('rejection', e.reason))

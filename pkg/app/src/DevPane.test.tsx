@@ -24,6 +24,7 @@ vi.mock('@hanzo/dev/builder', () => ({
     const clean = (p || '').replace(/^\/+|\/+$/g, '')
     if (!clean) return { kind: 'new' }
     if (clean === '-/artifacts') return { kind: 'artifacts' }
+    if (/^sess_[0-9a-f]{32}$/.test(clean)) return { kind: 'run', id: clean }
     return { kind: 'project', slug: clean }
   },
 }))
@@ -50,7 +51,7 @@ vi.mock('./lib/api', () => ({ api: () => 'https://api.test' }))
 let session = true
 vi.mock('./lib/session', () => ({ bearer: () => 't', org: () => 'hanzo', hasSession: () => session }))
 vi.mock('./lib/host', () => ({
-  app: (p: string) => (p ? `/dev/${p}` : '/dev'),
+  app: (at: string) => (!at ? '/dev' : /^sess_[0-9a-f]{32}$/.test(at) ? `/dev/run/${at}` : `/dev/${at}`),
   talk: (id?: string) => (id ? `/chat/${encodeURIComponent(id)}` : '/chat'),
   go: (address: string, replace = false) => {
     captured.navigated.push({ address, replace })
@@ -179,38 +180,88 @@ describe('environments', () => {
   test('no linked Mac leaves Cloud alone, so the composer is still there', () => {
     expect(environmentsOf(t, [], new Set()).map((e) => e.id)).toEqual(['cloud'])
   })
-  test('Cloud handoff leases a cell on demand via POST /v1/dev/sessions and navigates to /dev', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) => {
-        const p = new URL(url).pathname
-        if (p === '/v1/machines') return Response.json({ machines: [] })
-        if (p === '/v1/dev/sessions') return Response.json({ id: 'cell-1', zap: 'https://cell.test/zap', sandbox: 'sb-1' })
-        return new Response('', { status: 404 })
-      }),
-    )
-    let seen: ReturnType<typeof useScope>
+  test('Cloud handoff starts a Cloud Dev turn via POST /v1/agent/turns and navigates to /dev/run/<sessionId>', async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = []
+    const sessionId = 'sess_0123456789abcdef0123456789abcdef'
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      calls.push({ url, method, body: typeof init?.body === 'string' ? init.body : undefined })
+      if (url.endsWith('/v1/agent/turns') && method === 'POST') {
+        return new Response(JSON.stringify({ sessionId, runId: 'run_1' }), { status: 201, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ machines: [] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }))
+
+    let scope: ReturnType<typeof useScope>
     const Probe = () => {
-      seen = useScope()
+      scope = useScope()
       return null
     }
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
-    const authedHost = { api: 'https://api.test', org: 'hanzo', token: () => 'jwt', path: '', go: () => {} } as never
-    await act(async () => {
-      root.render(createElement(DevScope, { active: true, path: '/chat', host: authedHost }, createElement(Probe)))
-    })
-    expect(seen?.runtime).toBeNull()
-    expect(seen?.environments[0]).toMatchObject({ id: 'cloud', available: true })
-    await act(async () => {
-      await seen?.handoff(seen.environments[0]!, 'Fix failing tests')
-    })
-    expect(seen?.runtime).toMatchObject({ kind: 'cell', id: 'cell-1', sandbox: 'sb-1' })
-    expect(captured.navigated).toEqual([{ address: '/dev', replace: false }])
-    expect(window.sessionStorage.getItem('hanzo.handoff.dev')).toBe(JSON.stringify({ prompt: 'Fix failing tests' }))
-    act(() => root.unmount())
-    container.remove()
+    const cloudHost = { api: 'https://api.hanzo.ai', org: 'hanzo', token: () => 'tok-test', go: () => {}, path: '' } as never
+    try {
+      await act(async () => {
+        root.render(
+          createElement(
+            DevScope,
+            { active: true, path: '/dev', host: cloudHost, onGo: (address, replace) => captured.navigated.push({ address, replace }) },
+            createElement(Probe),
+          ),
+        )
+      })
+      await act(async () => {
+        await scope!.handoff({ id: 'cloud', kind: 'cloud', label: 'Cloud', available: true }, 'Create an ecommerce website', { model: 'zen5-max', effort: 'medium' })
+      })
+      const turnCall = calls.find((c) => c.url === 'https://api.hanzo.ai/v1/agent/turns' && c.method === 'POST')
+      expect(turnCall).toBeTruthy()
+      expect(JSON.parse(turnCall!.body!)).toEqual({ input: 'Create an ecommerce website', mode: 'auto', model: 'zen5-max', effort: 'medium' })
+      expect(captured.navigated).toEqual([{ address: `/dev/run/${sessionId}`, replace: undefined }])
+      expect(window.sessionStorage.getItem('hanzo.handoff.dev')).toBeNull()
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
+  })
+
+  test('Cloud handoff throws descriptive error on API refusal so composer preserves the prompt instead of resetting', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/v1/agent/turns') && (init?.method ?? 'GET').toUpperCase() === 'POST') {
+        return new Response(JSON.stringify({ detail: 'Insufficient credits for coding run.' }), { status: 402, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ machines: [] }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }))
+
+    let scope: ReturnType<typeof useScope>
+    const Probe = () => {
+      scope = useScope()
+      return null
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const cloudHost = { api: 'https://api.hanzo.ai', org: 'hanzo', token: () => 'tok-test', go: () => {}, path: '' } as never
+    try {
+      await act(async () => {
+        root.render(
+          createElement(
+            DevScope,
+            { active: true, path: '/dev', host: cloudHost, onGo: (address, replace) => captured.navigated.push({ address, replace }) },
+            createElement(Probe),
+          ),
+        )
+      })
+      await expect(
+        scope!.handoff({ id: 'cloud', kind: 'cloud', label: 'Cloud', available: true }, 'Create an ecommerce website'),
+      ).rejects.toThrow('Insufficient credits for coding run.')
+      expect(captured.navigated).toEqual([])
+    } finally {
+      act(() => root.unmount())
+      container.remove()
+    }
   })
 })
 

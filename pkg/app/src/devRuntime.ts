@@ -53,11 +53,59 @@ async function call<T>(method: string, path: string, signal?: AbortSignal, host?
   if (!auth) return null
   const base = (host?.api ?? api()).replace(/\/+$/, '')
   try {
-    const res = await fetch(`${base}${path}`, { method, headers: auth, cache: 'no-store', signal })
+    const init: RequestInit =
+      method === 'POST'
+        ? { method, headers: { ...(auth as Record<string, string>), 'Content-Type': 'application/json' }, body: '{}', cache: 'no-store', signal }
+        : { method, headers: auth, cache: 'no-store', signal }
+    const res = await fetch(`${base}${path}`, init)
     return res.ok ? ((await res.json()) as T) : null
   } catch {
     return null
   }
+}
+
+export interface CloudDevTurnOptions {
+  readonly input: string
+  readonly model?: string | undefined
+  readonly effort?: string | null | undefined
+  readonly mode?: 'auto' | 'manual' | 'plan' | undefined
+}
+
+/**
+ * Start a Cloud Dev Builder conversation via `POST /v1/agent/turns` (standard HTTPS + SSE).
+ * Returns the created `sessionId` (`sess_...`) or throws a descriptive error so the composer
+ * preserves the user's prompt instead of silently resetting.
+ */
+export async function startCloudDevTurn(
+  host: RuntimeHost | null | undefined,
+  opts: CloudDevTurnOptions,
+): Promise<string> {
+  const input = opts.input.trim()
+  if (!input) throw new Error('Enter a prompt to start a Dev run.')
+  const auth = headers(host)
+  if (!auth) throw new Error('Sign in to start a Cloud Dev run.')
+  const base = (host?.api ?? api()).replace(/\/+$/, '')
+  const body: Record<string, string> = { input, mode: opts.mode ?? 'auto' }
+  if (opts.model?.trim()) body.model = opts.model.trim()
+  if (opts.effort?.trim()) body.effort = opts.effort.trim()
+  const res = await fetch(`${base}/v1/agent/turns`, {
+    method: 'POST',
+    headers: { ...(auth as Record<string, string>), 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  })
+  const data = (await res.json().catch(() => null)) as Record<string, unknown> | null
+  if (!res.ok) {
+    const detail =
+      (typeof data?.detail === 'string' && data.detail.trim()) ||
+      (typeof data?.error === 'string' && data.error.trim()) ||
+      (typeof data?.message === 'string' && data.message.trim()) ||
+      `Cloud Dev request failed (${res.status}).`
+    throw new Error(detail)
+  }
+  const sessionId = typeof data?.sessionId === 'string' ? data.sessionId.trim() : ''
+  if (!sessionId) throw new Error('Cloud Dev did not return a session ID. Please try again.')
+  return sessionId
 }
 
 const tokenFor = (host?: RuntimeHost | null) => async (): Promise<string> => host?.token?.() ?? bearer() ?? ''

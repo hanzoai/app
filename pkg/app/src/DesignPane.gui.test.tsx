@@ -116,7 +116,7 @@ describe('designEditorUrl resolution', () => {
 })
 
 describe('designNav sidebar items', () => {
-  it('provides New Canvas, Open .fig / .pen, Saved Components, and Hanzo Studio links', () => {
+  it('merges Recent and s3.hanzo.ai Storage into the single Design sidebar without Hanzo Studio', () => {
     const moves: string[] = []
     const commands: string[] = []
     const onCmd = (e: Event) => commands.push((e as CustomEvent<{ command: string }>).detail.command)
@@ -125,21 +125,25 @@ describe('designNav sidebar items', () => {
       const groups = designNav(parseDesignView('/design'), (to) => moves.push(to))
       const links = groups.flatMap((g) => g.links)
       expect(links.map((l) => l.label)).toEqual([
+        'Recent',
         'New Canvas',
         'Open .fig / .pen',
         'Saved Components',
-        'Hanzo Studio',
+        's3.hanzo.ai',
+        'Storage settings',
       ])
       expect(links[0].active).toBe(true)
-      expect(links[2].active).toBe(false)
+      expect(links[3].active).toBe(false)
 
       links[0].onPress?.()
       links[1].onPress?.()
       links[2].onPress?.()
       links[3].onPress?.()
+      links[4].onPress?.()
+      links[5].onPress?.()
 
-      expect(moves).toEqual(['/design', '/design', '/design/components', '/studio'])
-      expect(commands).toEqual(['new', 'open'])
+      expect(moves).toEqual(['/design', '/design', '/design', '/design/components', '/design', '/design'])
+      expect(commands).toEqual(['recent', 'new', 'open', 'storage', 'storage-settings'])
       expect(parseDesignView('/design/components')).toBe('components')
     } finally {
       window.removeEventListener('hanzo:design:command', onCmd)

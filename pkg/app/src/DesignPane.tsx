@@ -55,6 +55,7 @@ export interface DesignThemeMessage {
 export interface DesignCommandMessage {
   type: 'hanzo:design:command'
   command: DesignCommand
+  tabId?: string
 }
 
 export type DesignHostMessage = DesignInitMessage | DesignThemeMessage | DesignCommandMessage
@@ -145,6 +146,9 @@ export function designEditorUrl(options: DesignEditorUrlOptions = {}): ResolvedD
   standaloneUrl.searchParams.delete('embed')
 
   const embedUrl = new URL(parsed.toString())
+  if (embedUrl.origin === DEFAULT_DESIGN_URL && (embedUrl.pathname === '/' || embedUrl.pathname === '')) {
+    embedUrl.pathname = '/api/embed'
+  }
   embedUrl.searchParams.set('embed', 'hanzo')
   embedUrl.searchParams.set('theme', options.theme === 'light' ? 'light' : 'dark')
 
@@ -261,7 +265,7 @@ export function DesignPane({
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const bridgeReadyRef = useRef(false)
-  const pendingCommandsRef = useRef<DesignCommand[]>([])
+  const pendingCommandsRef = useRef<Array<{ command: DesignCommand; tabId?: string }>>([])
   const lastThemeSentRef = useRef<DesignTheme | null>(null)
   const lastInitKeyRef = useRef<string | null>(null)
 
@@ -357,7 +361,7 @@ export function DesignPane({
         if (pendingCommandsRef.current.length > 0) {
           const queued = pendingCommandsRef.current.splice(0)
           for (const command of queued) {
-            postToEditor({ type: 'hanzo:design:command', command })
+            postToEditor({ type: 'hanzo:design:command', command: command.command, ...(command.tabId ? { tabId: command.tabId } : {}) })
           }
         }
         return
@@ -390,12 +394,22 @@ export function DesignPane({
   // Forward sidebar commands (`New Canvas`, `Open .fig / .pen`) to the embedded editor.
   useEffect(() => {
     const onCommand = (event: Event) => {
-      const command = (event as CustomEvent<{ command?: DesignCommand }>).detail?.command
-      if (command !== 'new' && command !== 'open') return
+      const detail = (event as CustomEvent<{ command?: DesignCommand; tabId?: string }>).detail
+      const command = detail?.command
+      const tabId = detail?.tabId
+      if (
+        command !== 'new' &&
+        command !== 'open' &&
+        command !== 'recent' &&
+        command !== 'storage' &&
+        command !== 'storage-settings' &&
+        command !== 'tab-select' &&
+        command !== 'tab-close'
+      ) return
       if (bridgeReadyRef.current) {
-        postToEditor({ type: 'hanzo:design:command', command })
+        postToEditor({ type: 'hanzo:design:command', command, ...(tabId ? { tabId } : {}) })
       } else {
-        pendingCommandsRef.current.push(command)
+        pendingCommandsRef.current.push(tabId ? { command, tabId } : { command })
       }
     }
     window.addEventListener(DESIGN_COMMAND_EVENT, onCommand)

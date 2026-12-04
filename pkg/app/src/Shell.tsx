@@ -1762,21 +1762,24 @@ export function Split({
   swap,
   framed = false,
   bare = false,
+  side = true,
 }: {
   children: ReactNode;
   swap?: ReactNode;
   framed?: boolean;
   bare?: boolean;
+  side?: boolean;
 }) {
   const { t } = useI18n();
   const { aside, showAside } = useOpen();
-  const split = useSplit(Boolean(aside), "chat", () => showAside(null));
+  const showSide = side && Boolean(aside);
+  const split = useSplit(showSide, "chat", () => showAside(null));
   // State and not a ref: a ref set during commit does not re-render, so the
   // portal would have nowhere to go on the pass that created its target.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    if (!aside) setSlot(null);
-  }, [aside]);
+    if (!showSide) setSlot(null);
+  }, [showSide]);
   return (
     <>
       <YStack
@@ -1809,7 +1812,7 @@ export function Split({
             </SideProvider>
           </Framed.Provider>
         )}
-        {!aside && !swap ? (
+        {side && !aside && !swap ? (
           <YStack
             data-slot="side-pull"
             aria-hidden
@@ -1817,8 +1820,8 @@ export function Split({
             position="absolute"
             t={0}
             b={0}
-            insetInlineEnd={0}
-            width={10}
+            insetInlineEnd={-4}
+            width={6}
             z={10}
             items="center"
             justify="center"
@@ -1857,7 +1860,7 @@ export function Split({
           />
         ) : null}
       </YStack>
-      {aside ? (
+      {showSide ? (
         <YStack
           render="aside"
           data-slot="side"

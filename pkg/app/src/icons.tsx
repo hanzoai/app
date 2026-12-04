@@ -7,6 +7,7 @@ import {
   Library,
   MessageSquare,
   Palette,
+  PenTool,
   Plus,
   Shield,
   SlidersHorizontal,
@@ -30,7 +31,7 @@ const pair = (icon: LucideIcon, make: LucideIcon) => ({ icon: mark(icon), make: 
 export const MARKS = {
   chat: pair(MessageSquare, SquarePen),
   dev: pair(Code2, SquarePen),
-  design: pair(Palette, Palette),
+  design: pair(PenTool, PenTool),
   flow: pair(Workflow, Plus),
   learn: pair(GraduationCap, Compass),
   cyber: pair(Shield, Plus),
