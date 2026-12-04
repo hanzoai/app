@@ -156,6 +156,7 @@ import { handleHint } from './hint'
 import { ProviderMark } from './ProviderMark'
 import { ToBottom } from './ToBottom'
 import { useThreadScrollAnchor } from './lib/scrollAnchor'
+import { isConnectedProviderModel, parseDeviceModelId, streamDeviceChat, useTeamModels } from './lib/teamModels'
 
 /**
  * Expandable research activity disclosure for completed assistant turns.
@@ -1867,12 +1868,35 @@ function Thread({
            family.startsWith('enso') || family.startsWith('zen') || family.startsWith('kai') ||
            m.class === 'ours';
   };
-  const listed = useMemo(() => mind.models.filter(chats), [mind.models]);
+  const teamAi = useTeamModels(!anonymous);
+  const baseListed = useMemo(() => mind.models.filter(chats), [mind.models]);
+  const listed = useMemo(() => {
+    if (!teamAi.models.length) return baseListed;
+    const seen = new Set(baseListed.map((m) => m.id));
+    return [...baseListed, ...teamAi.models.filter((m) => !seen.has(m.id))];
+  }, [baseListed, teamAi.models]);
   const filteredListed = useMemo(() => {
-    if (hosted) return listed.filter((m) => m.id !== ENSO);
+    if (hosted) return baseListed.filter((m) => m.id !== ENSO);
     if (chatPrefs.allowThirdPartyModels) return listed;
-    return listed.filter((m) => isHouseModel(m) || m.id === ENSO);
-  }, [listed, hosted, chatPrefs.allowThirdPartyModels]);
+    const houseModels: Model[] = [];
+    const connectedModels: Model[] = [];
+    for (const m of baseListed) {
+      if (isHouseModel(m) || m.id === ENSO) {
+        houseModels.push(m);
+      } else if (isConnectedProviderModel(m, teamAi.connectedProviders)) {
+        connectedModels.push(m);
+      }
+    }
+    const merged = [...houseModels, ...connectedModels];
+    const seen = new Set(merged.map((m) => m.id));
+    for (const m of teamAi.models) {
+      if (!seen.has(m.id)) {
+        seen.add(m.id);
+        merged.push(m);
+      }
+    }
+    return merged;
+  }, [baseListed, listed, hosted, chatPrefs.allowThirdPartyModels, teamAi.connectedProviders, teamAi.models]);
   const models = filteredListed;
   // EVERY MODEL THE GATEWAY LISTS is offered here, through the one picker, and
   // read from the catalog's own fields (`parseModels`): its class, its family.
@@ -2493,6 +2517,67 @@ function Thread({
    * it leaves its place in the thread and is asked at the end, so it is asked
    * once and not twice.
    */
+  const [deviceBusy, setDeviceBusy] = useState(false);
+  const deviceRequest = useRef<AbortController | null>(null);
+  const deviceStopped = useRef(false);
+  const stopDevice = useCallback(() => {
+    deviceStopped.current = true;
+    deviceRequest.current?.abort();
+  }, []);
+  const sendDevice = useCallback(
+    async (rawText: string, modelId: string) => {
+      const clean = (rawText || "").trim();
+      if (!clean) return;
+      const parsed = parseDeviceModelId(modelId);
+      if (!parsed) return;
+      const history = continued(turns.current, clean, (said) => SILENT.has(said));
+      const uId = `u-dev-${Date.now()}`;
+      const aId = `a-dev-${Date.now()}`;
+      apply.current((held) => [
+        ...held,
+        { id: uId, role: "user", content: clean },
+        { id: aId, role: "assistant", content: "…" },
+      ]);
+      setDeviceBusy(true);
+      deviceStopped.current = false;
+      const controller = new AbortController();
+      deviceRequest.current = controller;
+      let streamed = "";
+      try {
+        const reply = await streamDeviceChat({
+          apiBase: api(),
+          token: bearer(),
+          org: org(),
+          modelId,
+          deviceName: teamAi.deviceNames.get(parsed.deviceId),
+          messages: history,
+          signal: controller.signal,
+          onDelta: (chunk) => {
+            streamed += chunk;
+            apply.current((held) => held.map((m) => (m.id === aId ? { ...m, content: streamed } : m)));
+          },
+        });
+        if (deviceStopped.current && !streamed) {
+          apply.current((held) => held.map((m) => (m.id === aId ? { ...m, content: STOPPED } : m)));
+        } else if (!reply && !streamed) {
+          apply.current((held) => held.map((m) => (m.id === aId ? { ...m, content: NO_ANSWER } : m)));
+        }
+      } catch (e) {
+        if (deviceStopped.current) {
+          if (!streamed) apply.current((held) => held.map((m) => (m.id === aId ? { ...m, content: STOPPED } : m)));
+        } else {
+          const msg = e instanceof Error && e.message ? e.message : t("Device is offline — pick another model or reconnect the device");
+          apply.current((held) => held.map((m) => (m.id === aId ? { ...m, content: msg } : m)));
+          toast.error(msg);
+        }
+      } finally {
+        if (deviceRequest.current === controller) deviceRequest.current = null;
+        setDeviceBusy(false);
+      }
+    },
+    [t, teamAi.deviceNames],
+  );
+
   const speak = useCallback((text: string, again?: string, attached?: readonly Part[]) => {
     if (!text) return;
     scrollAnchor.onSubmit();
@@ -2500,6 +2585,17 @@ function Thread({
     if (!again) first("chat_message");
     if (anonymous) {
       void sendAnon(text, attached);
+      return;
+    }
+    if (parseDeviceModelId(model)) {
+      if (again) {
+        apply.current((held) => held.filter((one) => one.id !== again && !blank(one)));
+        setFailures((all) => {
+          const { [again]: _gone, ...rest } = all;
+          return rest;
+        });
+      }
+      void sendDevice(text, model);
       return;
     }
     if (!streaming.current && (again || resolvingNow.current || turns.current.some(blank))) {
@@ -2513,7 +2609,7 @@ function Thread({
       return;
     }
     void latest.current(text);
-  }, [anonymous, sendAnon, scrollAnchor]);
+  }, [anonymous, sendAnon, sendDevice, model, scrollAnchor]);
 
   // THE WAYS PAST A PAUSE. The upgrade opens the plans over the app; a page opens; Continue
   // with credits turns the org's choice on and asks the last question again on
@@ -2640,6 +2736,7 @@ function Thread({
   const stopTurn = () => {
     stopping.current = true;
     stopAnon();
+    stopDevice();
     chat.stop();
   };
 
@@ -3148,7 +3245,7 @@ function Thread({
 
   /** Dispatch a Google A2UI 1.0 interactive surface action as the user's next turn. */
   const handleA2UIAction = (event: A2UIActionEvent) => {
-    if (chat.streaming || anonBusy || preparing) return;
+    if (chat.streaming || anonBusy || deviceBusy || preparing) return;
     const message = formatA2UIActionMessage(event).trim();
     if (!message) return;
     submit(message);
@@ -3250,7 +3347,7 @@ function Thread({
   */
   const shown = useMemo(() => {
     const out: ChatMessage[] = [];
-    const held = said.filter((one, i) => !blank(one) || (chat.streaming && i === said.length - 1));
+    const held = said.filter((one, i) => !blank(one) || ((chat.streaming || deviceBusy) && i === said.length - 1));
     held.forEach((one, i) => {
       out.push(one);
       if (one.role !== "user") return;
@@ -3258,9 +3355,9 @@ function Thread({
       if (!next || next.role === "user") out.push({ id: `${FAILED}:${one.id}`, role: "assistant", content: "" });
     });
     // A question on its way out has no answer yet and no failure either.
-    if (queued !== null && out.length && String(out[out.length - 1].id).startsWith(`${FAILED}:`)) out.pop();
+    if ((queued !== null || deviceBusy) && out.length && String(out[out.length - 1].id).startsWith(`${FAILED}:`)) out.pop();
     return out;
-  }, [said, chat.streaming, queued]);
+  }, [said, chat.streaming, deviceBusy, queued]);
 
   const failure = (question: ChatMessage) => {
     const failed = failures[question.id];
@@ -3459,7 +3556,7 @@ function Thread({
       onChange: setDraft,
       onSend: () => submit(),
       onStop: stopTurn,
-      busy: chat.streaming || anonBusy,
+      busy: chat.streaming || anonBusy || deviceBusy,
       // The composer's own lift over the keyboard is for a page that does not follow the
       // viewport; inside a window that does, a second lift floats it a keyboard above the keyboard.
       ...(fitted ? { mb: 0 } : null),

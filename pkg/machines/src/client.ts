@@ -3,7 +3,7 @@
  * `GET|POST|DELETE /v1/machines/accounts`, `DELETE /v1/machines/{id}`. The host
  * names the gateway and holds the IAM token; nothing here signs anyone in.
  */
-import type { Account, By, Machine, Range, Usage } from './types'
+import type { Account, By, ListScope, Machine, ProviderState, Range, ShareScope, Usage } from './types'
 
 export interface ClientOptions {
   /** The gateway's origin, e.g. https://api.hanzo.ai. */
@@ -13,6 +13,11 @@ export interface ClientOptions {
   /** The organization the person works in, sent as X-Org-Id. */
   org?: string | null | (() => string | null)
   fetch?: typeof fetch
+}
+
+export interface ListOptions {
+  signal?: AbortSignal
+  scope?: ListScope
 }
 
 /** A read the cloud refused or could not answer. `status` is 0 for a network failure. */
@@ -26,6 +31,51 @@ export class MachinesError extends Error {
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const read = <T,>(v: T | (() => T)): T => (typeof v === 'function' ? (v as () => T)() : v)
+
+const VALID_SCOPES = new Set<ShareScope>(['private', 'devices', 'team', 'org'])
+
+function normalizeScope(raw: unknown, fallbackShared?: boolean): ShareScope {
+  if (typeof raw === 'string' && VALID_SCOPES.has(raw as ShareScope)) return raw as ShareScope
+  return fallbackShared ? 'devices' : 'private'
+}
+
+function normalizeProvider(p: ProviderState): ProviderState {
+  return {
+    ...p,
+    ...(p.share_scope ? { share_scope: normalizeScope(p.share_scope, p.shared) } : {}),
+    ...(Array.isArray(p.models) ? { models: p.models.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) } : {}),
+  }
+}
+
+function normalizeMachine(m: Machine): Machine {
+  const providers = (m.providers ?? []).map(normalizeProvider)
+  return {
+    ...m,
+    owned: typeof m.owned === 'boolean' ? m.owned : true,
+    share_scope: normalizeScope(m.share_scope, providers.some((p) => p.shared)),
+    providers,
+  }
+}
+
+function normalizeAccount(a: Account): Account {
+  return {
+    ...a,
+    classes: a.classes?.length ? a.classes : ['local'],
+    owned: typeof a.owned === 'boolean' ? a.owned : true,
+    share_scope: normalizeScope(a.share_scope, a.shared),
+  }
+}
+
+function parseListOptions(opts?: AbortSignal | ListOptions): ListOptions {
+  if (!opts) return {}
+  if (typeof AbortSignal !== 'undefined' && opts instanceof AbortSignal) return { signal: opts }
+  if ('aborted' in opts && typeof (opts as AbortSignal).addEventListener === 'function') return { signal: opts as AbortSignal }
+  return opts as ListOptions
+}
+
+function withScope(path: string, scope?: ListScope): string {
+  return scope === 'team' ? `${path}?scope=team` : path
+}
 
 /** The window a range reads: the last `days` days up to `now`. */
 export function span(days: number, now = new Date()): { from: string; to: string } {
@@ -57,10 +107,37 @@ export function createClient(opts: ClientOptions) {
     /** Whether a token is held: the view asks before it reads. */
     signedIn: (): boolean => Boolean(read(opts.token)),
 
-    /** The caller's machines (linked devices + cloud compute), newest heartbeat first. */
-    async machines(signal?: AbortSignal): Promise<Machine[]> {
-      const body = await call<{ machines?: Machine[]; sources?: Machine[] }>('/v1/machines', { signal })
-      return (body.machines ?? body.sources ?? []).map((m) => ({ ...m, providers: m.providers ?? [] }))
+    /** The caller's machines (and team-shared machines when `scope: 'team'`), newest heartbeat first. */
+    async machines(optsOrSignal?: AbortSignal | ListOptions): Promise<Machine[]> {
+      const { signal, scope } = parseListOptions(optsOrSignal)
+      const body = await call<{ machines?: Machine[]; devices?: Machine[]; sources?: Machine[] }>(withScope('/v1/machines', scope), { signal })
+      return (body.machines ?? body.devices ?? body.sources ?? []).map(normalizeMachine)
+    },
+
+    /** Linked devices from `/v1/devices` (with optional `scope: 'team'`), falling back to `/v1/machines` on older backends. */
+    async devices(optsOrSignal?: AbortSignal | ListOptions): Promise<Machine[]> {
+      const { signal, scope } = parseListOptions(optsOrSignal)
+      try {
+        const body = await call<{ devices?: Machine[]; machines?: Machine[]; sources?: Machine[] }>(withScope('/v1/devices', scope), { signal })
+        return (body.devices ?? body.machines ?? body.sources ?? []).map(normalizeMachine)
+      } catch (e) {
+        if (e instanceof MachinesError && e.status === 404) {
+          const body = await call<{ machines?: Machine[]; sources?: Machine[] }>(withScope('/v1/machines', scope), { signal })
+          return (body.machines ?? body.sources ?? []).map(normalizeMachine)
+        }
+        throw e
+      }
+    },
+
+    /** Update the sharing scope for a linked device (`private | devices | team | org`). */
+    async setDeviceShare(id: string, share_scope: ShareScope): Promise<Machine> {
+      const body = await call<Machine | { device?: Machine }>(`/v1/devices/${encodeURIComponent(id)}/share`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ share_scope }),
+      })
+      const raw = body && typeof body === 'object' && 'device' in body && body.device ? body.device : (body as Machine)
+      return normalizeMachine(raw)
     },
 
     /** Revoke a linked machine: the cloud drops its routes and answers 410 to the next heartbeat. */
@@ -68,19 +145,33 @@ export function createClient(opts: ClientOptions) {
       await call<void>(`/v1/machines/${encodeURIComponent(id)}`, { method: 'DELETE' })
     },
 
-    /** Every provider login the caller's machines detected and every key in KMS. A missing class list is `local`. */
-    async accounts(signal?: AbortSignal): Promise<Account[]> {
-      const body = await call<{ accounts?: Account[] }>('/v1/machines/accounts', { signal })
-      return (body.accounts ?? []).map((a) => ({ ...a, classes: a.classes?.length ? a.classes : ['local'] }))
+    /** Every provider login the caller's machines detected and every key in KMS (plus team-shared when `scope: 'team'`). A missing class list is `local`. */
+    async accounts(optsOrSignal?: AbortSignal | ListOptions): Promise<Account[]> {
+      const { signal, scope } = parseListOptions(optsOrSignal)
+      const body = await call<{ accounts?: Account[] }>(withScope('/v1/machines/accounts', scope), { signal })
+      return (body.accounts ?? []).map(normalizeAccount)
+    },
+
+    /** Update the sharing scope for a provider account or KMS key (`private | devices | team | org`). */
+    async setAccountShare(id: string, share_scope: ShareScope): Promise<Account> {
+      const body = await call<Account | { account?: Account }>(`/v1/machines/accounts/${encodeURIComponent(id)}/share`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ share_scope }),
+      })
+      const raw = body && typeof body === 'object' && 'account' in body && body.account ? body.account : (body as Account)
+      return normalizeAccount(raw)
     },
 
     /** Seal a key into KMS. The value is sent once and never returned. */
     async addKey(key: { provider: string; label: string; value: string }): Promise<Account> {
-      return call<Account>('/v1/machines/accounts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...key, kind: 'key' }),
-      })
+      return normalizeAccount(
+        await call<Account>('/v1/machines/accounts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...key, kind: 'key' }),
+        }),
+      )
     },
 
     /** Delete a key (its KMS secret first, then the row). */

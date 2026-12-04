@@ -51,4 +51,64 @@ describe('the cloud client', () => {
     expect((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].headers).toEqual({})
     expect(bare.signedIn()).toBe(false)
   })
+  test('scope=team passes ?scope=team and defaults missing owned/share_scope gracefully', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes('/v1/devices')) {
+        return new Response(
+          JSON.stringify({
+            devices: [
+              { id: 'd1', name: 'My Mac', state: 'online', providers: [{ provider: 'ollama', instance: 'default', kind: 'local_ai', state: 'ready', models: ['llama3.3'] }] },
+              { id: 'd2', name: 'Teammate GPU', state: 'online', owned: false, owner_label: 'Alice', share_scope: 'team', providers: [] },
+            ],
+          }),
+        )
+      }
+      if (url.includes('/v1/machines/accounts')) {
+        return new Response(JSON.stringify({ accounts: [{ id: 'a1', provider: 'anthropic', kind: 'key', owned: false, owner_label: 'Alice', share_scope: 'team', classes: ['key'] }] }))
+      }
+      return new Response(JSON.stringify({ machines: [{ id: 'm1', name: 'Legacy' }] }))
+    })
+    const c = client(fetch as never)
+    const devs = await c.devices({ scope: 'team' })
+    expect(devs[0]).toMatchObject({ id: 'd1', owned: true, share_scope: 'private' })
+    expect(devs[0].providers[0].models).toEqual(['llama3.3'])
+    expect(devs[1]).toMatchObject({ id: 'd2', owned: false, owner_label: 'Alice', share_scope: 'team' })
+    const accts = await c.accounts({ scope: 'team' })
+    expect(accts[0]).toMatchObject({ id: 'a1', owned: false, owner_label: 'Alice', share_scope: 'team' })
+    const machs = await c.machines({ scope: 'team' })
+    expect(machs[0]).toMatchObject({ id: 'm1', owned: true, share_scope: 'private' })
+    expect(fetch.mock.calls.map((x) => (x as unknown as [string])[0])).toEqual([
+      'https://api.test/v1/devices?scope=team',
+      'https://api.test/v1/machines/accounts?scope=team',
+      'https://api.test/v1/machines?scope=team',
+    ])
+  })
+  test('devices() falls back to /v1/machines on 404 from older backends', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes('/v1/devices')) return new Response('not found', { status: 404 })
+      return new Response(JSON.stringify({ machines: [{ id: 'm-legacy', name: 'Old', state: 'online' }] }))
+    })
+    const c = client(fetch as never)
+    const list = await c.devices({ scope: 'team' })
+    expect(list).toHaveLength(1)
+    expect(list[0]).toMatchObject({ id: 'm-legacy', owned: true, share_scope: 'private' })
+  })
+  test('setDeviceShare and setAccountShare PATCH share_scope', async () => {
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes('/v1/devices/')) return new Response(JSON.stringify({ id: 'd1', share_scope: 'team', owned: true, providers: [] }))
+      return new Response(JSON.stringify({ id: 'k1', provider: 'openai', kind: 'key', classes: ['key'], share_scope: 'team', owned: true }))
+    })
+    const c = client(fetch as never)
+    const d = await c.setDeviceShare('d1', 'team')
+    const a = await c.setAccountShare('k1', 'team')
+    expect(d.share_scope).toBe('team')
+    expect(a.share_scope).toBe('team')
+    const calls = fetch.mock.calls as unknown as [string, RequestInit][]
+    expect(calls[0][0]).toBe('https://api.test/v1/devices/d1/share')
+    expect(calls[0][1].method).toBe('PATCH')
+    expect(JSON.parse(calls[0][1].body as string)).toEqual({ share_scope: 'team' })
+    expect(calls[1][0]).toBe('https://api.test/v1/machines/accounts/k1/share')
+    expect(calls[1][1].method).toBe('PATCH')
+    expect(JSON.parse(calls[1][1].body as string)).toEqual({ share_scope: 'team' })
+  })
 })

@@ -5,7 +5,9 @@
 
 export type MachineKind = 'desktop' | 'browser' | 'cloud_compute' | 'gpu' | 'byo' | 'bot'
 export type MachineState = 'online' | 'offline' | 'revoked'
-export type AccountKind = 'login' | 'key'
+export type AccountKind = 'login' | 'key' | 'local_ai'
+export type ShareScope = 'private' | 'devices' | 'team' | 'org'
+export type ListScope = 'mine' | 'team'
 
 /** What a provider account may be used for. `local` is the fail-closed default. */
 export type RouteClass = 'local' | 'desktop' | 'key' | 'cell'
@@ -20,6 +22,8 @@ export interface ProviderState {
   state: string
   plan?: string
   shared?: boolean
+  share_scope?: ShareScope
+  models?: string[]
 }
 
 export interface Machine {
@@ -31,15 +35,19 @@ export interface Machine {
   arch?: string
   version?: string
   state: MachineState
+  routable?: boolean
   last_seen?: string
   linked_at: string
   zap?: string
+  share_scope?: ShareScope
+  owned?: boolean
+  owner_label?: string
   providers: ProviderState[]
   gpu?: string
   region?: string
 }
 
-/** A login a machine detected, or a key held in Hanzo KMS: `GET /v1/machines/accounts`. */
+/** A login a machine detected, a local AI runtime, or a key held in Hanzo KMS: `GET /v1/machines/accounts`. */
 export interface Account {
   id: string
   provider: string
@@ -53,6 +61,9 @@ export interface Account {
   state?: string
   plan?: string
   shared?: boolean
+  share_scope?: ShareScope
+  owned?: boolean
+  owner_label?: string
 }
 
 export interface Window {
