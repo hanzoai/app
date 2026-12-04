@@ -7,6 +7,6 @@ Hanzo's app SDK, one package per directory under `pkg/`:
 - `pkg/app` — **@hanzo/app**, the shell and the first-party apps every Hanzo
   host draws (hanzo.ai, hanzo.team, Hanzo Desktop).
 
-`pnpm install`, then `pnpm typecheck`, `pnpm lint:design`, `pnpm test` and
-`pnpm build` run over every package. A package ships to npm when its
+`pnpm install`, then `pnpm build`, `pnpm typecheck`, `pnpm lint:design`, and
+`pnpm test` run over every package. (Build first so workspace packages emit `dist/` declarations; on Windows, ensure `rm` from Git for Windows / `usr/bin` is on `PATH`.) A package ships to npm when its
 `package.json` names a version npm does not serve (`.github/workflows/publish.yml`).

@@ -28,3 +28,19 @@ export {
   applyFontFamily,
   type CustomFontOptions,
 } from './font'
+
+export {
+  defineMod,
+  isMod,
+  normalizeModPath,
+  registerMod,
+  unregisterMod,
+  getMod,
+  listMods,
+  clearMods,
+  matchModPath,
+  type Mod,
+  type ModCapability,
+  type ModPaneProps,
+  type ModBarProps,
+} from './app'

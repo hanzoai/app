@@ -94,6 +94,13 @@ export const RESEARCH = '/research'
 export const SCIENCE = '/science'
 export const CYBER = '/cyber'
 export const LEARN = '/learn'
+export const CLUSTER = '/cluster'
+
+/** Cluster (Local Cluster & Runtime Status viewer) at `/cluster` or `/cluster/<at>`. */
+export const cluster = (at?: string): string => {
+  const clean = (at ?? '').replace(/^\/+|\/+$/g, '')
+  return clean ? `${CLUSTER}/${clean}` : CLUSTER
+}
 
 /** Learn (Hanzo University) at `/learn` or `/learn/<slug>`. */
 export const learn = (slug?: string): string => {
@@ -211,6 +218,7 @@ export type Place =
   | { mode: 'research'; tab?: ScienceSubroute }
   | { mode: 'cyber'; tab?: CyberSubroute }
   | { mode: 'learn'; slug: string | null }
+  | { mode: 'cluster'; at?: string }
   | { mode: 'beta'; app?: string }
   | { mode: 'hosted'; id: string }
 
@@ -267,6 +275,7 @@ export function place(pathname: string): Place | null {
       return { mode: 'learn', slug: rawSlug.toLowerCase() }
     }
   }
+  if (p === CLUSTER || p.startsWith(`${CLUSTER}/`)) return { mode: 'cluster', at: p.slice(CLUSTER.length + 1) }
   if (p === BETA) return { mode: 'beta' }
   if (p === LIBRARY || p.startsWith(`${LIBRARY}/`)) {
     const rest = p.slice(LIBRARY.length)
@@ -306,6 +315,7 @@ export function page(pathname: string): string {
   if (at.mode === 'research') return at.tab ? `${SCIENCE}/${at.tab}` : RESEARCH
   if (at.mode === 'cyber') return at.tab ? `${CYBER}/${at.tab}` : CYBER
   if (at.mode === 'learn') return at.slug ? `${LEARN}/:slug` : LEARN
+  if (at.mode === 'cluster') return CLUSTER
   if (at.mode === 'design') return DESIGN
   if (at.mode === 'studio') return STUDIO
   if (at.mode === 'flow') return FLOW
