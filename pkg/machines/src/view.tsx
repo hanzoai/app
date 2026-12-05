@@ -16,7 +16,9 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  Badge,
   Button,
+  Picker,
   Spinner,
   Tabs,
   TabsList,
@@ -29,7 +31,7 @@ import { Accounts, type Picked } from './accounts'
 import type { Client } from './client'
 import { useRead, type Loaded } from './data'
 import { ago, compact, dollars, heaviest, ordered, tokens, total } from './logic'
-import { RANGES, type Choice, type Machine, type Range, type Row, type Surface } from './types'
+import { RANGES, type Choice, type Machine, type Range, type Row, type ShareScope, type Surface } from './types'
 
 const EDGE = 'var(--border-strong)'
 
@@ -195,6 +197,17 @@ function Ready({
     )
   }
   const by = (id: string) => read.machine.rows.find((r) => r.key === id)
+  const ownMachines = read.machines.filter((m) => m.owned !== false)
+  const teamMachines = read.machines.filter((m) => m.owned === false)
+  const ownAccounts = read.accounts.filter((a) => a.owned !== false)
+  const teamAccounts = read.accounts.filter((a) => a.owned === false)
+  const shareAccount = useCallback(
+    async (id: string, shareScope: ShareScope) => {
+      await client.setAccountShare(id, shareScope)
+      onRevoked()
+    },
+    [client, onRevoked],
+  )
   return (
     <YStack gap="$6">
       <Section
@@ -208,16 +221,52 @@ function Ready({
           ) : undefined
         }
       >
-        {ordered(read.machines).map((m) => (
-          <MachineRow key={m.id} client={client} machine={m} used={by(m.id)} now={read.at} onRevoked={onRevoked} />
-        ))}
+        {ownMachines.length === 0 ? (
+          <Text fontSize="$3" color="$soft">{t('No personal machines linked yet.')}</Text>
+        ) : (
+          ordered(ownMachines).map((m) => (
+            <MachineRow key={m.id} client={client} machine={m} used={by(m.id)} now={read.at} onRevoked={onRevoked} />
+          ))
+        )}
       </Section>
       <Section title={t('Providers')} slot="machines-accounts">
-        {read.accounts.length === 0 ? (
+        {ownAccounts.length === 0 ? (
           <Text fontSize="$3" color="$soft">{t('No provider accounts reported.')}</Text>
         ) : null}
-        <Accounts accounts={read.accounts} machines={read.machines} usage={read.provider} surface={surface} deviceId={deviceId} now={read.at} selected={selected} onPick={onPick} />
+        <Accounts
+          accounts={ownAccounts}
+          machines={read.machines}
+          usage={read.provider}
+          surface={surface}
+          deviceId={deviceId}
+          now={read.at}
+          selected={selected}
+          onPick={onPick}
+          onShareAccount={shareAccount}
+        />
       </Section>
+      {teamMachines.length > 0 || teamAccounts.length > 0 ? (
+        <Section title={t('Connected team')} slot="machines-team">
+          <Text fontSize="$2" color="$aside">
+            {t('Devices, local private AI models, and provider keys your teammates shared with this team.')}
+          </Text>
+          {ordered(teamMachines).map((m) => (
+            <TeamMachineRow key={m.id} machine={m} now={read.at} />
+          ))}
+          {teamAccounts.length > 0 ? (
+            <Accounts
+              accounts={teamAccounts}
+              machines={read.machines}
+              usage={read.provider}
+              surface={surface}
+              deviceId={deviceId}
+              now={read.at}
+              selected={selected}
+              onPick={onPick}
+            />
+          ) : null}
+        </Section>
+      ) : null}
       <Totals title={t('Usage by provider · last {n} days', { n: range })} slot="machines-providers" rows={read.provider.rows} />
       <Totals title={t('Models · last {n} days', { n: range })} slot="machines-models" rows={read.model.rows} model />
     </YStack>
@@ -261,11 +310,34 @@ function kindLabel(kind: Machine['kind'], t: ReturnType<typeof useI18n>['t']): s
   return t('Machine')
 }
 
+function advertisedModels(m: Machine): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const p of m.providers ?? []) {
+    for (const id of p.models ?? []) {
+      const clean = id.trim()
+      if (clean && !seen.has(clean)) {
+        seen.add(clean)
+        out.push(clean)
+      }
+    }
+  }
+  return out
+}
+
 function MachineRow({ client, machine: m, used, now, onRevoked }: { client: Client; machine: Machine; used?: Row; now: Date; onRevoked: () => void }) {
   const { t, locale } = useI18n()
   const [ask, setAsk] = useState(false)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState(false)
+  const [shareScope, setShareScope] = useState<ShareScope>(m.share_scope ?? 'private')
+  const [shareBusy, setShareBusy] = useState(false)
+  const [shareError, setShareError] = useState(false)
+
+  useEffect(() => {
+    setShareScope(m.share_scope ?? 'private')
+  }, [m.share_scope])
+
   const revoke = useCallback(async () => {
     setBusy(true)
     setRefused(false)
@@ -280,7 +352,28 @@ function MachineRow({ client, machine: m, used, now, onRevoked }: { client: Clie
     }
   }, [client, m.id, onRevoked])
 
+  const changeShare = useCallback(
+    async (next: ShareScope) => {
+      const prev = shareScope
+      setShareScope(next)
+      setShareBusy(true)
+      setShareError(false)
+      try {
+        await client.setDeviceShare(m.id, next)
+        onRevoked()
+      } catch {
+        setShareScope(prev)
+        setShareError(true)
+      } finally {
+        setShareBusy(false)
+      }
+    },
+    [client, m.id, onRevoked, shareScope],
+  )
+
   const revocable = m.state !== 'revoked' && m.origin !== 'cloud' && m.origin !== 'byo'
+  const shareable = revocable && m.kind !== 'browser' && m.owned !== false
+  const localModels = advertisedModels(m)
   const seen = m.state === 'online' ? t('online now') : m.last_seen ? t('last seen {when} ago', { when: ago(m.last_seen, now, t) }) : t('never seen')
   return (
     <YStack gap="$2" borderWidth={1} borderColor={EDGE} rounded="$3" p="$3.5" data-slot="machine" data-id={m.id} data-state={m.state}>
@@ -294,12 +387,40 @@ function MachineRow({ client, machine: m, used, now, onRevoked }: { client: Clie
             </Text>
           </YStack>
         </XStack>
-        {revocable ? (
-          <Button size="sm" variant="outline" aria-label={t('Revoke {name}', { name: m.name })} onPress={() => setAsk(true)}>
-            {t('Revoke')}
-          </Button>
-        ) : null}
+        <XStack gap="$2" items="center" flexWrap="wrap">
+          {shareable ? (
+            <Picker
+              size="sm"
+              value={shareScope === 'org' ? 'team' : shareScope}
+              disabled={shareBusy}
+              aria-label={t('Share {name}', { name: m.name })}
+              data-slot="machine-share"
+              onChange={(e) => void changeShare(e.target.value as ShareScope)}
+            >
+              <option value="private">{t('Private')}</option>
+              <option value="devices">{t('My devices')}</option>
+              <option value="team">{t('Share with team')}</option>
+            </Picker>
+          ) : null}
+          {revocable ? (
+            <Button size="sm" variant="outline" aria-label={t('Revoke {name}', { name: m.name })} onPress={() => setAsk(true)}>
+              {t('Revoke')}
+            </Button>
+          ) : null}
+        </XStack>
       </XStack>
+      {shareError ? (
+        <Text fontSize="$2" color="var(--state-error)" role="alert" data-slot="machine-share-error">
+          {t('Could not update sharing. Try again.')}
+        </Text>
+      ) : null}
+      {localModels.length > 0 ? (
+        <XStack gap="$1.5" flexWrap="wrap" data-slot="machine-models">
+          {localModels.map((modelId) => (
+            <Badge key={modelId} variant="secondary" size="sm">{modelId}</Badge>
+          ))}
+        </XStack>
+      ) : null}
       {used ? (
         <Text fontSize="$2" color="$soft" fontVariant={['tabular-nums']}>
           {t('{tokens} tokens · {cost}', { tokens: compact(tokens(used)), cost: dollars(used.costUsd, locale) })}
@@ -323,6 +444,37 @@ function MachineRow({ client, machine: m, used, now, onRevoked }: { client: Clie
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </YStack>
+  )
+}
+
+function TeamMachineRow({ machine: m, now }: { machine: Machine; now: Date }) {
+  const { t } = useI18n()
+  const localModels = advertisedModels(m)
+  const seen = m.state === 'online' ? t('online now') : m.last_seen ? t('last seen {when} ago', { when: ago(m.last_seen, now, t) }) : t('never seen')
+  return (
+    <YStack gap="$2" borderWidth={1} borderColor={EDGE} rounded="$3" p="$3.5" data-slot="team-machine" data-id={m.id} data-state={m.state}>
+      <XStack gap="$2.5" items="center" justify="space-between" flexWrap="wrap">
+        <XStack gap="$2.5" items="center" flex={1} minW={0}>
+          <Dot state={m.state} />
+          <YStack flex={1} minW={0}>
+            <Text fontSize="$3" fontWeight="600" color="$ink" numberOfLines={1}>{m.name}</Text>
+            <Text fontSize="$2" color="$aside">
+              {[kindLabel(m.kind, t), m.gpu, m.os, m.version].filter(Boolean).join(' · ')} · {seen}
+            </Text>
+          </YStack>
+        </XStack>
+        <Badge variant="secondary" size="sm">
+          {m.owner_label ? t('Shared by {owner}', { owner: m.owner_label }) : t('Shared with team')}
+        </Badge>
+      </XStack>
+      {localModels.length > 0 ? (
+        <XStack gap="$1.5" flexWrap="wrap" data-slot="team-machine-models">
+          {localModels.map((modelId) => (
+            <Badge key={modelId} variant="secondary" size="sm">{modelId}</Badge>
+          ))}
+        </XStack>
+      ) : null}
     </YStack>
   )
 }

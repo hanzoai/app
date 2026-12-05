@@ -5,10 +5,11 @@
 // windows, credits and state; the ones this surface cannot use are greyed and
 // say why on the row.
 
+import { useCallback, useEffect, useState } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
-import { Badge, Button, Progress, Text, XStack, YStack } from '@hanzo/ui'
+import { Badge, Button, Progress, Switch, Text, XStack, YStack } from '@hanzo/ui'
 import { ago, availability, choose, level, listed, money, named, percent, resets, snapshotOf } from './logic'
-import type { Account, Choice, Machine, Surface, Usage } from './types'
+import type { Account, Choice, Machine, ShareScope, Surface, Usage } from './types'
 
 const EDGE = 'var(--border-strong)'
 
@@ -28,6 +29,7 @@ export function Accounts({
   now,
   selected,
   onPick,
+  onShareAccount,
 }: {
   accounts: Account[]
   machines: Machine[]
@@ -37,6 +39,7 @@ export function Accounts({
   now: Date
   selected?: Choice | null
   onPick?: (pick: Picked) => void
+  onShareAccount?: (id: string, shareScope: ShareScope) => Promise<void>
 }) {
   const { t } = useI18n()
   return (
@@ -64,7 +67,18 @@ export function Accounts({
         </XStack>
       ) : null}
       {listed(accounts, machines, surface, deviceId).map((a) => (
-        <Row key={a.id} account={a} machines={machines} usage={usage} surface={surface} deviceId={deviceId} now={now} selected={selected} onPick={onPick} />
+        <Row
+          key={a.id}
+          account={a}
+          machines={machines}
+          usage={usage}
+          surface={surface}
+          deviceId={deviceId}
+          now={now}
+          selected={selected}
+          onPick={onPick}
+          onShareAccount={onShareAccount}
+        />
       ))}
     </YStack>
   )
@@ -79,6 +93,7 @@ function Row({
   now,
   selected,
   onPick,
+  onShareAccount,
 }: {
   account: Account
   machines: Machine[]
@@ -88,6 +103,7 @@ function Row({
   now: Date
   selected?: Choice | null
   onPick?: (pick: Picked) => void
+  onShareAccount?: (id: string, shareScope: ShareScope) => Promise<void>
 }) {
   const { t, locale } = useI18n()
   const machine = machines.find((m) => m.id === a.sourceId)
@@ -95,7 +111,42 @@ function Row({
   const snap = snapshotOf(usage, a)
   const choice = choose(a, machine, surface, deviceId)
   const here = Boolean(deviceId && machine?.id === deviceId && can.usable)
-  const on = a.kind === 'key' ? t('API key in Hanzo KMS') : t('on {device}', { device: a.sourceId ? named(machines, a.sourceId) : t('this device') })
+  const isOwned = a.owned !== false
+  const isTeamSharedServer = a.share_scope === 'team' || a.share_scope === 'org'
+  const [teamShared, setTeamShared] = useState(isTeamSharedServer)
+  const [shareBusy, setShareBusy] = useState(false)
+  const [shareError, setShareError] = useState(false)
+
+  useEffect(() => {
+    setTeamShared(isTeamSharedServer)
+  }, [isTeamSharedServer])
+
+  const toggleTeamShare = useCallback(
+    async (checked: boolean) => {
+      if (!onShareAccount) return
+      const prev = teamShared
+      setTeamShared(checked)
+      setShareBusy(true)
+      setShareError(false)
+      try {
+        await onShareAccount(a.id, checked ? 'team' : 'private')
+      } catch {
+        setTeamShared(prev)
+        setShareError(true)
+      } finally {
+        setShareBusy(false)
+      }
+    },
+    [a.id, onShareAccount, teamShared],
+  )
+
+  const deviceLabel = a.sourceId ? named(machines, a.sourceId) : t('this device')
+  const on =
+    a.kind === 'key'
+      ? t('API key in Hanzo KMS')
+      : a.kind === 'local_ai'
+        ? t('Local AI on {device}', { device: deviceLabel })
+        : t('on {device}', { device: deviceLabel })
   const chosen =
     selected && choice && selected.via === choice.via && (selected.via === 'key' ? selected.account === a.id : selected.via === 'desktop' && selected.source === (choice as { source: string }).source && selected.instance === (choice as { instance: string }).instance)
   const c = snap?.credits
@@ -121,6 +172,7 @@ function Row({
           </Text>
           <Text fontSize="$2" color="$aside" data-slot="account-on">
             {on}
+            {!isOwned && a.owner_label ? ` · ${a.owner_label}` : ''}
             {a.state ? ` · ${a.state.replace(/_/g, ' ')}` : ''}
             {a.kind === 'key' && a.fingerprint ? ` · …${a.fingerprint.slice(-4)}` : ''}
             {machine && machine.state !== 'online' && machine.state !== 'revoked' && machine.last_seen ? ` · ${t('last seen {when} ago', { when: ago(machine.last_seen, now, t) })}` : ''}
@@ -131,9 +183,49 @@ function Row({
             {here ? t('Use here') : can.reason ?? t('Use')}
           </Button>
         ) : null}
-        {!onPick && a.kind === 'login' ? <Badge variant="secondary" size="sm">{a.shared ? t('Shared with my other devices') : t('On this device only')}</Badge> : null}
-        {!onPick && a.kind === 'key' ? <Badge variant="secondary" size="sm">{t('API key')}</Badge> : null}
+        {!onPick && !isOwned ? (
+          <Badge variant="secondary" size="sm">
+            {a.owner_label ? t('Shared by {owner}', { owner: a.owner_label }) : t('Shared with team')}
+          </Badge>
+        ) : null}
+        {!onPick && isOwned && a.kind === 'login' ? (
+          <Badge variant="secondary" size="sm">
+            {a.share_scope === 'team' || a.share_scope === 'org'
+              ? t('Shared with team')
+              : a.shared || a.share_scope === 'devices'
+                ? t('Shared with my other devices')
+                : t('On this device only')}
+          </Badge>
+        ) : null}
+        {!onPick && isOwned && a.kind === 'local_ai' ? (
+          <Badge variant="secondary" size="sm">
+            {a.share_scope === 'team' || a.share_scope === 'org' ? t('Shared with team') : t('Local AI')}
+          </Badge>
+        ) : null}
+        {!onPick && isOwned && a.kind === 'key' ? (
+          <XStack gap="$2.5" items="center" flexWrap="wrap">
+            {onShareAccount ? (
+              <XStack gap="$2" items="center" data-slot="account-share">
+                <Text fontSize="$2" color="$soft">{t('Share with team')}</Text>
+                <Switch
+                  size="sm"
+                  checked={teamShared}
+                  disabled={shareBusy}
+                  aria-label={t('Share {provider} key with team', { provider: a.provider })}
+                  onCheckedChange={(checked) => void toggleTeamShare(Boolean(checked))}
+                />
+              </XStack>
+            ) : null}
+            <Badge variant="secondary" size="sm">{t('API key')}</Badge>
+          </XStack>
+        ) : null}
       </XStack>
+
+      {shareError ? (
+        <Text fontSize="$2" color="var(--state-error)" role="alert" data-slot="account-share-error">
+          {t('Could not update sharing. Try again.')}
+        </Text>
+      ) : null}
 
       {!can.usable ? (
         <Text fontSize="$2" color="$soft" data-slot="reason">{can.reason}</Text>

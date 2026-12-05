@@ -31,8 +31,8 @@ export function useRead(client: Client, range: Range, bump: number, all = true):
     set({ is: 'loading' })
     const s = abort.signal
     Promise.all([
-      client.machines(s),
-      client.accounts(s),
+      client.machines({ signal: s, scope: 'team' }),
+      client.accounts({ signal: s, scope: 'team' }),
       client.usage('provider', range, now, s),
       all ? client.usage('model', range, now, s) : NONE,
       all ? client.usage('machine', range, now, s) : NONE,

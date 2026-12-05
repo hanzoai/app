@@ -139,9 +139,19 @@ export function listed(accounts: Account[], machines: Machine[], surface: Surfac
 export function availability(account: Account, machine: Machine | undefined, surface: Surface, deviceId?: string, t: Say = english): Availability {
   const classes = account.classes?.length ? account.classes : ['local']
   const device = machine?.name ?? t('this device')
+  const scope = account.share_scope ?? machine?.share_scope
+  const isTeamOwned = account.owned === false || machine?.owned === false
+  const isTeamShared = scope === 'team' || scope === 'org'
+  const isRemoteShared = Boolean(account.shared) || scope === 'devices' || isTeamShared
 
   if (account.kind === 'key') {
     if (surface === 'extension') return { usable: false, reason: t('Runs from Hanzo Dev or hanzo.app') }
+    if (isTeamOwned && isTeamShared) {
+      return {
+        usable: true,
+        reason: account.owner_label ? t('Shared by {owner}', { owner: account.owner_label }) : t('Shared with team'),
+      }
+    }
     return { usable: true }
   }
 
@@ -149,10 +159,25 @@ export function availability(account: Account, machine: Machine | undefined, sur
   if (machine.kind === 'browser') return { usable: false, reason: t('Browser accounts are view-only') }
   if (deviceId && machine.id === deviceId) return { usable: true }
 
-  if (classes.includes('desktop')) {
+  if (account.kind === 'local_ai') {
     if (surface === 'extension') return { usable: false, reason: t('Runs from Hanzo Dev or hanzo.app') }
     if (machine.state !== 'online') return { usable: false, reason: t('{device} is offline', { device }) }
-    if (!account.shared) return { usable: false, reason: t('Turn on Share on {device}', { device }) }
+    if (isTeamOwned) {
+      if (isTeamShared) return { usable: true, reason: t('Local AI on {device}', { device }) }
+      return { usable: false, reason: t('Private on {device}', { device }) }
+    }
+    if (!isRemoteShared) return { usable: false, reason: t('Turn on Share on {device}', { device }) }
+    return { usable: true, reason: t('Local AI on {device}', { device }) }
+  }
+
+  if (classes.includes('desktop') || (isTeamOwned && isTeamShared)) {
+    if (surface === 'extension') return { usable: false, reason: t('Runs from Hanzo Dev or hanzo.app') }
+    if (machine.state !== 'online') return { usable: false, reason: t('{device} is offline', { device }) }
+    if (isTeamOwned) {
+      if (isTeamShared) return { usable: true, reason: t('Run on {device} (team)', { device }) }
+      return { usable: false, reason: t('Private on {device}', { device }) }
+    }
+    if (!isRemoteShared) return { usable: false, reason: t('Turn on Share on {device}', { device }) }
     return { usable: true, reason: t('Run on {device}', { device }) }
   }
   return { usable: false, reason: t('Stays on {device}: its terms do not allow remote use', { device }) }
