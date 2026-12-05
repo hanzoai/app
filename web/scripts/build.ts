@@ -67,15 +67,18 @@ export function copyOssAssets(): void {
 }
 
 export function writeOssRuntimeConfig(): void {
-  const mode = process.env.HANZO_MODE || 'auto'
+  const placement = (process.env.HANZO_PLACEMENT || process.env.HANZO_MODE || 'private').toLowerCase()
+  const normalizedPlacement =
+    placement === 'cloud' || placement === 'hybrid' || placement === 'sovereign' || placement === 'private'
+      ? placement
+      : 'private'
+  // Never emit internal backend ports or service URLs into browser-visible config.json (HIP-0119).
   const cfg = {
-    mode,
-    apiHost: process.env.HANZO_API_URL || '',
+    placement: normalizedPlacement,
+    apiHost: process.env.HANZO_PUBLIC_API_URL || '',
     iamHost: process.env.HANZO_IAM_URL || 'https://hanzo.ai',
     siteHost: process.env.HANZO_SITE_URL || 'https://hanzo.ai',
     clientId: process.env.HANZO_CLIENT_ID || 'hanzo-app',
-    hanzodHost: process.env.HANZOD_URL || 'http://127.0.0.1:3690',
-    engineHost: process.env.HANZO_ENGINE_URL || 'http://127.0.0.1:1234',
   }
   writeFileSync(join(distDir, 'config.json'), `${JSON.stringify(cfg, null, 2)}\n`)
 }
