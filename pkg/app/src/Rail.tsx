@@ -93,7 +93,7 @@ export { orgNavKey, readOrgNavDefaults, resolveNavSeed, saveOrgNavDefaults, useO
 import { HEAD, MARK, TOP_INSET, TOUCH_HEAD } from './ground'
 import { railKeys } from './keys'
 import { out } from './help'
-import { apex, app, CYBER, design, flow, hosted, LEARN, learn, SCIENCE, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
+import { apex, app, CLUSTER, cluster, CYBER, design, flow, hosted, LEARN, learn, SCIENCE, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
 import { site } from './where'
 
 export { MARK }
@@ -491,6 +491,15 @@ export function useNavEntries({
                 } satisfies NavEntry,
               ]
             : []),
+          {
+            id: 'cluster',
+            slot: 'rail-cluster',
+            label: t('Cluster'),
+            href: CLUSTER,
+            on: mode === 'cluster',
+            icon: <Server size={17} aria-hidden />,
+            onPress: () => go(cluster()),
+          } satisfies NavEntry,
           ...apps.map(
             (a): NavEntry => ({
               id: `app-${a.id}`,

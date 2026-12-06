@@ -94,10 +94,11 @@ import { Upgrade, useFree } from './Upgrade'
 import { payUrl } from './lib/pay'
 import { FIRST, isSettingsPath, settingsPathFor, settingsRowOf, SettingsList, type Row as SettingsRow } from './Settings'
 import { useMaking } from './Confirm'
-import { app, CHAT, CYBER, cyber, design, flow, go, hosted, LEARN, learn, place, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
+import { app, CHAT, CLUSTER, cluster, CYBER, cyber, design, flow, go, hosted, LEARN, learn, place, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
 import { catalogAlias, catalogAppForRoute } from './lib/catalog99'
 import { cyberNav } from './cyber/nav'
 import { parseCyberTab } from './cyber/types'
+import { clusterMod } from './cluster/mod'
 import { designNav, parseDesignView } from './design/nav'
 import { flowNav } from './flow/nav'
 import { parseFlowRoute } from './flow/types'
@@ -128,6 +129,8 @@ const Terminals = lazy(() => import('./Terminals'))
 const Science = lazy(() => import('./science/Science'))
 /** Cyber: native Hanzo Cyber autonomous security operations console (`/cyber`, alpha-flagged). */
 const CyberPane = lazy(() => import('./cyber/CyberPane'))
+const ClusterPane = lazy(() => import('./cluster/ClusterPane').then((m) => ({ default: m.ClusterPane })))
+const ClusterBar = lazy(() => import('./cluster/ClusterBar').then((m) => ({ default: m.ClusterBar })))
 /** Learn: native Hanzo University self-service learning & AI startup studio (`/learn`, `/learn/:slug`). */
 const LearnPane = lazy(() => import('./learn/LearnPane'))
 /** The apps in beta that draw inside the app (lib/hosted), fetched when one is opened at /apps/<id>. */
@@ -144,7 +147,7 @@ const SettingsPane = lazy(() => import('./SettingsPane').then((m) => ({ default:
 const HOME: Place = { mode: 'chat', thread: null }
 
 /** What a window's bar names the page by; Chat names itself in the sidebar. */
-const TITLES: Record<string, string> = { dev: 'Dev', design: 'Design', studio: 'Studio', flow: 'Flow', learn: 'Learn', tabs: 'Tabs', research: 'Science', cyber: 'Cyber' }
+const TITLES: Record<string, string> = { dev: 'Dev', design: 'Design', studio: 'Studio', flow: 'Flow', learn: 'Learn', tabs: 'Tabs', research: 'Science', cyber: 'Cyber', cluster: 'Cluster' }
 
 /**
  * The window's bar, for a host that is a window of its own: `inset` px kept
@@ -594,9 +597,16 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 gap={6}
                 {...bar.drag}
               >
-                <Text fontSize="$2" fontWeight="500" color="$ink" numberOfLines={1}>
-                  {TITLES[mode] ?? ''}
-                </Text>
+                <XStack items="center" gap="$3" minW={0}>
+                  <Text fontSize="$2" fontWeight="500" color="$ink" numberOfLines={1}>
+                    {TITLES[mode] ?? ''}
+                  </Text>
+                  {mode === 'cluster' ? (
+                    <Suspense fallback={null}>
+                      <ClusterBar mod={clusterMod} path={CLUSTER} at="" onNavigate={move} />
+                    </Suspense>
+                  ) : null}
+                </XStack>
                 {bar.controls !== undefined ? bar.controls : !bar.inset ? <WindowControls /> : null}
               </XStack>
             </XStack>
@@ -864,6 +874,12 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <Suspense fallback={null}>
                       <CyberPane path={here} onNavigate={move} />
+                    </Suspense>
+                  </YStack>
+                ) : mode === 'cluster' ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    <Suspense fallback={null}>
+                      <ClusterPane mod={clusterMod} path={CLUSTER} at={here} onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'design' ? (
