@@ -62,10 +62,10 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
         if (!state.hanzodOnline) {
           throw new Error('ECONNREFUSED')
         }
-        if (url.endsWith('/v1/hanzod')) {
+        if (url.endsWith('/v1/node')) {
           return new Response(JSON.stringify({ name: 'hanzod', version: '0.9.1' }), { status: 200 })
         }
-        if (url.endsWith('/v1/hanzod/worker')) {
+        if (url.endsWith('/v1/node/worker')) {
           return new Response(
             JSON.stringify({
               ok: true,

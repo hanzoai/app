@@ -101,7 +101,7 @@ export function resolveOssEndpoints(opts: {
 
 /**
  * Probe local `hanzod` (`127.0.0.1:3690`) and `hanzo engine` (`127.0.0.1:1234`)
- * through the same-origin dev server `/__local/health` probe.
+ * through the canonical same-origin `/v1/platform/health` probe.
  */
 export async function probeLocalBackends(
   origin = '',
@@ -116,23 +116,27 @@ export async function probeLocalBackends(
     engineModels: [],
   }
   try {
-    const res = await fetchImpl(`${origin.replace(/\/+$/, '')}/__local/health`, {
+    const res = await fetchImpl(`${origin.replace(/\/+$/, '')}/v1/platform/health`, {
       cache: 'no-store',
     })
     if (!res.ok) return fallback
     const data = (await res.json()) as {
+      node?: { url?: string; online?: boolean; info?: { hostname?: string } }
       hanzod?: { url?: string; online?: boolean; info?: { hostname?: string } }
+      ai?: { url?: string; online?: boolean; models?: string[] }
       engine?: { url?: string; online?: boolean; models?: string[] }
     }
+    const nodeInfo = data.node ?? data.hanzod
+    const aiInfo = data.ai ?? data.engine
     return {
-      hanzodOnline: Boolean(data.hanzod?.online),
-      hanzodUrl: data.hanzod?.url || DEFAULT_HANZOD_URL,
-      hanzodLabel: data.hanzod?.info?.hostname
-        ? `Local (${data.hanzod.info.hostname})`
+      hanzodOnline: Boolean(nodeInfo?.online),
+      hanzodUrl: nodeInfo?.url || DEFAULT_HANZOD_URL,
+      hanzodLabel: nodeInfo?.info?.hostname
+        ? `Local (${nodeInfo.info.hostname})`
         : 'This computer (hanzod)',
-      engineOnline: Boolean(data.engine?.online),
-      engineUrl: data.engine?.url || DEFAULT_ENGINE_URL,
-      engineModels: Array.isArray(data.engine?.models) ? data.engine.models : [],
+      engineOnline: Boolean(aiInfo?.online),
+      engineUrl: aiInfo?.url || DEFAULT_ENGINE_URL,
+      engineModels: Array.isArray(aiInfo?.models) ? aiInfo.models : [],
     }
   } catch {
     return fallback
@@ -140,8 +144,8 @@ export async function probeLocalBackends(
 }
 
 /**
- * Send a sovereign local chat completion to `hanzo engine` (or `hanzod`) via
- * same-origin `/__local/engine/v1/chat/completions` -> `/__local/hanzod/v1/chat/completions`.
+ * Send a sovereign local chat completion through the canonical same-origin
+ * `/v1/ai/chat/completions` endpoint (routed to local `hanzod` / `hanzo engine`).
  */
 export async function sendLocalEngineChat(opts: {
   messages: Turn[]
@@ -152,40 +156,35 @@ export async function sendLocalEngineChat(opts: {
 }): Promise<string> {
   const fetchImpl = opts.fetchImpl ?? fetch
   const base = (opts.origin ?? '').replace(/\/+$/, '')
-  const endpoints = [
-    `${base}/__local/engine/v1/chat/completions`,
-    `${base}/__local/hanzod/v1/chat/completions`,
-  ]
+  const url = `${base}/v1/ai/chat/completions`
   const payload = {
     model: opts.model || 'local-model',
     messages: opts.messages,
     stream: false,
   }
 
-  let lastError = 'No local AI backend responded. Start `hanzo engine` (port 1234), `hanzod` (port 3690), or switch to Hanzo Cloud.'
-  for (const url of endpoints) {
-    try {
-      const res = await fetchImpl(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: opts.signal,
-      })
-      if (!res.ok) {
-        const errBody = await res.text().catch(() => '')
-        lastError = `Local backend ${url} returned HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 180)}` : ''}`
-        continue
-      }
-      const data = (await res.json()) as {
-        choices?: Array<{ message?: { content?: string } }>
-      }
-      const text = data.choices?.[0]?.message?.content?.trim()
-      if (text) return text
-      lastError = `Local backend ${url} returned an empty response.`
-    } catch (err) {
-      if (opts.signal.aborted) throw err
-      lastError = err instanceof Error ? err.message : String(err)
+  try {
+    const res = await fetchImpl(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: opts.signal,
+    })
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '')
+      throw new Error(
+        `Local AI backend ${url} returned HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 180)}` : ''}`,
+      )
     }
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string } }>
+    }
+    const text = data.choices?.[0]?.message?.content?.trim()
+    if (text) return text
+    throw new Error(`Local AI backend ${url} returned an empty response.`)
+  } catch (err) {
+    if (opts.signal.aborted) throw err
+    if (err instanceof Error) throw err
+    throw new Error(String(err))
   }
-  throw new Error(lastError)
 }
