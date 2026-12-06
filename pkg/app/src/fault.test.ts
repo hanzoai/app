@@ -270,4 +270,61 @@ describe('send to central collector', () => {
       else (globalThis as { window?: unknown }).window = origWindow
     }
   })
+
+  test('normalizes macOS tauri://localhost desktop reports to https://desktop.hanzo.app so ingest never drops them as localhost', async () => {
+    const { configure } = await import('./where')
+    const { send } = await import('./fault')
+    const origFetch = globalThis.fetch
+    const hadWindow = 'window' in globalThis
+    const origWindow = (globalThis as { window?: unknown }).window
+    ;(globalThis as { window?: unknown }).window = {
+      location: { href: 'tauri://localhost/chat', hostname: 'localhost', protocol: 'tauri:', origin: 'tauri://localhost' },
+      sessionStorage: mkStorage(),
+      localStorage: mkStorage(),
+    }
+    let postedBody = ''
+    configure({
+      api: 'https://api.example.test',
+      key: 'pk-tauri-test',
+      session: {
+        length: 0,
+        key: () => null,
+        clear: () => {},
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => {},
+      },
+    })
+    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      postedBody = String(init?.body ?? '')
+      return new Response('{"accepted":1}', { status: 200 })
+    }) as typeof fetch
+    try {
+      const filed = await send({
+        caught: {
+          kind: 'http',
+          message: 'GET /v1/engine/models answered 503',
+          stack: '',
+          route: '/chat',
+          at: '2026-12-06T20:41:47.000Z',
+          fingerprint: 'f16a0133abcdef01',
+          version: '0.3.216',
+          agent: 'Tauri',
+          lines: [],
+        },
+        title: 'GET /v1/engine/models answered 503',
+        description: 'Draft chip cut off',
+        shot: null,
+      })
+      expect(filed.identifier).toBe('FB-F16A0133')
+      const parsed = JSON.parse(postedBody) as { batch: Array<{ site: string; url: string; product: string }> }
+      expect(parsed.batch[0]?.product).toBe('desktop')
+      expect(parsed.batch[0]?.site).toBe('desktop.hanzo.app')
+      expect(parsed.batch[0]?.url).toBe('https://desktop.hanzo.app/chat')
+    } finally {
+      globalThis.fetch = origFetch
+      if (!hadWindow) delete (globalThis as { window?: unknown }).window
+      else (globalThis as { window?: unknown }).window = origWindow
+    }
+  })
 })
