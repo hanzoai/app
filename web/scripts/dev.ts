@@ -9,15 +9,26 @@ import {
   renderHtml,
   writeOssRuntimeConfig,
 } from './build.ts'
+import {
+  classifyRequestRoute,
+  rewriteAiPathForEngine,
+  type OperationalPath,
+  type ProxyMode,
+} from './routes.ts'
 
 const webDir = resolve(import.meta.dirname, '..')
 const distDir = resolve(webDir, 'dist')
 const PORT = Number(process.env.PORT || 3000)
-const MODE = (process.env.HANZO_MODE || 'auto').toLowerCase()
+const rawMode = (process.env.HANZO_MODE || 'auto').toLowerCase()
+const MODE: ProxyMode = rawMode === 'local' || rawMode === 'cloud' ? rawMode : 'auto'
 const HANZOD_URL = new URL(process.env.HANZOD_URL || 'http://127.0.0.1:3690')
 const ENGINE_URL = new URL(process.env.HANZO_ENGINE_URL || 'http://127.0.0.1:1234')
 const CLOUD_API_URL = new URL(process.env.HANZO_API_URL || 'https://api.hanzo.ai')
 const IAM_URL = process.env.HANZO_IAM_URL || 'https://hanzo.ai'
+const STARTED_AT = Date.now()
+
+let requestsTotal = 0
+let forbiddenTotal = 0
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -102,9 +113,48 @@ function proxyRequest(
   req.pipe(proxyReq)
 }
 
-async function handleHealthProbe(res: ServerResponse): Promise<void> {
-  const [hanzod, engine] = await Promise.all([
-    probeJson(`${HANZOD_URL.origin}/v1/health`),
+function handleOperational(res: ServerResponse, path: OperationalPath): void {
+  if (path === '/metrics') {
+    const uptimeSeconds = Math.floor((Date.now() - STARTED_AT) / 1000)
+    const body = [
+      '# HELP hanzo_app_web_up Whether the local proxy listener is running.',
+      '# TYPE hanzo_app_web_up gauge',
+      'hanzo_app_web_up 1',
+      '# HELP hanzo_app_web_uptime_seconds Listener uptime in seconds.',
+      '# TYPE hanzo_app_web_uptime_seconds gauge',
+      `hanzo_app_web_uptime_seconds ${uptimeSeconds}`,
+      '# HELP hanzo_app_web_requests_total Total HTTP requests handled.',
+      '# TYPE hanzo_app_web_requests_total counter',
+      `hanzo_app_web_requests_total ${requestsTotal}`,
+      '# HELP hanzo_app_web_forbidden_routes_total Total rejected legacy-namespace requests.',
+      '# TYPE hanzo_app_web_forbidden_routes_total counter',
+      `hanzo_app_web_forbidden_routes_total ${forbiddenTotal}`,
+      '',
+    ].join('\n')
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+      'Cache-Control': 'no-store',
+    })
+    res.end(body)
+    return
+  }
+
+  res.writeHead(200, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+  })
+  res.end(
+    JSON.stringify(
+      path === '/readyz'
+        ? { ok: true, ready: true, service: 'hanzo-app-web' }
+        : { ok: true, service: 'hanzo-app-web' },
+    ),
+  )
+}
+
+async function handlePlatformHealth(res: ServerResponse): Promise<void> {
+  const [node, engine] = await Promise.all([
+    probeJson(`${HANZOD_URL.origin}/v1/node/health`),
     probeJson(`${ENGINE_URL.origin}/v1/models`),
   ])
   const engineData = engine.data as { data?: Array<{ id?: string }> } | null
@@ -117,8 +167,11 @@ async function handleHealthProbe(res: ServerResponse): Promise<void> {
   })
   res.end(
     JSON.stringify({
+      ok: true,
       mode: MODE,
-      hanzod: { url: HANZOD_URL.origin, online: hanzod.online, info: hanzod.data },
+      node: { url: HANZOD_URL.origin, online: node.online, info: node.data },
+      hanzod: { url: HANZOD_URL.origin, online: node.online, info: node.data },
+      ai: { url: ENGINE_URL.origin, online: engine.online, models },
       engine: { url: ENGINE_URL.origin, online: engine.online, models },
       cloud: { apiUrl: CLOUD_API_URL.origin, iamUrl: IAM_URL },
     }),
@@ -166,92 +219,120 @@ async function main(): Promise<void> {
   await ctx.watch()
 
   const server = createServer((req, res) => {
+    requestsTotal += 1
     const rawUrl = req.url || '/'
     const urlPath = rawUrl.split('?')[0] || '/'
+    const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '))
+    const decision = classifyRequestRoute({ urlPath, mode: MODE, hasBearer })
 
-    if (urlPath === '/__oss_hmr') {
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        Connection: 'keep-alive',
-      })
-      res.write(':\n\n')
-      clients.add(res)
-      req.on('close', () => clients.delete(res))
-      return
-    }
-
-    if (urlPath === '/__local/health') {
-      void handleHealthProbe(res)
-      return
-    }
-
-    if (urlPath.startsWith('/__local/engine/')) {
-      proxyRequest(req, res, ENGINE_URL, rawUrl.slice('/__local/engine'.length) || '/')
-      return
-    }
-
-    if (urlPath.startsWith('/__local/hanzod/')) {
-      proxyRequest(req, res, HANZOD_URL, rawUrl.slice('/__local/hanzod'.length) || '/')
-      return
-    }
-
-    if (urlPath.startsWith('/__cloud/')) {
-      proxyRequest(req, res, CLOUD_API_URL, rawUrl.slice('/__cloud'.length) || '/')
-      return
-    }
-
-    if (urlPath.startsWith('/v1/') || urlPath === '/v1' || urlPath.startsWith('/zap/')) {
-      const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '))
-      if (MODE === 'cloud' || (MODE !== 'local' && hasBearer)) {
-        proxyRequest(req, res, CLOUD_API_URL, rawUrl)
+    switch (decision.kind) {
+      case 'hmr':
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        })
+        res.write(':\n\n')
+        clients.add(res)
+        req.on('close', () => clients.delete(res))
         return
-      }
-      // Sovereign local mode: prefer local hanzod, then local hanzo engine for /v1/models & chat.
-      const isInferencePath = urlPath === '/v1/models' || urlPath === '/v1/chat/completions'
-      proxyRequest(req, res, HANZOD_URL, rawUrl, () => {
-        if (isInferencePath) {
-          proxyRequest(req, res, ENGINE_URL, rawUrl, () => {
-            if (MODE === 'auto') {
+
+      case 'operational':
+        handleOperational(res, decision.path)
+        return
+
+      case 'forbidden':
+        forbiddenTotal += 1
+        res.writeHead(404, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Cache-Control': 'no-store',
+        })
+        res.end(
+          JSON.stringify({
+            error: `Forbidden legacy namespace "${decision.prefix}"`,
+            hint: `Use canonical ${decision.replacement} instead.`,
+          }),
+        )
+        return
+
+      case 'platform-health':
+        void handlePlatformHealth(res)
+        return
+
+      case 'node':
+        if (decision.mode === 'cloud') {
+          proxyRequest(req, res, CLOUD_API_URL, rawUrl)
+          return
+        }
+        proxyRequest(req, res, HANZOD_URL, rawUrl, () => {
+          if (decision.mode === 'auto' && decision.hasBearer) {
+            proxyRequest(req, res, CLOUD_API_URL, rawUrl)
+          } else if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' })
+            res.end(JSON.stringify({ error: `hanzod unreachable at ${HANZOD_URL.origin}` }))
+          }
+        })
+        return
+
+      case 'ai': {
+        if (decision.mode === 'cloud' || (decision.mode !== 'local' && decision.hasBearer)) {
+          proxyRequest(req, res, CLOUD_API_URL, rawUrl)
+          return
+        }
+        const enginePath = rewriteAiPathForEngine(rawUrl)
+        // Prefer local hanzod (/v1/ai/*), then standalone local engine (/v1/*), then Cloud in auto mode.
+        proxyRequest(req, res, HANZOD_URL, rawUrl, () => {
+          proxyRequest(req, res, ENGINE_URL, enginePath, () => {
+            if (decision.mode === 'auto') {
               proxyRequest(req, res, CLOUD_API_URL, rawUrl)
             } else if (!res.headersSent) {
               res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' })
               res.end(
                 JSON.stringify({
-                  error: 'No local backend running in HANZO_MODE=local',
-                  hanzod: HANZOD_URL.origin,
+                  error: 'No local AI backend running in HANZO_MODE=local',
+                  node: HANZOD_URL.origin,
                   engine: ENGINE_URL.origin,
                 }),
               )
             }
           })
+        })
+        return
+      }
+
+      case 'service':
+        if (decision.mode === 'cloud' || (decision.mode !== 'local' && decision.hasBearer)) {
+          proxyRequest(req, res, CLOUD_API_URL, rawUrl)
           return
         }
-        if (MODE === 'auto') {
-          proxyRequest(req, res, CLOUD_API_URL, rawUrl)
-        } else if (!res.headersSent) {
-          res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' })
-          res.end(JSON.stringify({ error: `hanzod unreachable at ${HANZOD_URL.origin}` }))
-        }
-      })
-      return
-    }
+        proxyRequest(req, res, HANZOD_URL, rawUrl, () => {
+          if (decision.mode === 'auto') {
+            proxyRequest(req, res, CLOUD_API_URL, rawUrl)
+          } else if (!res.headersSent) {
+            res.writeHead(502, { 'Content-Type': 'application/json; charset=utf-8' })
+            res.end(JSON.stringify({ error: `hanzod unreachable at ${HANZOD_URL.origin}` }))
+          }
+        })
+        return
 
-    let filePath = join(distDir, urlPath === '/' ? 'index.html' : urlPath)
-    if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
-      filePath = join(distDir, 'index.html')
+      case 'static': {
+        let filePath = join(distDir, urlPath === '/' ? 'index.html' : urlPath)
+        if (!existsSync(filePath) || statSync(filePath).isDirectory()) {
+          filePath = join(distDir, 'index.html')
+        }
+        res.writeHead(200, {
+          'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',
+          'Cache-Control': 'no-cache',
+        })
+        createReadStream(filePath).pipe(res)
+      }
     }
-    res.writeHead(200, {
-      'Content-Type': MIME[extname(filePath)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-    })
-    createReadStream(filePath).pipe(res)
   })
 
   server.listen(PORT, '127.0.0.1', () => {
     console.log(`Hanzo App (OSS) running at http://127.0.0.1:${PORT}`)
     console.log(`  Mode:   ${MODE} (switchable in UI or via HANZO_MODE=local|cloud|auto)`)
-    console.log(`  Local:  hanzod=${HANZOD_URL.origin} · engine=${ENGINE_URL.origin}`)
+    console.log(`  Local:  node=${HANZOD_URL.origin} · ai-engine=${ENGINE_URL.origin}`)
     console.log(`  Cloud:  api=${CLOUD_API_URL.origin} · login=${IAM_URL}`)
   })
 }

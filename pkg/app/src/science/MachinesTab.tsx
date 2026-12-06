@@ -288,7 +288,7 @@ export function MachinesTab({
             </Text>
           </XStack>
           <Text fontSize="$1" color="$quiet" fontFamily="$mono">
-            GET /v1/compute/fleet/workers + /v1/hanzod/worker
+            GET /v1/compute/fleet/workers + /v1/node/worker
           </Text>
         </XStack>
 

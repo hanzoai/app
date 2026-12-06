@@ -394,10 +394,10 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
       const body = typeof init?.body === 'string' && init.body ? JSON.parse(init.body) : undefined
       calls.push({ method, url, body })
 
-      if (url === 'http://127.0.0.1:3690/v1/hanzod') {
+      if (url === 'http://127.0.0.1:3690/v1/node') {
         return new Response(JSON.stringify({ name: 'hanzod', version: '0.9.0' }), { status: 200 })
       }
-      if (url === 'http://127.0.0.1:3690/v1/hanzod/worker' && method === 'GET') {
+      if (url === 'http://127.0.0.1:3690/v1/node/worker' && method === 'GET') {
         return new Response(
           JSON.stringify({
             ok: true,
@@ -427,11 +427,11 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           status: 200,
         })
       }
-      if (url === 'http://127.0.0.1:3690/v1/hanzod/worker' && method === 'PATCH') {
+      if (url === 'http://127.0.0.1:3690/v1/node/worker' && method === 'PATCH') {
         // Real Rust hanzod answers 405 on PATCH and expects PUT — verify seamless fallback!
-        return new Response(JSON.stringify({ error: 'GET or PUT /v1/hanzod/worker' }), { status: 405 })
+        return new Response(JSON.stringify({ error: 'GET or PUT /v1/node/worker' }), { status: 405 })
       }
-      if (url === 'http://127.0.0.1:3690/v1/hanzod/worker' && method === 'PUT') {
+      if (url === 'http://127.0.0.1:3690/v1/node/worker' && method === 'PUT') {
         const b = body as Record<string, unknown>
         return new Response(
           JSON.stringify({
@@ -565,8 +565,8 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     const updatedWorker = await configureHanzodWorker({ when_idle_only: false, max_gpu_util_pct: 40 })
     expect(updatedWorker.when_idle_only).toBe(false)
     expect(updatedWorker.max_gpu_util_pct).toBe(40)
-    expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/v1/hanzod/worker'))).toBe(true)
-    expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/v1/hanzod/worker'))).toBe(true)
+    expect(calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/v1/node/worker'))).toBe(true)
+    expect(calls.some((c) => c.method === 'PUT' && c.url.endsWith('/v1/node/worker'))).toBe(true)
 
     const machines = await listLinkedMachines({ localWorker: probe.worker })
     expect(machines.map((m) => m.id)).toEqual(['dgx-hanzod', 'evo'])

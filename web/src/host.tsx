@@ -41,7 +41,7 @@ let activeMode: OssBackendMode = endpoints.mode
 
 async function probeHanzodRuntime() {
   try {
-    const res = await fetch('/__local/hanzod/v1/health', { cache: 'no-store' })
+    const res = await fetch('/v1/node/health', { cache: 'no-store' })
     if (!res.ok) return null
     const info = (await res.json().catch(() => ({}))) as { id?: string; hostname?: string }
     return {

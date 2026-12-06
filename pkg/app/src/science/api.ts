@@ -257,8 +257,8 @@ export async function probeHanzodState(
   }
 
   const [manifestRes, workerRes, researchRes] = await Promise.all([
-    probeOne('/v1/hanzod'),
-    probeOne('/v1/hanzod/worker'),
+    probeOne('/v1/node'),
+    probeOne('/v1/node/worker'),
     probeOne('/v1/research/health'),
   ])
 
@@ -334,8 +334,8 @@ export interface HanzodWorkerPatch {
 }
 
 /**
- * Configure local `hanzod` worker (`PATCH /v1/hanzod/worker`, falling back cleanly
- * to `PUT /v1/hanzod/worker` when talking directly to the Rust `hanzod` daemon).
+ * Configure local `hanzod` worker (`PATCH /v1/node/worker`, falling back cleanly
+ * to `PUT /v1/node/worker` when talking directly to the Rust `hanzod` daemon).
  */
 export async function configureHanzodWorker(
   patch: HanzodWorkerPatch,
@@ -345,14 +345,14 @@ export async function configureHanzodWorker(
   const body = JSON.stringify(patch)
   const headers = scienceHeaders({ json: true })
 
-  let res = await fetch(`${cleanOrigin}/v1/hanzod/worker`, {
+  let res = await fetch(`${cleanOrigin}/v1/node/worker`, {
     method: 'PATCH',
     headers,
     body,
     cache: 'no-store',
   })
   if (res.status === 405) {
-    res = await fetch(`${cleanOrigin}/v1/hanzod/worker`, {
+    res = await fetch(`${cleanOrigin}/v1/node/worker`, {
       method: 'PUT',
       headers,
       body,

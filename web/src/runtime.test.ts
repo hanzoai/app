@@ -47,23 +47,27 @@ describe('OSS local runner runtime', () => {
     expect(cloud.iamOrigin).toBe('https://hanzo.ai')
   })
 
-  it('probes local hanzod and hanzo engine health cleanly', async () => {
-    const snap = await probeLocalBackends('http://127.0.0.1:3000', async () =>
-      new Response(
+  it('probes local node and AI engine health via canonical /v1/platform/health', async () => {
+    const seen: string[] = []
+    const snap = await probeLocalBackends('http://127.0.0.1:3000', async (input) => {
+      seen.push(String(input))
+      return new Response(
         JSON.stringify({
-          hanzod: { url: DEFAULT_HANZOD_URL, online: true, info: { hostname: 'devbox' } },
-          engine: { url: DEFAULT_ENGINE_URL, online: true, models: ['zen-coder-7b'] },
+          ok: true,
+          node: { url: DEFAULT_HANZOD_URL, online: true, info: { hostname: 'devbox' } },
+          ai: { url: DEFAULT_ENGINE_URL, online: true, models: ['zen-coder-7b'] },
         }),
         { status: 200 },
-      ),
-    )
+      )
+    })
+    expect(seen).toEqual(['http://127.0.0.1:3000/v1/platform/health'])
     expect(snap.hanzodOnline).toBe(true)
     expect(snap.hanzodLabel).toBe('Local (devbox)')
     expect(snap.engineOnline).toBe(true)
     expect(snap.engineModels).toEqual(['zen-coder-7b'])
   })
 
-  it('falls back from hanzo engine to hanzod for sovereign local chat', async () => {
+  it('sends sovereign local chat to canonical /v1/ai/chat/completions', async () => {
     const seen: string[] = []
     const reply = await sendLocalEngineChat({
       messages: [{ role: 'user', content: 'hello' }],
@@ -73,19 +77,13 @@ describe('OSS local runner runtime', () => {
       fetchImpl: async (input) => {
         const url = String(input)
         seen.push(url)
-        if (url.includes('/__local/engine/')) {
-          return new Response('offline', { status: 502 })
-        }
         return new Response(
-          JSON.stringify({ choices: [{ message: { content: 'Hello from local hanzod' } }] }),
+          JSON.stringify({ choices: [{ message: { content: 'Hello from local AI' } }] }),
           { status: 200 },
         )
       },
     })
-    expect(seen).toEqual([
-      'http://127.0.0.1:3000/__local/engine/v1/chat/completions',
-      'http://127.0.0.1:3000/__local/hanzod/v1/chat/completions',
-    ])
-    expect(reply).toBe('Hello from local hanzod')
+    expect(seen).toEqual(['http://127.0.0.1:3000/v1/ai/chat/completions'])
+    expect(reply).toBe('Hello from local AI')
   })
 })
