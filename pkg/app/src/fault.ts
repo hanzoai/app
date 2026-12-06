@@ -313,15 +313,18 @@ export function sourceOf(): string {
 
 function siteOf(): string {
   if (typeof window === 'undefined') return 'app'
+  if (sourceOf() === 'desktop') return 'desktop.hanzo.app'
   const host = (window.location?.hostname ?? '').trim()
-  if (!host || host === 'tauri.localhost') return sourceOf() === 'desktop' ? 'desktop.hanzo.app' : 'hanzo.app'
+  if (!host || host === 'tauri.localhost') return 'hanzo.app'
   return host
 }
 
 function pageUrlOf(route: string): string {
+  const cleanRoute = route.startsWith('/') ? route : `/${route}`
+  if (sourceOf() === 'desktop') return `https://desktop.hanzo.app${cleanRoute}`
   if (typeof window === 'undefined') return route
   const origin = window.location?.origin
-  if (origin && origin !== 'null') return `${origin}${route.startsWith('/') ? route : `/${route}`}`
+  if (origin && origin !== 'null') return `${origin}${cleanRoute}`
   return route
 }
 
