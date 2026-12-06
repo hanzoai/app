@@ -588,7 +588,7 @@ export function FlowPane({
         <XStack items="center" gap="$3" flexWrap="wrap" minW={0} maxW="100%">
           <XStack items="center" gap="$2">
             <Workflow size={16} aria-hidden />
-            <Text fontSize="$3" fontWeight="600" color="$ink" numberOfLines={1}>
+            <Text render="h1" fontSize="$3" fontWeight="600" color="$ink" numberOfLines={1}>
               {route.view === 'canvas' && activeFlow ? activeFlow.name : t('Flow')}
             </Text>
           </XStack>
@@ -1068,6 +1068,7 @@ export function FlowPane({
                     </YStack>
                     <XStack items="center" gap="$2.5">
                       <Switch
+                        aria-label={`${t('Schedule')}: ${item.name}`}
                         checked={enabled}
                         onCheckedChange={(checked) => toggleSchedule(item.id, Boolean(checked))}
                       />

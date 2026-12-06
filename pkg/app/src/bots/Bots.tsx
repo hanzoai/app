@@ -14,6 +14,7 @@ import type { Agent, AgentRun } from '@hanzo/ai'
 import { useIam } from '@hanzo/iam/react'
 import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
+import { VisuallyHidden } from '@hanzo/ui'
 import { Gutter } from '@hanzo/dev/builder'
 import { ENSO, useAi } from '../lib/ai'
 import { SIDE } from '../ground'
@@ -396,6 +397,7 @@ export function Bots({
 
   return (
     <XStack data-parity-key="bots.window" width="100%" height="100%" overflow="hidden" bg={FLOOR} position="relative">
+      <VisuallyHidden render="h1">{t('Bots')}</VisuallyHidden>
       <YStack
         ref={rosterSpan.ref}
         data-parity-key="bots.roster"
