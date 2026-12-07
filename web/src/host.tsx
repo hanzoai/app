@@ -18,41 +18,38 @@ import { Cloud, Cpu, LogIn } from 'lucide-react'
 
 import config from '../gui.config.ts'
 import {
-  probeLocalBackends,
-  readStoredOssMode,
+  fetchCapabilities,
+  readStoredPlacement,
   resolveOssEndpoints,
-  sendLocalEngineChat,
-  writeStoredOssMode,
-  type LocalProbeSnapshot,
-  type OssBackendMode,
+  sendUnifiedChat,
+  writeStoredPlacement,
+  type CapabilitiesSnapshot,
+  type PlacementPolicy,
 } from './runtime.ts'
 
 seedPromptFromWindow()
 
-const initialStoredMode = readStoredOssMode()
+const initialStoredPlacement = readStoredPlacement()
 const endpoints = resolveOssEndpoints({
   config: typeof window !== 'undefined' ? window.__HANZO_OSS_CONFIG__ : undefined,
   locationOrigin: typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:3000',
   locationHostname: typeof window !== 'undefined' ? window.location.hostname : '127.0.0.1',
-  storedMode: initialStoredMode,
+  storedPlacement: initialStoredPlacement,
 })
 
-let activeMode: OssBackendMode = endpoints.mode
+let activePlacement: PlacementPolicy = endpoints.placement
 
-async function probeHanzodRuntime() {
-  try {
-    const res = await fetch('/v1/node/health', { cache: 'no-store' })
-    if (!res.ok) return null
-    const info = (await res.json().catch(() => ({}))) as { id?: string; hostname?: string }
-    return {
-      kind: 'machine' as const,
-      id: info.id || 'local-hanzod',
-      label: info.hostname ? `Connected (${info.hostname})` : 'This computer (hanzod)',
-      zap: endpoints.hanzodOrigin,
-      token: async () => '',
-    }
-  } catch {
+async function probeRuntimeCapabilities() {
+  const caps = await fetchCapabilities(endpoints.apiOrigin)
+  if (!caps.capabilities.agents.available && !caps.capabilities.chat.available) {
     return null
+  }
+  return {
+    kind: 'machine' as const,
+    id: `runtime-${caps.placement}`,
+    label: caps.placement === 'cloud' ? 'Hanzo Cloud' : `Private runtime (${caps.placement})`,
+    zap: endpoints.apiOrigin,
+    token: async () => '',
   }
 }
 
@@ -64,11 +61,18 @@ configure({
   iam: endpoints.iamOrigin,
   brand: 'Hanzo',
   key: ORG_KEY.hanzo,
-  runtime: probeHanzodRuntime,
-  ...(activeMode === 'local'
+  runtime: probeRuntimeCapabilities,
+  ...(activePlacement !== 'cloud'
     ? {
         local: {
-          chat: ({ messages, model, signal }) => sendLocalEngineChat({ messages, model, signal }),
+          chat: ({ messages, model, signal }) =>
+            sendUnifiedChat({
+              messages,
+              model,
+              stream: true,
+              signal,
+              apiOrigin: endpoints.apiOrigin,
+            }),
         },
       }
     : {}),
@@ -194,7 +198,7 @@ function OssAuthStart({ mode }: { mode: 'login' | 'signup' }) {
         </Text>
       ) : null}
       <Button size="sm" variant="outline" onClick={() => router.replace('/chat')}>
-        Back to Local Workspace
+        Back to Workspace
       </Button>
     </YStack>
   )
@@ -241,29 +245,30 @@ function OssAuthCallback() {
       ) : null}
       {error ? (
         <Button size="sm" variant="outline" onClick={() => router.replace('/chat')}>
-          Continue in Local Mode
+          Continue in Private Mode
         </Button>
       ) : null}
     </YStack>
   )
 }
 
-function OssModeBar({
-  mode,
-  probe,
-  onSwitchMode,
+function OssPlacementBar({
+  placement,
+  caps,
+  onSwitchPlacement,
 }: {
-  mode: OssBackendMode
-  probe: LocalProbeSnapshot | null
-  onSwitchMode: (next: OssBackendMode) => void
+  placement: PlacementPolicy
+  caps: CapabilitiesSnapshot | null
+  onSwitchPlacement: (next: PlacementPolicy) => void
 }) {
   const { isAuthenticated } = useIam()
-  const localReady = Boolean(probe?.engineOnline || probe?.hanzodOnline)
-  const localLabel = probe?.engineOnline
-    ? `Local (${probe.engineModels.length || 'engine'})`
-    : probe?.hanzodOnline
-      ? 'Local (hanzod)'
-      : 'Local (offline)'
+  const chatReady = Boolean(caps?.capabilities.chat.available)
+  const streaming = Boolean(caps?.capabilities.chat.streaming)
+  const privateLabel = chatReady
+    ? streaming
+      ? 'Private (streaming)'
+      : 'Private (ready)'
+    : 'Private (offline)'
 
   return (
     <XStack
@@ -283,22 +288,22 @@ function OssModeBar({
     >
       <Button
         size="sm"
-        variant={mode === 'local' ? 'primary' : 'ghost'}
-        onClick={() => onSwitchMode('local')}
-        title={`Sovereign local models (${endpoints.engineOrigin} / ${endpoints.hanzodOrigin})`}
+        variant={placement !== 'cloud' ? 'primary' : 'ghost'}
+        onClick={() => onSwitchPlacement('private')}
+        title="Private placement via /v1/platform/capabilities"
       >
         <XStack items="center" gap="$1">
           <Cpu size={13} aria-hidden />
           <Text fontSize="$1" color="inherit">
-            {mode === 'local' ? localLabel : 'Local'}
+            {placement !== 'cloud' ? privateLabel : 'Private'}
           </Text>
         </XStack>
       </Button>
       <Button
         size="sm"
-        variant={mode === 'cloud' ? 'primary' : 'ghost'}
-        onClick={() => onSwitchMode('cloud')}
-        title="Hanzo Cloud (https://api.hanzo.ai · Zen, Kai, Enso)"
+        variant={placement === 'cloud' ? 'primary' : 'ghost'}
+        onClick={() => onSwitchPlacement('cloud')}
+        title="Cloud placement via /v1/<svc>/*"
       >
         <XStack items="center" gap="$1">
           <Cloud size={13} aria-hidden />
@@ -307,7 +312,7 @@ function OssModeBar({
           </Text>
         </XStack>
       </Button>
-      {!isAuthenticated && (mode === 'cloud' || !localReady) ? (
+      {!isAuthenticated && (placement === 'cloud' || !chatReady) ? (
         <Button size="sm" variant="outline" onClick={() => router.push('/login')}>
           <XStack items="center" gap="$1">
             <LogIn size={12} aria-hidden />
@@ -324,14 +329,14 @@ function OssModeBar({
 function OssShell() {
   useSidebarResizer()
   const here = useSyncExternalStore(subscribe, snapshot, () => '/chat')
-  const [mode, setMode] = useState<OssBackendMode>(activeMode)
-  const [probe, setProbe] = useState<LocalProbeSnapshot | null>(null)
+  const [placement, setPlacement] = useState<PlacementPolicy>(activePlacement)
+  const [caps, setCaps] = useState<CapabilitiesSnapshot | null>(null)
 
   useEffect(() => {
     let live = true
     const refresh = () => {
-      void probeLocalBackends().then((snap) => {
-        if (live) setProbe(snap)
+      void fetchCapabilities(endpoints.apiOrigin).then((snap) => {
+        if (live) setCaps(snap)
       })
     }
     refresh()
@@ -342,11 +347,11 @@ function OssShell() {
     }
   }, [])
 
-  const handleSwitchMode = useCallback((next: OssBackendMode) => {
-    if (next === activeMode) return
-    activeMode = next
-    setMode(next)
-    writeStoredOssMode(next)
+  const handleSwitchPlacement = useCallback((next: PlacementPolicy) => {
+    if (next === activePlacement) return
+    activePlacement = next
+    setPlacement(next)
+    writeStoredPlacement(next)
     window.location.reload()
   }, [])
 
@@ -397,7 +402,7 @@ function OssShell() {
       onHome={() => router.replace('/chat')}
     >
       <Rooms router={router} path={pathname} route={pathname} Link={Anchor}>
-        <OssModeBar mode={mode} probe={probe} onSwitchMode={handleSwitchMode} />
+        <OssPlacementBar placement={placement} caps={caps} onSwitchPlacement={handleSwitchPlacement} />
         <App topRightInset={230} />
       </Rooms>
     </AppErrorBoundary>

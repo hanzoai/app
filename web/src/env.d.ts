@@ -1,11 +1,9 @@
 export interface HanzoOssRuntimeConfig {
-  mode?: 'auto' | 'local' | 'cloud'
+  placement?: 'private' | 'sovereign' | 'hybrid' | 'cloud'
   apiHost?: string
   iamHost?: string
   siteHost?: string
   clientId?: string
-  hanzodHost?: string
-  engineHost?: string
 }
 
 declare global {

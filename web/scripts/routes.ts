@@ -1,17 +1,20 @@
 /**
  * Canonical `/v1/<svc>` route registry, classification, and conformance guard
- * for the Hanzo local/web proxy (`web/scripts/dev.ts`).
+ * for the Hanzo local/web proxy (`web/scripts/dev.ts` + `web/scripts/router.ts`).
  *
  * Local, desktop, self-hosted, and hosted deployments expose the exact same
- * `/v1/<svc>` contract:
- *   - Operational probes: `/healthz`, `/readyz`, `/metrics`
- *   - Platform health:    `/v1/platform/health`
- *   - Local node daemon:  `/v1/node/*`
- *   - AI inference:       `/v1/ai/*`
- *   - Other services:     `/v1/<svc>/*`, `/zap/*`
+ * `/v1/<svc>` contract (HIP-0119 / HIP-0128):
+ *   - Operational probes:    `/healthz`, `/readyz`, `/metrics`
+ *   - Platform endpoints:    `/v1/platform/health`, `/v1/platform/capabilities`
+ *   - Local node daemon:     `/v1/node/*`
+ *   - AI inference:          `/v1/ai/*`
+ *   - Other services:        `/v1/<svc>/*`, `/zap/*`
  *
- * Legacy prefixes (`/__local/*`, `/__cloud/*`, `/api/*`, `/v1/identity/*`,
- * `/v1/secrets/*`) are rejected explicitly so they are never proxied or served.
+ * Legacy prefixes (`/__local/*`, `/__cloud/*`, `/api/*`, `/v2/*`,
+ * `/v1/identity/*`, `/v1/secrets/*`) and flat non-namespaced `/v1/*` routes
+ * (`/v1/health`, `/v1/capabilities`, `/v1/models`, `/v1/chat/completions`,
+ * `/v1/embeddings`, `/v1/decisions`) are rejected explicitly so they are never
+ * proxied or served.
  */
 
 export type ProxyMode = 'local' | 'cloud' | 'auto'
@@ -22,18 +25,25 @@ export interface ForbiddenRouteRule {
 }
 
 export const FORBIDDEN_ROUTE_RULES: readonly ForbiddenRouteRule[] = [
-  { prefix: '/__local', replacement: '/v1/platform/health, /v1/node/*, or /v1/ai/*' },
+  { prefix: '/__local', replacement: '/v1/platform/health, /v1/platform/capabilities, /v1/node/*, or /v1/ai/*' },
   { prefix: '/__cloud', replacement: '/v1/<svc>/*' },
   { prefix: '/api', replacement: '/v1/<svc>/*' },
+  { prefix: '/v2', replacement: '/v1/<svc>/*' },
   { prefix: '/v1/identity', replacement: '/v1/iam/*' },
   { prefix: '/v1/secrets', replacement: '/v1/kms/*' },
+  { prefix: '/v1/health', replacement: '/v1/platform/health' },
+  { prefix: '/v1/capabilities', replacement: '/v1/platform/capabilities' },
+  { prefix: '/v1/models', replacement: '/v1/ai/models' },
+  { prefix: '/v1/chat/completions', replacement: '/v1/ai/chat/completions' },
+  { prefix: '/v1/embeddings', replacement: '/v1/ai/embeddings' },
+  { prefix: '/v1/decisions', replacement: '/v1/ai/decisions' },
 ]
 
 export const OPERATIONAL_PATHS = ['/healthz', '/readyz', '/metrics'] as const
 export type OperationalPath = (typeof OPERATIONAL_PATHS)[number]
 
 export interface RegisteredRoute {
-  readonly kind: 'platform-health' | 'node' | 'ai' | 'service'
+  readonly kind: 'platform-health' | 'platform-capabilities' | 'node' | 'ai' | 'service'
   readonly service: string
   readonly pattern: string
 }
@@ -44,6 +54,7 @@ export interface RegisteredRoute {
  */
 export const REGISTERED_PROXY_ROUTES: readonly RegisteredRoute[] = [
   { kind: 'platform-health', service: 'platform', pattern: '/v1/platform/health' },
+  { kind: 'platform-capabilities', service: 'platform', pattern: '/v1/platform/capabilities' },
   { kind: 'node', service: 'node', pattern: '/v1/node/*' },
   { kind: 'ai', service: 'ai', pattern: '/v1/ai/*' },
   { kind: 'service', service: '*', pattern: '/v1/*' },
@@ -53,6 +64,7 @@ export type RouteDecision =
   | { readonly kind: 'hmr' }
   | { readonly kind: 'operational'; readonly path: OperationalPath }
   | { readonly kind: 'platform-health' }
+  | { readonly kind: 'platform-capabilities' }
   | { readonly kind: 'forbidden'; readonly prefix: string; readonly replacement: string }
   | { readonly kind: 'node'; readonly mode: ProxyMode; readonly hasBearer: boolean }
   | { readonly kind: 'ai'; readonly mode: ProxyMode; readonly hasBearer: boolean }
@@ -134,6 +146,10 @@ export function classifyRequestRoute(opts: {
 
   if (urlPath === '/v1/platform/health') {
     return { kind: 'platform-health' }
+  }
+
+  if (urlPath === '/v1/platform/capabilities') {
+    return { kind: 'platform-capabilities' }
   }
 
   if (matchesPrefix(urlPath, '/v1/node')) {

@@ -1,31 +1,38 @@
 import type { Turn } from '@hanzo/app/lib/local'
 import type { HanzoOssRuntimeConfig } from './env.d.ts'
 
-export type OssBackendMode = 'local' | 'cloud'
+export type PlacementPolicy = 'private' | 'sovereign' | 'hybrid' | 'cloud'
 
-export const OSS_MODE_STORAGE_KEY = 'hanzo.oss.mode'
-export const DEFAULT_HANZOD_URL = 'http://127.0.0.1:3690'
-export const DEFAULT_ENGINE_URL = 'http://127.0.0.1:1234'
+export const OSS_PLACEMENT_STORAGE_KEY = 'hanzo.oss.placement'
 export const DEFAULT_CLOUD_API_URL = 'https://api.hanzo.ai'
 export const DEFAULT_IAM_URL = 'https://hanzo.ai'
 
-export interface LocalProbeSnapshot {
-  hanzodOnline: boolean
-  hanzodUrl: string
-  hanzodLabel: string
-  engineOnline: boolean
-  engineUrl: string
-  engineModels: string[]
+export interface CapabilityState {
+  available: boolean
+  streaming?: boolean
+  reason?: string
+}
+
+export interface CapabilitiesSnapshot {
+  api_version: string
+  placement: PlacementPolicy
+  capabilities: {
+    chat: CapabilityState
+    embeddings: CapabilityState
+    storage: CapabilityState
+    agents: CapabilityState
+    browser: CapabilityState
+    meet: CapabilityState
+    billing: CapabilityState
+  }
 }
 
 export interface ResolvedOssEndpoints {
-  mode: OssBackendMode
+  placement: PlacementPolicy
   apiOrigin: string
   iamOrigin: string
   siteOrigin: string
   clientId: string
-  hanzodOrigin: string
-  engineOrigin: string
 }
 
 /** Normalize legacy issuer URLs onto unified `https://hanzo.ai`. */
@@ -37,51 +44,60 @@ export function normalizeIamOrigin(raw?: string): string {
   return cleaned
 }
 
-export function readStoredOssMode(
-  storage: Pick<Storage, 'getItem'> | undefined = typeof localStorage !== 'undefined' ? localStorage : undefined,
-): OssBackendMode | null {
-  try {
-    const v = storage?.getItem(OSS_MODE_STORAGE_KEY)?.trim().toLowerCase()
-    if (v === 'local' || v === 'cloud') return v
-  } catch {
-    // ignore storage restrictions
+export function normalizePlacement(raw?: string | null): PlacementPolicy | null {
+  const v = (raw ?? '').trim().toLowerCase()
+  if (v === 'private' || v === 'sovereign' || v === 'hybrid' || v === 'cloud') {
+    return v
   }
+  if (v === 'local') return 'private'
   return null
 }
 
-export function writeStoredOssMode(
-  mode: OssBackendMode,
+export function readStoredPlacement(
+  storage: Pick<Storage, 'getItem'> | undefined = typeof localStorage !== 'undefined' ? localStorage : undefined,
+): PlacementPolicy | null {
+  try {
+    return normalizePlacement(storage?.getItem(OSS_PLACEMENT_STORAGE_KEY))
+  } catch {
+    return null
+  }
+}
+
+export function writeStoredPlacement(
+  placement: PlacementPolicy,
   storage: Pick<Storage, 'setItem'> | undefined = typeof localStorage !== 'undefined' ? localStorage : undefined,
 ): void {
   try {
-    storage?.setItem(OSS_MODE_STORAGE_KEY, mode)
+    storage?.setItem(OSS_PLACEMENT_STORAGE_KEY, placement)
   } catch {
     // ignore storage restrictions
   }
 }
 
+/**
+ * Resolve deployment-invariant client endpoints.
+ * The browser addresses ONE canonical `/v1/<svc>` API origin and never constructs
+ * backend-specific URLs or knows internal engine/daemon ports.
+ */
 export function resolveOssEndpoints(opts: {
   config?: HanzoOssRuntimeConfig
   locationOrigin?: string
   locationHostname?: string
-  storedMode?: OssBackendMode | null
+  storedPlacement?: PlacementPolicy | null
 }): ResolvedOssEndpoints {
   const cfg = opts.config ?? {}
   const host = (opts.locationHostname ?? '127.0.0.1').toLowerCase()
   const isLocalHost = host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
   const origin = (opts.locationOrigin ?? 'http://127.0.0.1:3000').replace(/\/+$/, '')
 
-  const configuredMode = cfg.mode === 'local' || cfg.mode === 'cloud' ? cfg.mode : null
-  const mode: OssBackendMode = opts.storedMode ?? configuredMode ?? (isLocalHost ? 'local' : 'cloud')
+  const configuredPlacement = normalizePlacement(cfg.placement)
+  const placement: PlacementPolicy =
+    opts.storedPlacement ?? configuredPlacement ?? (isLocalHost ? 'private' : 'cloud')
 
   const iamOrigin = normalizeIamOrigin(cfg.iamHost)
   const siteOrigin = (cfg.siteHost ?? DEFAULT_IAM_URL).trim().replace(/\/+$/, '') || DEFAULT_IAM_URL
   const clientId = (cfg.clientId ?? 'hanzo-app').trim() || 'hanzo-app'
-  const hanzodOrigin = (cfg.hanzodHost ?? DEFAULT_HANZOD_URL).trim().replace(/\/+$/, '')
-  const engineOrigin = (cfg.engineHost ?? DEFAULT_ENGINE_URL).trim().replace(/\/+$/, '')
 
-  // On localhost, route API requests through same-origin dev proxy so CORS never blocks
-  // either local `hanzod`/`hanzo engine` or optional `https://api.hanzo.ai` sessions.
   const apiOrigin = cfg.apiHost?.trim()
     ? cfg.apiHost.trim().replace(/\/+$/, '')
     : isLocalHost
@@ -89,102 +105,156 @@ export function resolveOssEndpoints(opts: {
       : DEFAULT_CLOUD_API_URL
 
   return {
-    mode,
+    placement,
     apiOrigin,
     iamOrigin,
     siteOrigin,
     clientId,
-    hanzodOrigin,
-    engineOrigin,
   }
 }
 
+const OFFLINE_CAPABILITIES: CapabilitiesSnapshot = {
+  api_version: '1',
+  placement: 'private',
+  capabilities: {
+    chat: { available: false, streaming: false, reason: 'runtime_offline' },
+    embeddings: { available: false, reason: 'runtime_offline' },
+    storage: { available: false, reason: 'runtime_offline' },
+    agents: { available: false, reason: 'runtime_offline' },
+    browser: { available: false, reason: 'not_configured' },
+    meet: { available: false, reason: 'not_configured' },
+    billing: { available: false, reason: 'offline' },
+  },
+}
+
 /**
- * Probe local `hanzod` (`127.0.0.1:3690`) and `hanzo engine` (`127.0.0.1:1234`)
- * through the canonical same-origin `/v1/platform/health` probe.
+ * Discover runtime capabilities via canonical `GET /v1/platform/capabilities`.
+ * Never probes backend-specific ports or `/__local/*` paths.
  */
-export async function probeLocalBackends(
-  origin = '',
+export async function fetchCapabilities(
+  apiOrigin = '',
   fetchImpl: typeof fetch = fetch,
-): Promise<LocalProbeSnapshot> {
-  const fallback: LocalProbeSnapshot = {
-    hanzodOnline: false,
-    hanzodUrl: DEFAULT_HANZOD_URL,
-    hanzodLabel: 'Local hanzod',
-    engineOnline: false,
-    engineUrl: DEFAULT_ENGINE_URL,
-    engineModels: [],
-  }
+): Promise<CapabilitiesSnapshot> {
   try {
-    const res = await fetchImpl(`${origin.replace(/\/+$/, '')}/v1/platform/health`, {
-      cache: 'no-store',
-    })
-    if (!res.ok) return fallback
-    const data = (await res.json()) as {
-      node?: { url?: string; online?: boolean; info?: { hostname?: string } }
-      hanzod?: { url?: string; online?: boolean; info?: { hostname?: string } }
-      ai?: { url?: string; online?: boolean; models?: string[] }
-      engine?: { url?: string; online?: boolean; models?: string[] }
-    }
-    const nodeInfo = data.node ?? data.hanzod
-    const aiInfo = data.ai ?? data.engine
+    const base = apiOrigin.replace(/\/+$/, '')
+    const res = await fetchImpl(`${base}/v1/platform/capabilities`, { cache: 'no-store' })
+    if (!res.ok) return OFFLINE_CAPABILITIES
+    const data = (await res.json()) as Partial<CapabilitiesSnapshot>
+    const placement = normalizePlacement(data.placement) ?? 'private'
     return {
-      hanzodOnline: Boolean(nodeInfo?.online),
-      hanzodUrl: nodeInfo?.url || DEFAULT_HANZOD_URL,
-      hanzodLabel: nodeInfo?.info?.hostname
-        ? `Local (${nodeInfo.info.hostname})`
-        : 'This computer (hanzod)',
-      engineOnline: Boolean(aiInfo?.online),
-      engineUrl: aiInfo?.url || DEFAULT_ENGINE_URL,
-      engineModels: Array.isArray(aiInfo?.models) ? aiInfo.models : [],
+      api_version: String(data.api_version ?? '1'),
+      placement,
+      capabilities: {
+        chat: data.capabilities?.chat ?? OFFLINE_CAPABILITIES.capabilities.chat,
+        embeddings: data.capabilities?.embeddings ?? OFFLINE_CAPABILITIES.capabilities.embeddings,
+        storage: data.capabilities?.storage ?? OFFLINE_CAPABILITIES.capabilities.storage,
+        agents: data.capabilities?.agents ?? OFFLINE_CAPABILITIES.capabilities.agents,
+        browser: data.capabilities?.browser ?? OFFLINE_CAPABILITIES.capabilities.browser,
+        meet: data.capabilities?.meet ?? OFFLINE_CAPABILITIES.capabilities.meet,
+        billing: data.capabilities?.billing ?? OFFLINE_CAPABILITIES.capabilities.billing,
+      },
     }
   } catch {
-    return fallback
+    return OFFLINE_CAPABILITIES
   }
 }
 
 /**
- * Send a sovereign local chat completion through the canonical same-origin
- * `/v1/ai/chat/completions` endpoint (routed to local `hanzod` / `hanzo engine`).
+ * Submit a unified chat completion to ONE canonical endpoint: `POST /v1/ai/chat/completions`.
+ * Supports the identical SSE streaming contract across private, sovereign, hybrid, and cloud
+ * placements — the runtime resolves the target under placement policy.
  */
-export async function sendLocalEngineChat(opts: {
+export async function sendUnifiedChat(opts: {
   messages: Turn[]
   model?: string
+  stream?: boolean
+  onDelta?: (chunk: string) => void
   signal: AbortSignal
-  origin?: string
+  apiOrigin?: string
+  headers?: Record<string, string>
   fetchImpl?: typeof fetch
 }): Promise<string> {
   const fetchImpl = opts.fetchImpl ?? fetch
-  const base = (opts.origin ?? '').replace(/\/+$/, '')
+  const base = (opts.apiOrigin ?? '').replace(/\/+$/, '')
   const url = `${base}/v1/ai/chat/completions`
-  const payload = {
-    model: opts.model || 'local-model',
-    messages: opts.messages,
-    stream: false,
+  const wantStream = opts.stream ?? true
+
+  const res = await fetchImpl(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(opts.headers ?? {}),
+    },
+    body: JSON.stringify({
+      model: opts.model || 'enso',
+      messages: opts.messages,
+      stream: wantStream,
+    }),
+    signal: opts.signal,
+  })
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    let detail = errText.slice(0, 240)
+    try {
+      const parsed = JSON.parse(errText) as { detail?: string; error?: string | { message?: string } }
+      if (parsed.detail) detail = parsed.detail
+      else if (typeof parsed.error === 'string') detail = parsed.error
+      else if (parsed.error?.message) detail = parsed.error.message
+    } catch {
+      // keep raw snippet
+    }
+    throw new Error(`Chat request failed (HTTP ${res.status})${detail ? `: ${detail}` : ''}`)
   }
 
-  try {
-    const res = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: opts.signal,
-    })
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => '')
-      throw new Error(
-        `Local AI backend ${url} returned HTTP ${res.status}${errBody ? `: ${errBody.slice(0, 180)}` : ''}`,
-      )
+  const contentType = res.headers.get('content-type') || ''
+  if (contentType.includes('text/event-stream') && res.body) {
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let fullText = ''
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      for (const rawLine of lines) {
+        const line = rawLine.trim()
+        if (!line.startsWith('data:')) continue
+        const payload = line.slice(5).trim()
+        if (!payload || payload === '[DONE]') continue
+        try {
+          const chunk = JSON.parse(payload) as {
+            choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>
+          }
+          const piece =
+            chunk.choices?.[0]?.delta?.content ?? chunk.choices?.[0]?.message?.content ?? ''
+          if (piece) {
+            fullText += piece
+            opts.onDelta?.(piece)
+          }
+        } catch {
+          // ignore malformed keepalive frames
+        }
+      }
     }
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>
+
+    const trimmed = fullText.trim()
+    if (!trimmed) {
+      throw new Error('Unified chat stream completed with an empty response.')
     }
-    const text = data.choices?.[0]?.message?.content?.trim()
-    if (text) return text
-    throw new Error(`Local AI backend ${url} returned an empty response.`)
-  } catch (err) {
-    if (opts.signal.aborted) throw err
-    if (err instanceof Error) throw err
-    throw new Error(String(err))
+    return trimmed
   }
+
+  const data = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>
+  }
+  const text = data.choices?.[0]?.message?.content?.trim()
+  if (!text) {
+    throw new Error('Unified chat endpoint returned an empty response.')
+  }
+  opts.onDelta?.(text)
+  return text
 }
