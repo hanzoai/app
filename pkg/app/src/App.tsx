@@ -109,6 +109,7 @@ import { Bar } from './Bar'
 import { Report } from './Report'
 import { FOOT, Followed, HEIGHT, TOP, useView } from './view'
 import { dragWindow, toggleWindowMaximize, WindowControls } from './WindowControls'
+import { ensureChatComposerStyles } from './chatLayout'
 import { AppContextMenu } from './ContextMenu'
 import { Windowed } from './windowed'
 
@@ -250,6 +251,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
     }
   }, [resolvedTopRightInset])
   useEffect(() => {
+    ensureChatComposerStyles()
     if (typeof document === 'undefined' || !document.head) return
     if (document.getElementById(SHELL_TOP_RIGHT_INSET_STYLE_ID)) return
     const tag = document.createElement('style')
@@ -541,6 +543,8 @@ function Window({ bar, betas, topRightInset }: Hosted) {
           {bar ? (
             <XStack
               data-slot="title-bar"
+              data-mac-inset={bar.inset ? 'true' : undefined}
+              data-tauri-drag-region=""
               display="grid"
               gridTemplateColumns="auto minmax(0, 1fr)"
               height={BAR}
@@ -553,6 +557,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
               <XStack
                 data-slot="title-bar-start"
                 data-sidebar-open={closed ? 'false' : 'true'}
+                data-tauri-drag-region=""
                 height="100%"
                 items="center"
                 justify={closed ? 'flex-start' : 'space-between'}
@@ -564,26 +569,27 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 $max-md={{ width: 'auto', justify: 'flex-start' }}
                 {...bar.drag}
               >
-                <XStack data-slot="title-bar-left-group" items="center" gap={4} data-tauri-drag-region="false">
+                <XStack data-slot="title-bar-left-group" height="100%" items="center" gap={4} data-tauri-drag-region="false" data-no-drag="true">
                   {bar.leading}
-                  <XStack $md={{ display: 'none' }} data-tauri-drag-region="false">
+                  <XStack $md={{ display: 'none' }} items="center" data-tauri-drag-region="false" data-no-drag="true">
                     <Toggle open={drawer.state === 'open'} onPress={() => (drawer.state === 'open' ? drawer.close() : drawer.open())} />
                   </XStack>
-                  <XStack $max-md={{ display: 'none' }} data-tauri-drag-region="false">
+                  <XStack $max-md={{ display: 'none' }} items="center" data-tauri-drag-region="false" data-no-drag="true">
                     <Toggle open={!closed} onPress={flip} />
                   </XStack>
                 </XStack>
-                <XStack data-slot="title-bar-nav-group" items="center" gap={4} data-tauri-drag-region="false">
-                  <Mark label={t('Back')} data-slot="back" data-tauri-drag-region="false" onPress={() => router.back()}>
+                <XStack data-slot="title-bar-nav-group" height="100%" items="center" gap={4} data-tauri-drag-region="false" data-no-drag="true">
+                  <Mark label={t('Back')} data-slot="back" data-tauri-drag-region="false" data-no-drag="true" onPress={() => router.back()}>
                     <ChevronLeft size={16} strokeWidth={CHEVRON} aria-hidden data-i18n-mirror />
                   </Mark>
-                  <Mark label={t('Forward')} data-slot="forward" data-tauri-drag-region="false" onPress={() => router.forward()}>
+                  <Mark label={t('Forward')} data-slot="forward" data-tauri-drag-region="false" data-no-drag="true" onPress={() => router.forward()}>
                     <ChevronRight size={16} strokeWidth={CHEVRON} aria-hidden data-i18n-mirror />
                   </Mark>
                 </XStack>
               </XStack>
               <XStack
                 data-slot="title-bar-main"
+                data-tauri-drag-region=""
                 display="grid"
                 gridTemplateColumns="minmax(0, 1fr) auto"
                 minW={0}
@@ -594,10 +600,16 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 gap={6}
                 {...bar.drag}
               >
-                <Text fontSize="$2" fontWeight="500" color="$ink" numberOfLines={1}>
+                <Text fontSize="$2" fontWeight="500" color="$ink" numberOfLines={1} data-tauri-drag-region="">
                   {TITLES[mode] ?? ''}
                 </Text>
-                {bar.controls !== undefined ? bar.controls : !bar.inset ? <WindowControls /> : null}
+                {bar.controls !== undefined ? (
+                  <XStack items="center" shrink={0} data-tauri-drag-region="false" data-no-drag="true">
+                    {bar.controls}
+                  </XStack>
+                ) : !bar.inset ? (
+                  <WindowControls />
+                ) : null}
               </XStack>
             </XStack>
           ) : null}

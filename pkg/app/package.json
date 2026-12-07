@@ -12,6 +12,16 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./localNode": {
+      "types": "./dist/localNode.d.ts",
+      "import": "./dist/localNode.js",
+      "default": "./dist/localNode.js"
+    },
+    "./LocalNodePanel": {
+      "types": "./dist/LocalNodePanel.d.ts",
+      "import": "./dist/LocalNodePanel.js",
+      "default": "./dist/LocalNodePanel.js"
+    },
     "./*": {
       "types": "./dist/*.d.ts",
       "import": "./dist/*.js",

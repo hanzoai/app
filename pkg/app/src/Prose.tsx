@@ -8,9 +8,18 @@
 // No markup is made from the text: every leaf is a string React escapes, a
 // link carries only the href `destination` allows, and an image is its alt.
 
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { Bookmark, Check, Copy, SlidersHorizontal } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Bookmark, Check, Copy, Download, FileText, GitBranch, MoreHorizontal, Quote, Share2, SlidersHorizontal } from 'lucide-react'
 import { Anchor, Text, View, XStack, YStack } from '@hanzo/gui'
+import { useI18n } from '@hanzo/i18n/react'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  toast,
+} from '@hanzo/ui'
 import {
   A2UISurface,
   compileA2UIToJSX,
@@ -21,6 +30,7 @@ import {
 import { Code } from '@hanzo/ui/chat'
 import { inferA2UITitle } from './lib/a2uiLibrary'
 import { destination, read, type Token, type Tokens } from './lib/prose'
+import { exportMarkdownFile, stripMarkdown } from './lib/turnActions'
 
 const INK = 'var(--foreground)'
 const QUIET = 'var(--text-secondary, var(--muted-foreground))'
@@ -411,14 +421,241 @@ function Table({ table, tone }: { table: Tokens.Table; tone: Tone }) {
   )
 }
 
+export interface ProseBlockActions {
+  /** Quotes the hovered text or code block into the chat composer. */
+  onQuote?: (blockText: string) => void
+  /** Branches/forks the conversation from this turn. */
+  onBranch?: (blockText: string) => void
+  /** Shares or copies a shareable snippet for this block. */
+  onShare?: (blockText: string) => void
+}
+
+function tokenRawText(t: Token): string {
+  if ('raw' in t && typeof t.raw === 'string' && t.raw.trim()) return t.raw.trim()
+  if ('text' in t && typeof t.text === 'string' && t.text.trim()) return t.text.trim()
+  return ''
+}
+
+const BLOCK_BTN = {
+  display: 'flex' as const,
+  items: 'center' as const,
+  justify: 'center' as const,
+  width: 24,
+  height: 24,
+  rounded: '$2' as const,
+  borderWidth: 0,
+  bg: 'transparent' as const,
+  cursor: 'pointer' as const,
+  hoverStyle: { bg: '$hover' as const },
+  focusVisibleStyle: { outlineWidth: 2, outlineStyle: 'solid' as const, outlineColor: 'var(--ring)' as const },
+}
+
+/** Shared quick-action buttons + More options menu for a prose block or code block. */
+function BlockActionControls({
+  raw,
+  actions,
+  includeCopy = true,
+  slotName,
+  floating = false,
+}: {
+  raw: string
+  actions: ProseBlockActions
+  includeCopy?: boolean
+  slotName: 'prose-block-actions' | 'code-block-extra-actions'
+  floating?: boolean
+}) {
+  const { t } = useI18n()
+  const [copied, setCopied] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const id = window.setTimeout(() => setCopied(false), 1400)
+    return () => window.clearTimeout(id)
+  }, [copied])
+
+  if (!raw.trim()) return null
+
+  const copyText = (content: string, label: string) => {
+    void navigator.clipboard?.writeText(content).then(
+      () => {
+        setCopied(true)
+        toast.success(label)
+      },
+      () => toast.error(t('Could not copy')),
+    )
+  }
+
+  return (
+    <XStack
+      data-slot={slotName}
+      data-open={menuOpen || copied ? 'true' : undefined}
+      items="center"
+      gap={2}
+      {...(floating
+        ? {
+            position: 'absolute' as const,
+            t: -4,
+            insetInlineEnd: 0,
+            z: 5,
+            px: 3,
+            py: 2,
+            rounded: '$2' as const,
+            bg: 'var(--popover, var(--background))',
+            borderWidth: 1,
+            borderColor: 'var(--border-strong)',
+            boxShadow: 'var(--shadow-sm)',
+          }
+        : {})}
+    >
+      {includeCopy ? (
+        <XStack
+          render={<button type="button" title={copied ? t('Copied') : t('Copy block')} />}
+          data-slot="prose-block-copy"
+          aria-label={copied ? t('Copied') : t('Copy block')}
+          onClick={() => copyText(raw, t('Copied to clipboard'))}
+          {...BLOCK_BTN}
+        >
+          {copied ? (
+            <Check size={12.5} color="var(--state-success)" aria-hidden />
+          ) : (
+            <Copy size={12.5} color={QUIET} aria-hidden />
+          )}
+        </XStack>
+      ) : null}
+      {actions.onQuote ? (
+        <XStack
+          render={<button type="button" title={t('Quote in reply')} />}
+          data-slot="prose-block-quote"
+          aria-label={t('Quote in reply')}
+          onClick={() => actions.onQuote?.(raw)}
+          {...BLOCK_BTN}
+        >
+          <Quote size={12.5} color={QUIET} aria-hidden />
+        </XStack>
+      ) : null}
+      {actions.onBranch ? (
+        <XStack
+          render={<button type="button" title={t('Branch chat from here')} />}
+          data-slot="prose-block-branch"
+          aria-label={t('Branch chat from here')}
+          onClick={() => actions.onBranch?.(raw)}
+          {...BLOCK_BTN}
+        >
+          <GitBranch size={12.5} color={QUIET} aria-hidden />
+        </XStack>
+      ) : null}
+      {actions.onShare ? (
+        <XStack
+          render={<button type="button" title={t('Share block')} />}
+          data-slot="prose-block-share"
+          aria-label={t('Share block')}
+          onClick={() => actions.onShare?.(raw)}
+          {...BLOCK_BTN}
+        >
+          <Share2 size={12.5} color={QUIET} aria-hidden />
+        </XStack>
+      ) : null}
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenuTrigger asChild>
+          <XStack
+            render={<button type="button" title={t('More options')} />}
+            data-slot="prose-block-more"
+            aria-label={t('More block options')}
+            {...BLOCK_BTN}
+          >
+            <MoreHorizontal size={13} color={QUIET} aria-hidden />
+          </XStack>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" minW={196} data-slot="prose-block-menu">
+          <DropdownMenuItem onSelect={() => copyText(raw, t('Copied Markdown'))}>
+            <XStack items="center" gap="$2">
+              <Copy size={13} color={QUIET} aria-hidden />
+              <Text fontSize="$2" color="$ink">{t('Copy as Markdown')}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => copyText(stripMarkdown(raw), t('Copied plain text'))}>
+            <XStack items="center" gap="$2">
+              <FileText size={13} color={QUIET} aria-hidden />
+              <Text fontSize="$2" color="$ink">{t('Copy plain text')}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          {actions.onQuote ? (
+            <DropdownMenuItem onSelect={() => actions.onQuote?.(raw)}>
+              <XStack items="center" gap="$2">
+                <Quote size={13} color={QUIET} aria-hidden />
+                <Text fontSize="$2" color="$ink">{t('Quote in reply')}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {actions.onBranch || actions.onShare ? <DropdownMenuSeparator /> : null}
+          {actions.onBranch ? (
+            <DropdownMenuItem onSelect={() => actions.onBranch?.(raw)}>
+              <XStack items="center" gap="$2">
+                <GitBranch size={13} color={QUIET} aria-hidden />
+                <Text fontSize="$2" color="$ink">{t('Branch chat from here')}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {actions.onShare ? (
+            <DropdownMenuItem onSelect={() => actions.onShare?.(raw)}>
+              <XStack items="center" gap="$2">
+                <Share2 size={13} color={QUIET} aria-hidden />
+                <Text fontSize="$2" color="$ink">{t('Share snippet')}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              if (exportMarkdownFile(raw, 'snippet.md')) {
+                toast.success(t('Exported Markdown'))
+              }
+            }}
+          >
+            <XStack items="center" gap="$2">
+              <Download size={13} color={QUIET} aria-hidden />
+              <Text fontSize="$2" color="$ink">{t('Export block')}</Text>
+            </XStack>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </XStack>
+  )
+}
+
+function ProseBlock({
+  raw,
+  actions,
+  children,
+}: {
+  raw: string
+  actions?: ProseBlockActions
+  children: ReactNode
+}) {
+  if (!actions || !raw.trim()) return <>{children}</>
+  return (
+    <YStack data-slot="prose-block" position="relative" width="100%" maxW="100%" minW={0}>
+      {children}
+      <BlockActionControls raw={raw} actions={actions} slotName="prose-block-actions" floating />
+    </YStack>
+  )
+}
+
 /** A run of block tokens. A tight list item's words arrive as a `text` block. */
-function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOptions): ReactNode[] {
+function blocks(
+  tokens: Token[] | undefined,
+  tone: Tone,
+  a2ui?: A2UIRenderOptions,
+  blockActions?: ProseBlockActions,
+): ReactNode[] {
   return (tokens ?? []).map((t, i) => {
+    const raw = blockActions ? tokenRawText(t) : ''
     switch (t.type) {
       case 'paragraph': {
-        const raw = typeof t.raw === 'string' ? t.raw : ''
-        if (raw && RAW_A2UI_ENVELOPE_RE.test(raw)) {
-          const segments = extractA2UIBlocks(raw)
+        const rawStr = typeof t.raw === 'string' ? t.raw : ''
+        if (rawStr && RAW_A2UI_ENVELOPE_RE.test(rawStr)) {
+          const segments = extractA2UIBlocks(rawStr)
           const hasSurface = segments.some(
             (seg) =>
               seg.type === 'a2ui' &&
@@ -447,7 +684,11 @@ function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOption
             )
           }
         }
-        return <Line key={i} tokens={t.tokens} tone={tone} />
+        return (
+          <ProseBlock key={i} raw={raw} actions={blockActions}>
+            <Line tokens={t.tokens} tone={tone} />
+          </ProseBlock>
+        )
       }
       case 'text':
         return <Line key={i} tokens={'tokens' in t && t.tokens ? t.tokens : [t]} tone={tone} />
@@ -470,9 +711,17 @@ function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOption
           </Text>
         )
       case 'list':
-        return <List key={i} list={t as Tokens.List} tone={tone} a2ui={a2ui} />
+        return (
+          <ProseBlock key={i} raw={raw} actions={blockActions}>
+            <List list={t as Tokens.List} tone={tone} a2ui={a2ui} />
+          </ProseBlock>
+        )
       case 'table':
-        return <Table key={i} table={t as Tokens.Table} tone={tone} />
+        return (
+          <ProseBlock key={i} raw={raw} actions={blockActions}>
+            <Table table={t as Tokens.Table} tone={tone} />
+          </ProseBlock>
+        )
       // A fenced block is @hanzo/ui's `Code`, except Google A2UI 1.0 fences
       // (`a2ui`, `json+a2ui`, `application/json+a2ui`), which render natively as
       // interactive surfaces inline inside the message.
@@ -490,6 +739,7 @@ function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOption
             />
           )
         }
+        const fenced = lang ? `\`\`\`${lang}\n${t.text}\n\`\`\`` : `\`\`\`\n${t.text}\n\`\`\``
         return (
           <YStack key={i} data-slot="prose-code-scroll" width="100%" maxW="100%" minW={0} overflow="hidden">
             <Code
@@ -498,6 +748,16 @@ function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOption
               rounded={12}
               borderColor={EDGE}
               bg="var(--side-fill, var(--card))"
+              actions={
+                blockActions ? (
+                  <BlockActionControls
+                    raw={fenced}
+                    actions={blockActions}
+                    includeCopy={false}
+                    slotName="code-block-extra-actions"
+                  />
+                ) : undefined
+              }
             >
               {t.text}
             </Code>
@@ -506,9 +766,11 @@ function blocks(tokens: Token[] | undefined, tone: Tone, a2ui?: A2UIRenderOption
       }
       case 'blockquote':
         return (
-          <YStack key={i} render="blockquote" m={0} pl="$3" gap="$2" width="100%" maxW="100%" minW={0} borderWidth={0} borderLeftWidth={2} borderStyle="solid" borderColor={EDGE}>
-            {blocks(t.tokens, QUIET, a2ui)}
-          </YStack>
+          <ProseBlock key={i} raw={raw} actions={blockActions}>
+            <YStack render="blockquote" m={0} pl="$3" gap="$2" width="100%" maxW="100%" minW={0} borderWidth={0} borderLeftWidth={2} borderStyle="solid" borderColor={EDGE}>
+              {blocks(t.tokens, QUIET, a2ui)}
+            </YStack>
+          </ProseBlock>
         )
       case 'hr':
         return <View key={i} render="hr" m={0} height={0} borderWidth={0} borderTopWidth={1} borderStyle="solid" borderColor={EDGE} />
@@ -530,11 +792,13 @@ export interface ProseProps {
   onSaveA2UI?: (info: { payload: string; title: string }) => void
   /** Render embedded A2UI surfaces in read-only mode (e.g. shared transcripts or streaming turns). */
   a2uiReadOnly?: boolean
+  /** Optional per-block hover actions (Copy, Quote, Branch, Share, More options) for assistant responses. */
+  blockActions?: ProseBlockActions
 }
 
 /** One message's markdown, drawn. Empty in, nothing out — a streaming turn
  *  asks on every token and the first is nothing. */
-export function Prose({ text, onA2UIAction, onInspectA2UI, onSaveA2UI, a2uiReadOnly }: ProseProps) {
+export function Prose({ text, onA2UIAction, onInspectA2UI, onSaveA2UI, a2uiReadOnly, blockActions }: ProseProps) {
   if (!text) return null
   const a2ui: A2UIRenderOptions = {
     onAction: onA2UIAction,
@@ -544,7 +808,7 @@ export function Prose({ text, onA2UIAction, onInspectA2UI, onSaveA2UI, a2uiReadO
   }
   return (
     <YStack data-slot="prose" gap="$2" width="100%" maxW="100%" minW={0}>
-      {blocks(read(text), INK, a2ui)}
+      {blocks(read(text), INK, a2ui, blockActions)}
     </YStack>
   )
 }

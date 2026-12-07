@@ -67,6 +67,7 @@ const INTERACTIVE_SELECTOR = [
   '[contenteditable="true"]',
   '[tabindex]:not([tabindex="-1"])',
   '[data-tauri-drag-region="false"]',
+  '[data-no-drag]',
   '[data-slot="window-controls"]',
 ].join(', ')
 
@@ -208,6 +209,7 @@ export function WindowControls() {
     <XStack
       data-slot="window-controls"
       data-tauri-drag-region="false"
+      data-no-drag="true"
       items="center"
       gap={4}
       shrink={0}

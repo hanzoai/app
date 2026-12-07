@@ -327,4 +327,64 @@ describe('send to central collector', () => {
       else (globalThis as { window?: unknown }).window = origWindow
     }
   })
+
+  test('suppresses global error banner for transient 502/503/504 background /v1/pref sync failures', async () => {
+    const { isTransientPrefSync, catches: freshCatches } = await import('./fault')
+    expect(isTransientPrefSync('/v1/pref', 503)).toBe(true)
+    expect(isTransientPrefSync('/v1/pref', 502)).toBe(true)
+    expect(isTransientPrefSync('/v1/pref', 504)).toBe(true)
+    expect(isTransientPrefSync('/v1/pref', 500)).toBe(false)
+    expect(isTransientPrefSync('/v1/chat/completions', 503)).toBe(false)
+
+    expect(freshCatches('http', 'PATCH /v1/pref answered 503', '/chat')).toBeNull()
+    expect(freshCatches('http', 'GET /v1/pref answered 502', '/chat')).toBeNull()
+    expect(freshCatches('http', 'PATCH /v1/pref answered 504', '/chat')).toBeNull()
+  })
+
+  test('suppresses global error banner and retries once for transient 502/503/504 on /v1/billing/tier', async () => {
+    const { isTransientBillingTier, catches: freshCatches, listen, hear } = await import('./fault')
+    expect(isTransientBillingTier('/v1/billing/tier', 503)).toBe(true)
+    expect(isTransientBillingTier('/v1/billing/tier', 502)).toBe(true)
+    expect(isTransientBillingTier('/v1/billing/tier', 504)).toBe(true)
+    expect(isTransientBillingTier('/v1/billing/tier', 500)).toBe(false)
+    expect(isTransientBillingTier('/v1/billing/balance', 503)).toBe(false)
+
+    expect(freshCatches('http', 'GET /v1/billing/tier answered 503', '/chat')).toBeNull()
+    expect(freshCatches('http', 'GET /v1/billing/tier answered 502', '/chat')).toBeNull()
+    expect(freshCatches('http', 'GET /v1/billing/tier answered 504', '/chat')).toBeNull()
+    expect(freshCatches('http', 'GET /v1/billing/tier answered 500', '/chat')).not.toBeNull()
+
+    const hadWindow = 'window' in globalThis
+    const origWindow = (globalThis as { window?: unknown }).window
+    let attempts = 0
+    const mockWindow = {
+      location: { href: 'https://hanzo.app/chat', hostname: 'hanzo.app', protocol: 'https:', origin: 'https://hanzo.app' },
+      addEventListener: () => {},
+      fetch: async () => {
+        attempts++
+        if (attempts === 1) return new Response('{"detail":"tier: commerce is not co-resident in this process"}', { status: 503 })
+        if (attempts === 2) return new Response('{"plan":"unlimited"}', { status: 200 })
+        return new Response('unavailable', { status: 503 })
+      },
+    }
+    ;(globalThis as { window?: unknown }).window = mockWindow
+    const heard: string[] = []
+    const unsub = hear((c) => heard.push(c.message))
+    try {
+      listen()
+      const recovered = await (mockWindow.fetch as typeof fetch)('https://api.hanzo.ai/v1/billing/tier')
+      expect(recovered.status).toBe(200)
+      expect(attempts).toBe(2)
+
+      // Even if both initial + retry answer 503, no global error banner fires.
+      const stillDown = await (mockWindow.fetch as typeof fetch)('https://api.hanzo.ai/v1/billing/tier')
+      expect(stillDown.status).toBe(503)
+      expect(attempts).toBe(4)
+      expect(heard).toEqual([])
+    } finally {
+      unsub()
+      if (!hadWindow) delete (globalThis as { window?: unknown }).window
+      else (globalThis as { window?: unknown }).window = origWindow
+    }
+  })
 })

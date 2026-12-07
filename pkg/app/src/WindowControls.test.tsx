@@ -69,6 +69,11 @@ describe('WindowControls', () => {
     dragWindow({ button: 0, target: roleBtnTarget } as unknown as React.MouseEvent)
     expect(invoke).not.toHaveBeenCalled()
 
+    // data-no-drag target (interactive header group)
+    const noDragTarget = { closest: (sel: string) => sel.includes('[data-no-drag]') ? {} : null }
+    dragWindow({ button: 0, target: noDragTarget } as unknown as React.MouseEvent)
+    expect(invoke).not.toHaveBeenCalled()
+
     // Second click of a double-click (detail === 2) does not start a drag
     dragWindow({ button: 0, detail: 2, target: { closest: () => null } } as unknown as React.MouseEvent)
     expect(invoke).not.toHaveBeenCalled()

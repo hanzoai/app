@@ -3243,7 +3243,7 @@ function Frame({
           overflow="hidden"
         >
           {/* Left: sidebar toggle, history, app switcher, organization switcher */}
-          <XStack items="center" gap="$1" minW={0} shrink={1}>
+          <XStack items="center" gap="$1" minW={0} shrink={1} data-tauri-drag-region="false" data-no-drag="true">
             <SidebarIconButton
               {...TAP}
               label={t(shown ? "Close sidebar" : "Open sidebar")}
@@ -3332,9 +3332,11 @@ function Frame({
           </XStack>
 
           {/* Center: command search */}
-          <YStack flex={1} minW={0} maxW={420} items="center" justify="center" px="$1">
+          <YStack flex={1} minW={0} maxW={420} items="center" justify="center" px="$1" data-tauri-drag-region="">
             <Box
               render={<button type="button" />}
+              data-tauri-drag-region="false"
+              data-no-drag="true"
               onClick={() => setFinding(true)}
               display="flex"
               flexDirection="row"
@@ -3372,7 +3374,7 @@ function Frame({
           </YStack>
 
           {/* Right: sign in / upgrade / side toggles / window controls (profile lives solely in sidebar foot & folded rail) */}
-          <XStack shrink={0} minW={0} justify="flex-end" items="center" gap="$1.5">
+          <XStack shrink={0} minW={0} justify="flex-end" items="center" gap="$1.5" data-tauri-drag-region="false" data-no-drag="true">
             {settled && !signedIn ? (
               <Box
                 {...TAP}

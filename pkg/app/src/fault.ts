@@ -130,9 +130,23 @@ export function details(message: string, path: string): string {
 const INGEST_PATH_RE = /^\/v1\/event(?:\/|$)|^\/events(?:\/|$)/i
 const INGEST_QUERY_RE = /[?&]ingest_?key=/i
 const INGEST_ERROR_RE = /\/v1\/event(?:\/|\?|$|\b)|[?&]ingest_?key=|\/events\?ingest_?key=/i
+const PREF_PATH_RE = /^\/v1\/pref(?:\/|$)/i
+const TRANSIENT_PREF_HTTP_RE = /^(?:GET|PATCH)\s+\/v1\/pref(?:\/|\s)\s*answered\s+50[234]\b/i
+const BILLING_TIER_PATH_RE = /^\/v1\/billing\/tier(?:\/|$)/i
+const TRANSIENT_BILLING_TIER_HTTP_RE = /^GET\s+\/v1\/billing\/tier(?:\/|\s)\s*answered\s+50[234]\b/i
 const RESIZE_OBSERVER_NOISE_RE = /resizeobserver loop/i
 const ABORT_NOISE_RE = /signal is aborted|the user aborted a request/i
 const EXTENSION_FRAME_RE = /\b(?:chrome|moz|safari-web?)-extension:\/\//i
+
+/** True when a /v1/pref background sync hits a transient 502/503/504 (prefs stay persisted locally). */
+export function isTransientPrefSync(path: string, status: number): boolean {
+  return PREF_PATH_RE.test(path) && (status === 502 || status === 503 || status === 504)
+}
+
+/** True when a /v1/billing/tier read hits a transient 502/503/504 (e.g. plugin cold-wake or reload). */
+export function isTransientBillingTier(path: string, status: number): boolean {
+  return BILLING_TIER_PATH_RE.test(path) && (status === 502 || status === 503 || status === 504)
+}
 
 /** True when `url` targets the telemetry/event ingest endpoint itself. */
 export function isEventIngestUrl(url: string): boolean {
@@ -152,6 +166,10 @@ export function isEventIngestUrl(url: string): boolean {
  *  - Unhandled `Failed to fetch` whose first stack frame is inside a browser extension
  */
 export function isBenignNoise(kind: Kind, rawMessage: string, rawStack: string, err?: unknown): boolean {
+  if (kind === 'http') {
+    const trimmed = rawMessage.trim()
+    if (TRANSIENT_PREF_HTTP_RE.test(trimmed) || TRANSIENT_BILLING_TIER_HTTP_RE.test(trimmed)) return true
+  }
   if (RESIZE_OBSERVER_NOISE_RE.test(rawMessage)) return true
   if (typeof err === 'object' && err && (err as { name?: unknown }).name === 'AbortError') return true
   if (ABORT_NOISE_RE.test(rawMessage)) return true
@@ -218,13 +236,31 @@ export function listen(): void {
   window.addEventListener('unhandledrejection', (e) => void catches('rejection', e.reason))
   const was = window.fetch.bind(window)
   window.fetch = async (input, init) => {
-    const res = await was(input, init)
+    let res = await was(input, init)
     if (res.status >= 500) {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       const path = pathOf(url)
-      // The report's own calls and telemetry ingest must never report themselves.
-      if (path.startsWith('/v1/') && !isEventIngestUrl(url) && sendingCount === 0) {
-        const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase()
+      const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase()
+      // Single quick retry on transient 502/503/504 for idempotent GET /v1/billing/tier (e.g. plugin reload).
+      if (method === 'GET' && isTransientBillingTier(path, res.status) && !init?.signal?.aborted) {
+        await new Promise((r) => setTimeout(r, 400))
+        if (!init?.signal?.aborted) {
+          try {
+            res = await was(input, init)
+          } catch {
+            /* keep original transient response on retry failure */
+          }
+        }
+      }
+      // The report's own calls, telemetry ingest, and transient background /v1/pref or /v1/billing/tier 502/503/504 calls must never trigger the global error banner.
+      if (
+        res.status >= 500 &&
+        path.startsWith('/v1/') &&
+        !isEventIngestUrl(url) &&
+        !isTransientPrefSync(path, res.status) &&
+        !isTransientBillingTier(path, res.status) &&
+        sendingCount === 0
+      ) {
         catches('http', `${method} ${path} answered ${res.status}`)
       }
     }

@@ -429,7 +429,7 @@ export function DevInterior({
     )
   }
   return (
-    <YStack ref={chatWrapRef} flex={1} minH={0} minW={0} height="100%">
+    <YStack ref={chatWrapRef} flex={1} minH={0} minW={0} width="100%" height="100%">
       <Suspense fallback={null}>
         <Home
           cloud={cloud()}

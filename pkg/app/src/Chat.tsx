@@ -64,7 +64,7 @@ import { TEAM, called } from "./team";
 import { ABOUT, about } from "./about";
 import { buildNote } from "./demo";
 import { written as lastPage } from "./lastpage";
-import { Box, Button, Dialog, DialogContent, DialogTitle, Input, Text, Tooltip, TooltipContent, TooltipTrigger, View, VisuallyHidden, XStack, YStack, toast } from "@hanzo/ui";
+import { Box, Button, Dialog, DialogContent, DialogTitle, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Input, Text, Tooltip, TooltipContent, TooltipTrigger, View, VisuallyHidden, XStack, YStack, toast } from "@hanzo/ui";
 import { useMedia } from "@hanzo/gui";
 import { given, tidy } from "./lib/title";
 import { useIam, useIamToken } from "@hanzo/iam/react";
@@ -81,8 +81,10 @@ import { useHydrated } from "./lib/hydrated";
 import { base, served } from "./lib/ai";
 import { onServed, type Served as Heard } from "./lib/served";
 import { refused as worded, speech, useDictation, useTalk, useVoice } from "@hanzo/voice";
-import { CalendarClock, Check, ChevronDown, ChevronRight, Copy, Download, FileText, Ghost, GitBranch, Globe, Image as ImageMark, KanbanSquare, Library as LibraryMark, PanelRight, Paperclip, Pencil, Plug, RefreshCw, ShieldCheck, Sparkles, Upload, X } from "lucide-react";
+import { Bookmark, CalendarClock, Check, ChevronDown, ChevronRight, Copy, Download, FileText, Ghost, GitBranch, Globe, Image as ImageMark, KanbanSquare, Library as LibraryMark, MoreHorizontal, PanelRight, Paperclip, Pencil, Plug, Quote, RefreshCw, Share2, ShieldCheck, Sparkles, Upload, X } from "lucide-react";
 import { branchName, branched } from "./lib/branch";
+import { ensureChatComposerStyles } from "./chatLayout";
+import { buildShareSnippet, exportMarkdownFile, formatQuote, isBookmarked, stripMarkdown, toggleBookmark } from "./lib/turnActions";
 import { openModelPicker } from "./lib/model-picker";
 import { open as openBoardCard, home as boardHome } from "./lib/todo";
 import { useDevMode } from "./lib/dev-mode";
@@ -93,7 +95,7 @@ import { ENSO } from "./lib/ai";
 import { openThread, empty as emptyOpen, useOpen } from "./open";
 import { Side } from "./Shell";
 import { A2UI_KIND, OutputsCard, SEED, classifySourceOrigin, extractCitations, isA2UIBlockName, look, useSections, useSites, type CitedLink, type Mark } from "./RightPane";
-import { Share } from "./Share";
+import { Share, ShareDialog } from "./Share";
 import { useBuildSpend, useSpend } from "./Confirm";
 import { ended, why, type Failed } from "./lib/unanswered";
 import { questionOf, type Turn } from "./lib/asked";
@@ -608,18 +610,28 @@ function Why({ text }: { text: string }) {
   );
 }
 
-/** Subtle hover/focus-reveal actions for a user message: copy with check feedback, and inline edit. */
+/** Subtle monochrome hover/focus-reveal actions for a user message: copy, edit, branch, share, and more options. */
 function UserTurnActions({
   text,
+  turnId,
   onEdit,
   canEdit,
+  onBranch,
+  onShare,
+  onQuote,
 }: {
   text: string;
+  turnId?: string;
   onEdit?: () => void;
   canEdit: boolean;
+  onBranch?: () => void;
+  onShare?: () => void;
+  onQuote?: () => void;
 }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [bookmarked, setBookmarked] = useState(() => (turnId ? isBookmarked(turnId) : false));
 
   useEffect(() => {
     if (!copied) return;
@@ -629,14 +641,43 @@ function UserTurnActions({
 
   if (!text.trim()) return null;
 
+  const copyContent = (content: string, message: string) => {
+    void navigator.clipboard?.writeText(content).then(
+      () => {
+        setCopied(true);
+        toast.success(message);
+      },
+      () => toast.error(t("Could not copy")),
+    );
+  };
+
+  const btn = {
+    items: "center" as const,
+    justify: "center" as const,
+    height: 26,
+    minW: 26,
+    px: "$1.5" as const,
+    rounded: "$2" as const,
+    cursor: "pointer" as const,
+    bg: "transparent" as const,
+    borderWidth: 1,
+    borderColor: "transparent" as const,
+    transition: "quickest" as const,
+    hoverStyle: { bg: "$raised" as const, borderColor: "var(--border-strong)" as const },
+    focusVisibleStyle: { outlineWidth: 2, outlineStyle: "solid" as const, outlineColor: "var(--ring)" as const },
+    "$max-sm": { minW: 44, minH: 44 },
+  };
+
   return (
     <XStack
       data-slot="user-turn-actions"
+      data-open={menuOpen || copied ? "true" : undefined}
       items="center"
       justify="flex-end"
       gap="$1"
+      minH={28}
       pt="$1"
-      opacity={copied ? 1 : 0}
+      opacity={copied || menuOpen ? 1 : 0}
       $group-hover={{ opacity: 1 }}
       focusWithinStyle={{ opacity: 1 }}
       $touchable={{ opacity: 1 }}
@@ -648,26 +689,11 @@ function UserTurnActions({
         {...({ type: "button", title: copied ? t("Copied") : t("Copy") } as object)}
         data-slot="user-turn-copy"
         aria-label={copied ? t("Copied") : t("Copy message")}
-        onClick={() => {
-          void navigator.clipboard?.writeText(text).then(
-            () => setCopied(true),
-            () => toast.error(t("Could not copy")),
-          );
-        }}
-        items="center"
-        justify="center"
+        onClick={() => copyContent(text, t("Copied to clipboard"))}
         gap="$1"
-        height={26}
-        minW={26}
-        px="$1.5"
-        rounded="$2"
-        cursor="pointer"
+        {...btn}
         bg={copied ? "$raised" : "transparent"}
-        borderWidth={1}
         borderColor={copied ? "var(--border-strong)" : "transparent"}
-        hoverStyle={{ bg: "$raised", borderColor: "var(--border-strong)" }}
-        focusVisibleStyle={{ outlineWidth: 2, outlineStyle: "solid", outlineColor: "var(--ring)" }}
-        $max-sm={{ minW: 44, minH: 44 }}
       >
         {copied ? <Check size={13} color="var(--state-success)" aria-hidden /> : <Copy size={13} color="var(--muted-foreground)" aria-hidden />}
         {copied ? (
@@ -683,22 +709,122 @@ function UserTurnActions({
           data-slot="user-turn-edit"
           aria-label={t("Edit message")}
           onClick={onEdit}
-          items="center"
-          justify="center"
-          width={26}
-          height={26}
-          rounded="$2"
-          cursor="pointer"
-          bg="transparent"
-          borderWidth={1}
-          borderColor="transparent"
-          hoverStyle={{ bg: "$raised", borderColor: "var(--border-strong)" }}
-          focusVisibleStyle={{ outlineWidth: 2, outlineStyle: "solid", outlineColor: "var(--ring)" }}
-          $max-sm={{ minW: 44, minH: 44 }}
+          {...btn}
         >
           <Pencil size={13} color="var(--muted-foreground)" aria-hidden />
         </XStack>
       ) : null}
+      {onBranch ? (
+        <XStack
+          render="button"
+          {...({ type: "button", title: t("Branch chat from here") } as object)}
+          data-slot="user-turn-branch"
+          aria-label={t("Branch chat from here")}
+          onClick={onBranch}
+          {...btn}
+        >
+          <GitBranch size={13} color="var(--muted-foreground)" aria-hidden />
+        </XStack>
+      ) : null}
+      {onShare ? (
+        <XStack
+          render="button"
+          {...({ type: "button", title: t("Share") } as object)}
+          data-slot="user-turn-share"
+          aria-label={t("Share message")}
+          onClick={onShare}
+          {...btn}
+        >
+          <Share2 size={13} color="var(--muted-foreground)" aria-hidden />
+        </XStack>
+      ) : null}
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenuTrigger asChild>
+          <XStack
+            render="button"
+            {...({ type: "button", title: t("More options") } as object)}
+            data-slot="user-turn-more"
+            aria-label={t("More options")}
+            {...btn}
+          >
+            <MoreHorizontal size={13} color="var(--muted-foreground)" aria-hidden />
+          </XStack>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" minW={204} data-slot="user-turn-menu">
+          <DropdownMenuItem onSelect={() => copyContent(text, t("Copied Markdown"))}>
+            <XStack items="center" gap="$2">
+              <Copy size={13} color="var(--muted-foreground)" aria-hidden />
+              <Text fontSize="$2" color="$ink">{t("Copy as Markdown")}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => copyContent(stripMarkdown(text), t("Copied plain text"))}>
+            <XStack items="center" gap="$2">
+              <FileText size={13} color="var(--muted-foreground)" aria-hidden />
+              <Text fontSize="$2" color="$ink">{t("Copy plain text")}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          {onQuote ? (
+            <DropdownMenuItem onSelect={onQuote}>
+              <XStack items="center" gap="$2">
+                <Quote size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Quote in reply")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {canEdit && onEdit ? (
+            <DropdownMenuItem onSelect={onEdit}>
+              <XStack items="center" gap="$2">
+                <Pencil size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Edit message")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {onBranch || onShare ? <DropdownMenuSeparator /> : null}
+          {onBranch ? (
+            <DropdownMenuItem onSelect={onBranch}>
+              <XStack items="center" gap="$2">
+                <GitBranch size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Branch chat from here")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {onShare ? (
+            <DropdownMenuItem onSelect={onShare}>
+              <XStack items="center" gap="$2">
+                <Share2 size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Share…")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              if (exportMarkdownFile(text, "message.md")) {
+                toast.success(t("Exported Markdown"));
+              }
+            }}
+          >
+            <XStack items="center" gap="$2">
+              <Download size={13} color="var(--muted-foreground)" aria-hidden />
+              <Text fontSize="$2" color="$ink">{t("Export as Markdown")}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          {turnId ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                const next = toggleBookmark(turnId, text);
+                setBookmarked(next);
+                toast.success(next ? t("Bookmarked message") : t("Removed bookmark"));
+              }}
+            >
+              <XStack items="center" gap="$2">
+                <Bookmark size={13} color={bookmarked ? "var(--foreground)" : "var(--muted-foreground)"} fill={bookmarked ? "currentColor" : "none"} aria-hidden />
+                <Text fontSize="$2" color="$ink">{bookmarked ? t("Remove bookmark") : t("Bookmark")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </XStack>
   );
 }
@@ -716,20 +842,26 @@ function plainTurnText(m: ChatMessage): string {
 /** Quiet monochrome hover/focus-reveal actions under every completed assistant response. */
 function AssistantTurnActions({
   text,
+  turnId,
   latest = false,
   canRegenerate,
   onRegenerate,
   onBranch,
+  onShare,
+  onQuote,
   onOpen,
   preview = false,
   onCreateBoardCard,
   onSchedule,
 }: {
   text: string;
+  turnId?: string;
   latest?: boolean;
   canRegenerate: boolean;
   onRegenerate?: () => void;
   onBranch?: () => void;
+  onShare?: () => void;
+  onQuote?: () => void;
   onOpen?: () => void;
   /** What `onOpen` opens is a page or a picture the answer wrote: the button says Preview, the name the model is told (about.ts). */
   preview?: boolean;
@@ -738,6 +870,8 @@ function AssistantTurnActions({
 }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [bookmarked, setBookmarked] = useState(() => (turnId ? isBookmarked(turnId) : false));
 
   useEffect(() => {
     if (!copied) return;
@@ -746,6 +880,16 @@ function AssistantTurnActions({
   }, [copied]);
 
   if (!text.trim()) return null;
+
+  const copyContent = (content: string, message: string) => {
+    void navigator.clipboard?.writeText(content).then(
+      () => {
+        setCopied(true);
+        toast.success(message);
+      },
+      () => toast.error(t("Could not copy")),
+    );
+  };
 
   const actionButton = {
     display: "flex" as const,
@@ -769,12 +913,14 @@ function AssistantTurnActions({
   return (
     <XStack
       data-slot="assistant-turn-actions"
+      data-open={menuOpen || copied ? "true" : undefined}
       items="center"
       justify="flex-start"
       gap="$1"
+      minH={28}
       pt="$1"
       flexWrap="wrap"
-      opacity={copied ? 1 : latest ? 0.65 : 0}
+      opacity={copied || menuOpen ? 1 : latest ? 0.65 : 0}
       hoverStyle={{ opacity: 1 }}
       $group-hover={{ opacity: 1 }}
       focusWithinStyle={{ opacity: 1 }}
@@ -786,15 +932,7 @@ function AssistantTurnActions({
         render={<button type="button" title={copied ? t("Copied") : t("Copy")} />}
         data-slot="assistant-turn-copy"
         aria-label={copied ? t("Copied") : t("Copy response")}
-        onClick={() => {
-          void navigator.clipboard?.writeText(text).then(
-            () => {
-              setCopied(true);
-              toast.success(t("Copied to clipboard"));
-            },
-            () => toast.error(t("Could not copy")),
-          );
-        }}
+        onClick={() => copyContent(text, t("Copied to clipboard"))}
         {...actionButton}
         bg={copied ? "$hover" : "transparent"}
         borderColor={copied ? "var(--border-strong)" : "transparent"}
@@ -812,6 +950,28 @@ function AssistantTurnActions({
           ) : null}
         </XStack>
       </Box>
+      {onBranch ? (
+        <Box
+          render={<button type="button" title={t("Branch chat from here")} />}
+          data-slot="assistant-turn-branch"
+          aria-label={t("Branch chat from here")}
+          onClick={onBranch}
+          {...actionButton}
+        >
+          <GitBranch size={13} color="var(--muted-foreground)" aria-hidden />
+        </Box>
+      ) : null}
+      {onShare ? (
+        <Box
+          render={<button type="button" title={t("Share")} />}
+          data-slot="assistant-turn-share"
+          aria-label={t("Share response")}
+          onClick={onShare}
+          {...actionButton}
+        >
+          <Share2 size={13} color="var(--muted-foreground)" aria-hidden />
+        </Box>
+      ) : null}
       {canRegenerate && onRegenerate ? (
         <Box
           render={<button type="button" title={t("Regenerate")} />}
@@ -821,17 +981,6 @@ function AssistantTurnActions({
           {...actionButton}
         >
           <RefreshCw size={13} color="var(--muted-foreground)" aria-hidden />
-        </Box>
-      ) : null}
-      {onBranch ? (
-        <Box
-          render={<button type="button" title={t("Branch")} />}
-          data-slot="assistant-turn-branch"
-          aria-label={t("Branch into a new chat")}
-          onClick={onBranch}
-          {...actionButton}
-        >
-          <GitBranch size={13} color="var(--muted-foreground)" aria-hidden />
         </Box>
       ) : null}
       {onCreateBoardCard ? (
@@ -877,6 +1026,109 @@ function AssistantTurnActions({
           </XStack>
         </Box>
       ) : null}
+      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+        <DropdownMenuTrigger asChild>
+          <Box
+            render={<button type="button" title={t("More options")} />}
+            data-slot="assistant-turn-more"
+            aria-label={t("More options")}
+            {...actionButton}
+          >
+            <MoreHorizontal size={13} color="var(--muted-foreground)" aria-hidden />
+          </Box>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" minW={212} data-slot="assistant-turn-menu">
+          <DropdownMenuItem onSelect={() => copyContent(text, t("Copied Markdown"))}>
+            <XStack items="center" gap="$2">
+              <Copy size={13} color="var(--muted-foreground)" aria-hidden />
+              <Text fontSize="$2" color="$ink">{t("Copy as Markdown")}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => copyContent(stripMarkdown(text), t("Copied plain text"))}>
+            <XStack items="center" gap="$2">
+              <FileText size={13} color="var(--muted-foreground)" aria-hidden />
+              <Text fontSize="$2" color="$ink">{t("Copy plain text")}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          {onQuote ? (
+            <DropdownMenuItem onSelect={onQuote}>
+              <XStack items="center" gap="$2">
+                <Quote size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Quote in reply")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {onBranch || (canRegenerate && onRegenerate) || onShare ? <DropdownMenuSeparator /> : null}
+          {onBranch ? (
+            <DropdownMenuItem onSelect={onBranch}>
+              <XStack items="center" gap="$2">
+                <GitBranch size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Branch chat from here")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {canRegenerate && onRegenerate ? (
+            <DropdownMenuItem onSelect={onRegenerate}>
+              <XStack items="center" gap="$2">
+                <RefreshCw size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Regenerate response")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {onShare ? (
+            <DropdownMenuItem onSelect={onShare}>
+              <XStack items="center" gap="$2">
+                <Share2 size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Share…")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {onCreateBoardCard || onSchedule ? <DropdownMenuSeparator /> : null}
+          {onCreateBoardCard ? (
+            <DropdownMenuItem data-slot="assistant-turn-board" onSelect={onCreateBoardCard}>
+              <XStack items="center" gap="$2">
+                <KanbanSquare size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Create Board card")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          {onSchedule ? (
+            <DropdownMenuItem data-slot="assistant-turn-schedule" onSelect={onSchedule}>
+              <XStack items="center" gap="$2">
+                <CalendarClock size={13} color="var(--muted-foreground)" aria-hidden />
+                <Text fontSize="$2" color="$ink">{t("Schedule task")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              if (exportMarkdownFile(text, "response.md")) {
+                toast.success(t("Exported Markdown"));
+              }
+            }}
+          >
+            <XStack items="center" gap="$2">
+              <Download size={13} color="var(--muted-foreground)" aria-hidden />
+              <Text fontSize="$2" color="$ink">{t("Export as Markdown")}</Text>
+            </XStack>
+          </DropdownMenuItem>
+          {turnId ? (
+            <DropdownMenuItem
+              onSelect={() => {
+                const next = toggleBookmark(turnId, text);
+                setBookmarked(next);
+                toast.success(next ? t("Bookmarked response") : t("Removed bookmark"));
+              }}
+            >
+              <XStack items="center" gap="$2">
+                <Bookmark size={13} color={bookmarked ? "var(--foreground)" : "var(--muted-foreground)"} fill={bookmarked ? "currentColor" : "none"} aria-hidden />
+                <Text fontSize="$2" color="$ink">{bookmarked ? t("Remove bookmark") : t("Bookmark")}</Text>
+              </XStack>
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </XStack>
   );
 }
@@ -1590,6 +1842,10 @@ function Thread({
   const firstName = useMemo(() => (signedAs ? given(named()?.display ?? "") : ""), [signedAs]);
   // Private / forgetful mode: an ephemeral conversation kept in memory only, never saved to server history.
   const [forgetful, setForgetful] = useState(false);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  useEffect(() => {
+    ensureChatComposerStyles();
+  }, []);
   // Up to three things worth doing next, from the person's own activity (@hanzo/build), which it
   // sends Hanzo's model to write them; the opening says what (`Suggested`). Whether it does is the
   // account's preference, which useSuggestions reads itself and `hints.turn` alone writes. A
@@ -3551,12 +3807,53 @@ function Thread({
   // with it. So while the sheet is shut, the page the conversation last wrote
   // stands one labelled press away (hanzo-inc/app issue 443).
   const previewing = !wide && !panel ? page : null;
+  const isBusy = chat.streaming || anonBusy || deviceBusy;
+
+  const quoteIntoComposer = useCallback(
+    (source: string) => {
+      const quoted = formatQuote(source);
+      if (!quoted) return;
+      setDraft((was) => (was.trim() ? `${was.trimEnd()}\n\n${quoted}` : quoted));
+      if (typeof document !== "undefined") {
+        queueMicrotask(() => {
+          document.querySelector<HTMLElement>('[data-slot="composer-field"]')?.focus();
+        });
+      }
+    },
+    [setDraft],
+  );
+
+  const shareBlockSnippet = useCallback(
+    (source: string) => {
+      const url = open && typeof window !== "undefined" ? window.location.href : undefined;
+      const snippet = buildShareSnippet(source, { title: shownTitle || undefined, url });
+      if (!snippet) return;
+      void navigator.clipboard?.writeText(snippet).then(
+        () => toast.success(t("Copied shareable snippet")),
+        () => toast.error(t("Could not copy")),
+      );
+    },
+    [open, shownTitle, t],
+  );
+
+  const shareMessage = useCallback(
+    (source: string) => {
+      if (open && !anonymous && !forgetful) {
+        setShareDialogOpen(true);
+        return;
+      }
+      shareBlockSnippet(source);
+    },
+    [anonymous, forgetful, open, shareBlockSnippet],
+  );
+
   const composer: ComposerProps = {
       value: draft,
       onChange: setDraft,
       onSend: () => submit(),
       onStop: stopTurn,
-      busy: chat.streaming || anonBusy || deviceBusy,
+      busy: isBusy,
+      ...({ "data-busy": isBusy ? "true" : undefined } as object),
       // The composer's own lift over the keyboard is for a page that does not follow the
       // viewport; inside a window that does, a second lift floats it a keyboard above the keyboard.
       ...(fitted ? { mb: 0 } : null),
@@ -3584,8 +3881,9 @@ function Thread({
           justify="space-between"
           gap="$1.5"
           flexWrap="wrap"
+          $sm={{ flexWrap: "nowrap" }}
         >
-          <XStack items="center" gap="$0.5" minW={0} flexWrap="wrap">
+          <XStack items="center" gap="$0.5" minW={0} shrink={1} flexWrap="wrap">
             {/* How skills, agents and personas join a message: Hanzo chooses, or only what was preloaded (issue 314). */}
             <Bring value={chatPrefs.bring} onChange={(bring) => setChatPrefs({ bring })} last={lastChosen} />
             {showAccessMode ? (
@@ -3657,6 +3955,8 @@ function Thread({
       ),
       // A file or an image pasted into the field is held like a picked one.
       field: {
+        width: "100%",
+        minW: 0,
         onPaste: (e: React.ClipboardEvent) => {
           if (!e.clipboardData?.files?.length) return;
           e.preventDefault();
@@ -3996,10 +4296,12 @@ function Thread({
         onDoubleClick={toggleWindowMaximize}
         $max-md={!mine && !cast.length && !said.length && !deck.tabs.length ? { display: 'none' } : undefined}
       >
-        <XStack items="center" gap="$2" minW={0}>
+        <XStack items="center" gap="$2" minW={0} data-tauri-drag-region="">
           {editingTitle && shownTitle && (sidebarClosed || !media.md) ? (
             <Input
               data-slot="conversation-title-input"
+              data-tauri-drag-region="false"
+              data-no-drag="true"
               aria-label={t("Chat title")}
               value={titleDraft}
               autoFocus
@@ -4025,6 +4327,8 @@ function Thread({
             <XStack
               render="button"
               data-slot="conversation-title"
+              data-tauri-drag-region="false"
+              data-no-drag="true"
               aria-label={shownTitle}
               items="center"
               gap="$1.5"
@@ -4062,6 +4366,8 @@ function Thread({
             <XStack
               role="list"
               aria-label={t("Agents in this chat")}
+              data-tauri-drag-region="false"
+              data-no-drag="true"
               items="center"
               gap="$1.5"
               minW={0}
@@ -4115,7 +4421,7 @@ function Thread({
           ) : null}
         </XStack>
 
-        <XStack data-slot="conversation-controls" data-tauri-drag-region="false" items="center" gap={4} shrink={0}>
+        <XStack data-slot="conversation-controls" data-tauri-drag-region="false" data-no-drag="true" items="center" gap={4} shrink={0}>
           {!anonymous ? <WalletPill compact /> : null}
           {anonymous && !windowed ? (
             <XStack items="center" gap="$2">
@@ -4248,7 +4554,7 @@ function Thread({
       {!wide && panel ? <Panel side={deck} kinds={panelKinds} sheet onHide={() => setPanel(false)} label={t("Preview")} {...browsing} /> : null}
 
       <XStack flex={1} minH={0} minW={0}>
-        <YStack ref={talkRef} data-slot="talk" flex={1} minH={0} minW={0} position="relative">
+        <YStack ref={talkRef} data-slot="talk" data-busy={isBusy ? "true" : "false"} flex={1} minH={0} minW={0} position="relative" overflow="hidden">
         <ChatSurface
           {...chat}
           messages={shown}
@@ -4266,27 +4572,53 @@ function Thread({
           // the backticks on screen. `Prose` is the site's one renderer, reading
           // with the same `marked` the legal pages parse with and drawing every
           // token in gui elements, and the shared view draws through it too.
-          // A user turn's Copy / Edit row sits under its bubble, never inside it (no dead gap in the bubble).
+          // A user turn's hover action row sits under its bubble, never inside it (no dead gap in the bubble).
           turnActions={(turn) => {
             if (turn.role !== "user") return null;
             if (String(turn.id).startsWith(`${FAILED}:`)) return null;
             if (editingTurnId === turn.id) return null;
+            const id = String(turn.id);
+            const onBranch = anonymous || forgetful ? undefined : () => branchTurn(id);
             if (Array.isArray(turn.content)) {
               const plain = words(turn.content as Said);
-              return plain.trim() ? <UserTurnActions text={plain} canEdit={false} /> : null;
+              return plain.trim() ? (
+                <UserTurnActions
+                  text={plain}
+                  turnId={id}
+                  canEdit={false}
+                  onBranch={onBranch}
+                  onShare={() => shareMessage(plain)}
+                  onQuote={() => quoteIntoComposer(plain)}
+                />
+              ) : null;
             }
             const text = typeof turn.content === "string" ? turn.content : "";
             if (!text) return null;
             const read = told(text);
-            if (read.carried) return <UserTurnActions text={read.text} canEdit={false} />;
+            if (read.carried) {
+              return (
+                <UserTurnActions
+                  text={read.text}
+                  turnId={id}
+                  canEdit={false}
+                  onBranch={onBranch}
+                  onShare={() => shareMessage(read.text)}
+                  onQuote={() => quoteIntoComposer(read.text)}
+                />
+              );
+            }
             return (
               <UserTurnActions
                 text={text}
-                canEdit={!chat.streaming && !anonBusy}
+                turnId={id}
+                canEdit={!isBusy}
                 onEdit={() => {
                   setEditingTurnId(turn.id);
                   setEditingTurnDraft(text);
                 }}
+                onBranch={onBranch}
+                onShare={() => shareMessage(text)}
+                onQuote={() => quoteIntoComposer(text)}
               />
             );
           }}
@@ -4459,14 +4791,26 @@ function Thread({
                           saveA2UI(info);
                         }}
                         a2uiReadOnly={isStreamingThisTurn}
+                        blockActions={
+                          !isStreamingThisTurn
+                            ? {
+                                onQuote: quoteIntoComposer,
+                                onBranch: anonymous || forgetful ? undefined : () => branchTurn(turn.id),
+                                onShare: shareBlockSnippet,
+                              }
+                            : undefined
+                        }
                       />
                       {part.text && !isStreamingThisTurn ? (
                         <AssistantTurnActions
                           text={part.text}
+                          turnId={`${String(turn.id)}:${i}`}
                           latest={isLatestAssistant}
                           canRegenerate={!chat.streaming && !anonBusy}
                           onRegenerate={() => redoTurn(turn.id, { mode: "retry" })}
                           onBranch={anonymous || forgetful ? undefined : () => branchTurn(turn.id)}
+                          onShare={() => shareMessage(part.text)}
+                          onQuote={() => quoteIntoComposer(part.text)}
                           onOpen={opener(part.text)}
                           preview={previews(part.text)}
                           onCreateBoardCard={anonymous ? undefined : () => createBoardCardFromTurn(part.text)}
@@ -4513,6 +4857,15 @@ function Thread({
                       : undefined
                   }
                   a2uiReadOnly={turn.role !== "assistant" || isStreamingThisTurn}
+                  blockActions={
+                    turn.role === "assistant" && !isStreamingThisTurn
+                      ? {
+                          onQuote: quoteIntoComposer,
+                          onBranch: anonymous || forgetful ? undefined : () => branchTurn(turn.id),
+                          onShare: shareBlockSnippet,
+                        }
+                      : undefined
+                  }
                 />
                 {/* A host's engine that would not answer: Settings is where its model is chosen (the one door). */}
                 {anonymous && turn.role === "assistant" && said.startsWith(LOCAL_FAILED) ? (
@@ -4526,10 +4879,13 @@ function Thread({
                 {turn.role === "assistant" && said && !isStreamingThisTurn ? (
                   <AssistantTurnActions
                     text={said}
+                    turnId={String(turn.id)}
                     latest={isLatestAssistant}
                     canRegenerate={!chat.streaming && !anonBusy}
                     onRegenerate={() => redoTurn(turn.id, { mode: "retry" })}
                     onBranch={anonymous || forgetful ? undefined : () => branchTurn(turn.id)}
+                    onShare={() => shareMessage(said)}
+                    onQuote={() => quoteIntoComposer(said)}
                     onOpen={opener(said)}
                     preview={previews(said)}
                     onCreateBoardCard={anonymous ? undefined : () => createBoardCardFromTurn(said)}
@@ -4894,6 +5250,11 @@ function Thread({
             emptyOpen();
           }
         }}
+      />
+      <ShareDialog
+        thread={open}
+        open={shareDialogOpen}
+        onOpenChange={setShareDialogOpen}
       />
       <Upgrade ask={ask} onClose={() => setAsk(null)} />
       {again.dialog}

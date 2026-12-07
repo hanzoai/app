@@ -39,6 +39,7 @@ export function Toggle({
       aria-expanded={open}
       {...(tooltip ? {} : ({ title: name } as object))}
       data-tauri-drag-region="false"
+      data-no-drag="true"
       onClick={() => {
         setShown(false)
         onPress()

@@ -92,6 +92,13 @@ function held(): Promise<Record<string, unknown> | null> {
   return read.doc
 }
 
+const TRANSIENT_STATUSES = new Set([502, 503, 504])
+const RETRY_DELAY_MS = 350
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 /** One key written to the account; a signed-out page keeps it in this browser only. */
 export function send(patch: Record<string, unknown>): void {
   const auth = scope()
@@ -104,12 +111,20 @@ export function send(patch: Record<string, unknown>): void {
     const was = read.doc
     read = { auth: key, doc: was.then((doc) => ({ ...(doc ?? {}), ...patch })) }
   }
-  void fetch(`${api()}/v1/pref`, {
+  const url = `${api()}/v1/pref`
+  const init: RequestInit = {
     method: 'PATCH',
     keepalive: true,
     headers: { ...auth, 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
-  }).catch(() => {})
+  }
+  void fetch(url, init)
+    .then(async (res) => {
+      if (!TRANSIENT_STATUSES.has(res.status)) return
+      await wait(RETRY_DELAY_MS)
+      await fetch(url, init).catch(() => {})
+    })
+    .catch(() => {})
 }
 
 function local<T>(key: string, initial: T): T {
