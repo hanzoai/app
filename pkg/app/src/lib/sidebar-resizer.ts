@@ -15,7 +15,7 @@ export function clampSidebarSpan(raw: number): number {
 export function readSidebarSpan(): number {
   try {
     if (typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem(SIDEBAR_SPAN_KEY) ?? localStorage.getItem(APP_COLUMN_SPAN_KEY)
+      const saved = localStorage.getItem(APP_COLUMN_SPAN_KEY) ?? localStorage.getItem(SIDEBAR_SPAN_KEY)
       if (saved != null) {
         const parsed = Number(saved)
         if (Number.isFinite(parsed) && parsed >= MIN_SIDEBAR_SPAN && parsed <= MAX_SIDEBAR_SPAN) {
@@ -45,10 +45,13 @@ export function saveSidebarSpan(span: number): number {
 export function applySidebarSpanToElement(col: HTMLElement, span: number): void {
   const clamped = clampSidebarSpan(span)
   col.style.setProperty('--span', `${clamped}px`)
-  col.style.width = `${clamped}px`
-  col.style.maxWidth = `${clamped}px`
+  col.style.width = 'var(--span)'
+  col.style.maxWidth = 'var(--span)'
   const win = col.closest('[data-slot="window"]') as HTMLElement | null
   win?.style.setProperty('--app-sidebar-span', `${clamped}px`)
+  if (typeof document !== 'undefined') {
+    document.documentElement?.style.setProperty('--app-sidebar-span', `${clamped}px`)
+  }
 }
 
 export function triggerSidebarToggle(root: ParentNode = document): boolean {
@@ -81,6 +84,35 @@ export function attachSidebarResizers(root: ParentNode = document): () => void {
 
     const currentSpan = readSidebarSpan()
     applySidebarSpanToElement(col, currentSpan)
+
+    const nativeGutter = col.parentElement?.querySelector(
+      '[role="separator"][aria-label="Resize sidebar"]:not([data-slot="sidebar-resizer"])',
+    )
+    if (nativeGutter) {
+      const ro =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(() => {
+              const w = Math.round(col.getBoundingClientRect().width)
+              if (w >= MIN_SIDEBAR_SPAN && w <= MAX_SIDEBAR_SPAN) {
+                const win = col.closest('[data-slot="window"]') as HTMLElement | null
+                win?.style.setProperty('--app-sidebar-span', `${w}px`)
+                if (typeof document !== 'undefined') {
+                  document.documentElement?.style.setProperty('--app-sidebar-span', `${w}px`)
+                }
+                try {
+                  if (typeof localStorage !== 'undefined') {
+                    localStorage.setItem(SIDEBAR_SPAN_KEY, String(w))
+                  }
+                } catch {
+                  // ignore storage errors
+                }
+              }
+            })
+          : null
+      ro?.observe(col)
+      cleanups.set(col, () => ro?.disconnect())
+      return
+    }
 
     let handle = col.querySelector<HTMLDivElement>(':scope > [data-slot="sidebar-resizer"]')
     if (!handle) {
