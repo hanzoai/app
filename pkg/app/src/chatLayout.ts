@@ -112,20 +112,20 @@ export const CHAT_COMPOSER_CSS = `
   text-overflow: ellipsis;
 }
 
-/* 3. Monochrome Stop button — white bg + dark square in dark mode, dark bg + white square in light mode (NEVER red) */
+/* 3. Monochrome Stop button — inverted foreground/background tokens in both dark & light themes (NEVER red) */
 [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"],
 [data-slot="talk"][data-busy="true"] [data-slot="composer-send"],
 [data-slot="composer-send"][aria-label="Stop"] {
-  background-color: #ffffff !important;
-  color: #0a0a0a !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background-color: var(--foreground) !important;
+  color: var(--background) !important;
+  border: 1px solid var(--border) !important;
 }
 
 [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"]:hover,
 [data-slot="talk"][data-busy="true"] [data-slot="composer-send"]:hover,
 [data-slot="composer-send"][aria-label="Stop"]:hover {
-  background-color: #e5e5e5 !important;
-  opacity: 1 !important;
+  background-color: var(--foreground) !important;
+  opacity: 0.88 !important;
 }
 
 [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"] svg,
@@ -134,59 +134,9 @@ export const CHAT_COMPOSER_CSS = `
 [data-slot="talk"][data-busy="true"] [data-slot="composer-send"] svg rect,
 [data-slot="composer-send"][aria-label="Stop"] svg,
 [data-slot="composer-send"][aria-label="Stop"] svg rect {
-  color: #0a0a0a !important;
-  fill: #0a0a0a !important;
-  stroke: #0a0a0a !important;
-}
-
-html.light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"],
-html.t_light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"],
-[data-theme="light"] [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"],
-html.light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"],
-html.t_light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"],
-[data-theme="light"] [data-slot="talk"][data-busy="true"] [data-slot="composer-send"],
-html.light [data-slot="composer-send"][aria-label="Stop"],
-html.t_light [data-slot="composer-send"][aria-label="Stop"],
-[data-theme="light"] [data-slot="composer-send"][aria-label="Stop"] {
-  background-color: #0a0a0a !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(10, 10, 10, 0.16) !important;
-}
-
-html.light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"]:hover,
-html.t_light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"]:hover,
-[data-theme="light"] [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"]:hover,
-html.light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"]:hover,
-html.t_light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"]:hover,
-[data-theme="light"] [data-slot="talk"][data-busy="true"] [data-slot="composer-send"]:hover,
-html.light [data-slot="composer-send"][aria-label="Stop"]:hover,
-html.t_light [data-slot="composer-send"][aria-label="Stop"]:hover,
-[data-theme="light"] [data-slot="composer-send"][aria-label="Stop"]:hover {
-  background-color: #262626 !important;
-  opacity: 1 !important;
-}
-
-html.light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"] svg,
-html.light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"] svg rect,
-html.t_light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"] svg,
-html.t_light [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"] svg rect,
-[data-theme="light"] [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"] svg,
-[data-theme="light"] [data-slot="composer-shell"][data-busy="true"] [data-slot="composer-send"] svg rect,
-html.light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"] svg,
-html.light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"] svg rect,
-html.t_light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"] svg,
-html.t_light [data-slot="talk"][data-busy="true"] [data-slot="composer-send"] svg rect,
-[data-theme="light"] [data-slot="talk"][data-busy="true"] [data-slot="composer-send"] svg,
-[data-theme="light"] [data-slot="talk"][data-busy="true"] [data-slot="composer-send"] svg rect,
-html.light [data-slot="composer-send"][aria-label="Stop"] svg,
-html.light [data-slot="composer-send"][aria-label="Stop"] svg rect,
-html.t_light [data-slot="composer-send"][aria-label="Stop"] svg,
-html.t_light [data-slot="composer-send"][aria-label="Stop"] svg rect,
-[data-theme="light"] [data-slot="composer-send"][aria-label="Stop"] svg,
-[data-theme="light"] [data-slot="composer-send"][aria-label="Stop"] svg rect {
-  color: #ffffff !important;
-  fill: #ffffff !important;
-  stroke: #ffffff !important;
+  color: var(--background) !important;
+  fill: var(--background) !important;
+  stroke: var(--background) !important;
 }
 
 /* 4. Non-layout-shifting hover reveal for message & per-block actions */
