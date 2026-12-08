@@ -17,6 +17,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { CatalogAppIcon } from '../CatalogAppIcon'
+import { ResearchBriefingPanels } from './ResearchBriefingPanels'
 import {
   classifyVerdict,
   verdictLabel,
@@ -181,6 +182,14 @@ export function OverviewTab({
           () => onNavigateTab('machines'),
         )}
       </XStack>
+
+      {/* Executive Research Briefing: 2x2 KPIs, Before/After Bars, Ledger Table & Release Gates */}
+      <ResearchBriefingPanels
+        summary={summary}
+        experiments={experiments}
+        onNavigateTab={onNavigateTab}
+        onInspectExperiment={onInspectExperiment}
+      />
 
       {/* Quick-Jump Actions */}
       <XStack

@@ -362,4 +362,81 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
       'No recorded evolution runs yet',
     )
   })
+
+  test('renders executive 2x2 KPI briefing, before/after comparison bars, canonical ledger table, and release gates from live /v1/research records', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/v1/research/experiments') && !url.includes('/versions')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: 'ablation:router-exp:routing-intervention',
+                kind: 'ablation',
+                subject: 'router-exp',
+                task: 'routing-intervention',
+                metric: 'recall_pct',
+                value: 80,
+                n: 20,
+                visibility: 'private',
+                publishable: false,
+                trainable: false,
+                ts: 1796720000,
+                meta: {
+                  verdict: 'proven',
+                  evidence_tier: 'exploratory',
+                  conclusion: 'Pass-specific routing lifted autonomous retrieval',
+                  before_after: [
+                    { label: 'Single-fact recall', before: 70, after: 80, unit: '%' },
+                    { label: 'Two-hop composition', before: 20, after: 40, unit: '%' },
+                  ],
+                },
+              },
+              {
+                id: 'policy-eval:release-gates:confirmatory-scope',
+                kind: 'policy-eval',
+                subject: 'release-gates',
+                task: 'confirmatory-scope',
+                metric: 'gates_passed',
+                value: 0,
+                n: 0,
+                n_total: 2,
+                visibility: 'private',
+                publishable: false,
+                trainable: false,
+                ts: 1796720100,
+                meta: {
+                  verdict: 'inconclusive',
+                  evidence_tier: 'exploratory_feasibility_audit',
+                  note: 'Exploratory feasibility only; confirmatory gates pending',
+                  confirmatory_gates_required: [
+                    'Held-out factual recall >= 95%',
+                    'Autonomous multi-hop reasoning >= 90%',
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    }) as typeof fetch
+
+    at = await mount()
+    await at.draw(createElement(Science, { desktopHint: false }))
+    await new Promise((r) => setTimeout(r, 120))
+
+    expect(document.querySelector('[data-slot="science-briefing"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="briefing-kpi-grid"]')).not.toBeNull()
+    const bars = document.querySelector('[data-slot="briefing-comparison-bars"]')
+    expect(bars?.textContent).toContain('Single-fact recall')
+    expect(bars?.textContent).toContain('70%')
+    expect(bars?.textContent).toContain('80%')
+    const table = document.querySelector('[data-slot="briefing-ledger-table"]')
+    expect(table?.textContent).toContain('router-exp')
+    const gates = document.querySelector('[data-slot="briefing-release-gates"]')
+    expect(gates?.textContent).toContain('0/2 qualified')
+    expect(gates?.textContent).toContain('Held-out factual recall')
+  })
 })
