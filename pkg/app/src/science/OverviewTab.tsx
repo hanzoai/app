@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   Sparkles,
 } from 'lucide-react'
+import { ResearchVelocity } from './ResearchVelocity'
 import { CatalogAppIcon } from '../CatalogAppIcon'
 import {
   classifyVerdict,
@@ -129,6 +130,8 @@ export function OverviewTab({
           {t('Training Nodes')}
         </Button>
       </XStack>
+
+      <ResearchVelocity experiments={experiments} />
 
       {/* Live Metrics Band */}
       <XStack gap="$3" flexWrap="wrap">
