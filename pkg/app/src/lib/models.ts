@@ -2,9 +2,18 @@
  * What a provider and a model are CALLED — the few naming rules the apps draw
  * with. The catalogue itself (prices, contexts, the serving list) is the host's.
  */
+import { getZen7Variant, ZEN7_LOCAL_CATALOG, type LocalZen7Variant, type Zen7VariantId } from './local'
 import { getOrgAndSlug } from './path'
 
 export { canonicalOrg, getOrgAndSlug, modelPagePath } from './path'
+export { getZen7Variant, ZEN7_LOCAL_CATALOG } from './local'
+export type { LocalZen7Variant, Zen7VariantId } from './local'
+
+export const LOCAL_ZEN7_MODEL_IDS: readonly Zen7VariantId[] = ZEN7_LOCAL_CATALOG.map((v) => v.id)
+
+export function isZen7ModelId(id: string): boolean {
+  return getZen7Variant(id) !== undefined
+}
 
 /** The two fields naming needs. */
 export interface ModelData {
@@ -15,6 +24,7 @@ export interface ModelData {
 // Map org slug → display name
 export const ORG_DISPLAY_NAMES: Record<string, string> = {
   hanzo: 'Hanzo',
+  zenlm: 'Hanzo Zen',
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   google: 'Google',
@@ -108,6 +118,8 @@ export function modelName(model: Pick<ModelData, 'id' | 'name'>): string {
   if (model.name && model.name !== model.id) {
     return model.name.replace(/^[A-Za-z0-9.\-() ]{1,18}:\s+/, '')
   }
+  const zen7 = getZen7Variant(model.id)
+  if (zen7) return zen7.name
   return getOrgAndSlug(model.id)
     .slug.split('-')
     .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : word))

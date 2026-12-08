@@ -53,6 +53,7 @@ import {
   formatBytes,
   getHanzodUrl,
   loadNodeModel,
+  rollbackNodeModel,
   setHanzodUrl,
   startNodePull,
   streamNodeChat,
@@ -263,6 +264,19 @@ describe('localNode universal hanzod client', () => {
 
     const unloaded = await unloadNodeModel('zen-eco-3b-agent', { fetchImpl: mockFetch })
     expect(unloaded.ok).toBe(true)
+  })
+
+  test('rollbackNodeModel posts atomic rollback request to /v1/engine/rollback', async () => {
+    const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/v1/engine/rollback') && init?.method === 'POST') {
+        return jsonResponse({ active: 'zen7', previous: 'zen7-mini' })
+      }
+      return jsonResponse({}, 404)
+    }) as unknown as typeof fetch
+
+    const rolled = await rollbackNodeModel('zen7', { fetchImpl: mockFetch })
+    expect(rolled.ok).toBe(true)
+    expect(rolled.data).toEqual({ active: 'zen7', previous: 'zen7-mini' })
   })
 
   test('streamNodeChat streams SSE deltas, usage, done, and handles offline cleanly', async () => {
@@ -481,6 +495,82 @@ describe('LocalNodePanel shared monochrome UI', () => {
     expect(host.querySelector('[data-slot="local-node-panel-offline"]')).not.toBeNull()
     expect(host.textContent).toContain('Local node offline')
     expect(host.textContent).toContain('http://127.0.0.1:3690')
+
+    act(() => root.unmount())
+  })
+
+  test('renders unified Zen 7 4-variant catalog with Private Alpha Cyber gate, quant badges, and rollback', async () => {
+    const calls: Array<{ url: string; method: string; body?: string }> = []
+    const mockFetch = vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      const body = typeof init?.body === 'string' ? init.body : undefined
+      calls.push({ url, method, body })
+
+      if (url.endsWith('/v1/engine/status')) {
+        return jsonResponse({
+          status: 'running',
+          engine_running: true,
+          active_runtime: 'hanzo-engine',
+          default_runtime: 'hanzo-engine',
+          active_model: 'zen7',
+          memory_bytes: 68_719_476_736,
+          runtimes: [],
+        })
+      }
+      if (url.endsWith('/v1/engine/runtimes')) return jsonResponse({ default_runtime: 'hanzo-engine', runtimes: [] })
+      if (url.endsWith('/v1/engine/models')) {
+        return jsonResponse({
+          data: [
+            { id: 'zen7', repo: 'zenlm/zen7', format: 'afq', quantization: 'AFQ8', size_bytes: 38_000_000_000, source: 'catalog', runtime: 'hanzo-engine', loaded: true },
+          ],
+        })
+      }
+      if (url.endsWith('/v1/engine/pulls') && method === 'GET') return jsonResponse({ pulls: [] })
+      if (url.endsWith('/v1/engine/pulls') && method === 'POST') return jsonResponse({ repo: 'zenlm/zen7-coder', state: 'pulling', done: 0, total: 14_000_000_000 })
+      if (url.endsWith('/v1/engine/rollback') && method === 'POST') return jsonResponse({ active: 'zen7', previous: 'zen7-mini' })
+      return jsonResponse({}, 404)
+    }) as unknown as typeof fetch
+
+    const root = createRoot(host)
+    act(() => {
+      root.render(
+        createElement(LocalNodePanel, {
+          baseUrl: 'http://127.0.0.1:3690',
+          pollIntervalMs: 0,
+          fetchImpl: mockFetch,
+          accelerator: 'metal',
+          authorizedCyber: false,
+        }),
+      )
+    })
+    await flushUi()
+
+    const items = host.querySelectorAll('[data-slot="local-node-panel-zen7-item"]')
+    expect(items).toHaveLength(4)
+    expect(host.textContent).toContain('Zen 7')
+    expect(host.textContent).toContain('Zen 7 Mini')
+    expect(host.textContent).toContain('Zen 7 Coder')
+    expect(host.textContent).toContain('Zen 7 Cyber')
+    expect(host.textContent).toContain('Private Alpha · Kai/Nio')
+    expect(host.textContent).toContain('Neural Memory · ZMDB v2')
+    expect(host.textContent).toContain('Adaptive MTP-2 · DFlash2 opt-in')
+    expect(host.textContent).toContain('SHA-256 Rollback')
+    expect(host.textContent).toContain('Streaming Reasoning')
+    expect(host.textContent).toContain('Tool Calling')
+
+    const cyberItem = host.querySelector('[data-variant-id="zen7-cyber"]')
+    expect(cyberItem?.getAttribute('data-authorized-only')).toBe('true')
+    expect(cyberItem?.getAttribute('data-locked')).toBe('true')
+    const cyberPull = cyberItem?.querySelector('[data-slot="local-node-panel-zen7-pull"]') as HTMLButtonElement
+    expect(cyberPull.disabled).toBe(true)
+
+    const rollbackBtn = host.querySelector('[data-slot="local-node-panel-zen7-rollback"]') as HTMLButtonElement
+    expect(rollbackBtn).not.toBeNull()
+    act(() => {
+      rollbackBtn.click()
+    })
+    await flushUi()
+    expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/v1/engine/rollback'))).toBe(true)
 
     act(() => root.unmount())
   })

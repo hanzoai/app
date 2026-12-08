@@ -71,3 +71,337 @@ export function conversation(held: ReadonlyArray<{ role: string; content?: unkno
   }
   return [...said, { role: 'user', content: attached.length ? [{ type: 'text', text: question }, ...attached] : question }]
 }
+
+// ---------------------------------------------------------------------------
+// Unified Local Private AI — Zen 7 4-Variant Model Registry
+// ---------------------------------------------------------------------------
+
+const GIB = 1024 * 1024 * 1024
+
+export type Zen7VariantId = 'zen7' | 'zen7-mini' | 'zen7-coder' | 'zen7-cyber'
+
+export type LocalAccelerator = 'metal' | 'cuda' | 'rocm' | 'cpu'
+
+export type Zen7ReleaseStage = 'ga' | 'private-alpha'
+
+export interface LocalQuantTier {
+  quantization: string
+  format: 'gguf' | 'afq'
+  minMemoryBytes: number
+  estimatedMemoryBytes: number
+  accelerators: readonly LocalAccelerator[]
+  label: string
+}
+
+export interface LocalSpeculativeConfig {
+  defaultMode: 'adaptive-mtp'
+  drafterRevision: 'e45bb9529'
+  mtpDepth: 2
+  adaptiveGuard: boolean
+  dflash2OptIn: boolean
+  dflash2BlockSize: number
+  statusLabel: string
+}
+
+export interface LocalNeuralMemoryConfig {
+  format: 'ZMDB v2'
+  formatVersion: 2
+  persistent: boolean
+  privateLocalOnly: boolean
+  namespacePrefix: string
+  failClosedNamespace: boolean
+  sha256Verified: boolean
+  indicatorLabel: string
+}
+
+export interface LocalRolloutPolicy {
+  sha256RevisionPinned: boolean
+  revisionPinAlgorithm: 'sha256'
+  atomicUpgrade: boolean
+  rollbackSupported: boolean
+  channel: 'stable' | 'private-alpha'
+}
+
+export interface LocalModelCapabilities {
+  streamingReasoning: boolean
+  toolCalling: boolean
+}
+
+export interface LocalZen7Variant {
+  id: Zen7VariantId
+  name: string
+  repo: string
+  family: 'zen7'
+  summary: string
+  releaseStage: Zen7ReleaseStage
+  authorizedOnly: boolean
+  policyEngine?: 'kai/nio'
+  capabilities: LocalModelCapabilities
+  neuralMemory: LocalNeuralMemoryConfig
+  speculative: LocalSpeculativeConfig
+  rollout: LocalRolloutPolicy
+  quantTiers: readonly LocalQuantTier[]
+  defaultQuantization: string
+}
+
+const DEFAULT_SPECULATIVE: LocalSpeculativeConfig = {
+  defaultMode: 'adaptive-mtp',
+  drafterRevision: 'e45bb9529',
+  mtpDepth: 2,
+  adaptiveGuard: true,
+  dflash2OptIn: true,
+  dflash2BlockSize: 8,
+  statusLabel: 'Adaptive MTP-2 · DFlash2 opt-in',
+}
+
+const STANDARD_QUANT_TIERS: readonly LocalQuantTier[] = [
+  {
+    quantization: 'PQ2_0',
+    format: 'gguf',
+    minMemoryBytes: 12 * GIB,
+    estimatedMemoryBytes: 10 * GIB,
+    accelerators: ['metal', 'cuda', 'rocm', 'cpu'],
+    label: 'PQ2_0 (12 GB+)',
+  },
+  {
+    quantization: 'Q4_K_M',
+    format: 'gguf',
+    minMemoryBytes: 16 * GIB,
+    estimatedMemoryBytes: 14 * GIB,
+    accelerators: ['metal', 'cuda', 'rocm', 'cpu'],
+    label: 'Q4_K_M (16 GB+)',
+  },
+  {
+    quantization: 'AFQ4',
+    format: 'afq',
+    minMemoryBytes: 24 * GIB,
+    estimatedMemoryBytes: 20 * GIB,
+    accelerators: ['metal'],
+    label: 'AFQ4 Metal (24 GB+)',
+  },
+  {
+    quantization: 'Q5_K_M',
+    format: 'gguf',
+    minMemoryBytes: 24 * GIB,
+    estimatedMemoryBytes: 21 * GIB,
+    accelerators: ['cuda', 'rocm', 'metal', 'cpu'],
+    label: 'Q5_K_M (24 GB+)',
+  },
+  {
+    quantization: 'AFQ8',
+    format: 'afq',
+    minMemoryBytes: 48 * GIB,
+    estimatedMemoryBytes: 38 * GIB,
+    accelerators: ['metal'],
+    label: 'AFQ8 Metal (48 GB+)',
+  },
+  {
+    quantization: 'Q8_0',
+    format: 'gguf',
+    minMemoryBytes: 48 * GIB,
+    estimatedMemoryBytes: 40 * GIB,
+    accelerators: ['cuda', 'rocm', 'metal', 'cpu'],
+    label: 'Q8_0 (48 GB+)',
+  },
+]
+
+const MINI_QUANT_TIERS: readonly LocalQuantTier[] = [
+  {
+    quantization: 'PQ2_0',
+    format: 'gguf',
+    minMemoryBytes: 4 * GIB,
+    estimatedMemoryBytes: 3 * GIB,
+    accelerators: ['metal', 'cuda', 'rocm', 'cpu'],
+    label: 'PQ2_0 (4 GB+)',
+  },
+  {
+    quantization: 'Q4_K_M',
+    format: 'gguf',
+    minMemoryBytes: 8 * GIB,
+    estimatedMemoryBytes: 6 * GIB,
+    accelerators: ['metal', 'cuda', 'rocm', 'cpu'],
+    label: 'Q4_K_M (8 GB+)',
+  },
+  {
+    quantization: 'AFQ4',
+    format: 'afq',
+    minMemoryBytes: 12 * GIB,
+    estimatedMemoryBytes: 9 * GIB,
+    accelerators: ['metal'],
+    label: 'AFQ4 Metal (12 GB+)',
+  },
+  {
+    quantization: 'Q8_0',
+    format: 'gguf',
+    minMemoryBytes: 16 * GIB,
+    estimatedMemoryBytes: 12 * GIB,
+    accelerators: ['metal', 'cuda', 'rocm', 'cpu'],
+    label: 'Q8_0 (16 GB+)',
+  },
+]
+
+function makeNeuralMemory(namespacePrefix: string): LocalNeuralMemoryConfig {
+  return {
+    format: 'ZMDB v2',
+    formatVersion: 2,
+    persistent: true,
+    privateLocalOnly: true,
+    namespacePrefix,
+    failClosedNamespace: true,
+    sha256Verified: true,
+    indicatorLabel: 'Neural Memory · ZMDB v2',
+  }
+}
+
+/**
+ * Canonical 4-variant Zen 7 catalog for Local Private AI across Web, Desktop, and CLI.
+ */
+export const ZEN7_LOCAL_CATALOG: readonly LocalZen7Variant[] = [
+  {
+    id: 'zen7',
+    name: 'Zen 7',
+    repo: 'zenlm/zen7',
+    family: 'zen7',
+    summary: 'Flagship Local Private AI model with streaming reasoning, native tool calling, and persistent Neural Memory.',
+    releaseStage: 'ga',
+    authorizedOnly: false,
+    capabilities: { streamingReasoning: true, toolCalling: true },
+    neuralMemory: makeNeuralMemory('zen7/general'),
+    speculative: DEFAULT_SPECULATIVE,
+    rollout: {
+      sha256RevisionPinned: true,
+      revisionPinAlgorithm: 'sha256',
+      atomicUpgrade: true,
+      rollbackSupported: true,
+      channel: 'stable',
+    },
+    quantTiers: STANDARD_QUANT_TIERS,
+    defaultQuantization: 'Q4_K_M',
+  },
+  {
+    id: 'zen7-mini',
+    name: 'Zen 7 Mini',
+    repo: 'zenlm/zen7-mini',
+    family: 'zen7',
+    summary: 'Compact Local Private AI model tuned for laptops and constrained RAM/VRAM budgets.',
+    releaseStage: 'ga',
+    authorizedOnly: false,
+    capabilities: { streamingReasoning: true, toolCalling: true },
+    neuralMemory: makeNeuralMemory('zen7/mini'),
+    speculative: DEFAULT_SPECULATIVE,
+    rollout: {
+      sha256RevisionPinned: true,
+      revisionPinAlgorithm: 'sha256',
+      atomicUpgrade: true,
+      rollbackSupported: true,
+      channel: 'stable',
+    },
+    quantTiers: MINI_QUANT_TIERS,
+    defaultQuantization: 'Q4_K_M',
+  },
+  {
+    id: 'zen7-coder',
+    name: 'Zen 7 Coder',
+    repo: 'zenlm/zen7-coder',
+    family: 'zen7',
+    summary: 'Code-specialized Local Private AI model for local software engineering, refactoring, and repository tool calling.',
+    releaseStage: 'ga',
+    authorizedOnly: false,
+    capabilities: { streamingReasoning: true, toolCalling: true },
+    neuralMemory: makeNeuralMemory('zen7/coder'),
+    speculative: DEFAULT_SPECULATIVE,
+    rollout: {
+      sha256RevisionPinned: true,
+      revisionPinAlgorithm: 'sha256',
+      atomicUpgrade: true,
+      rollbackSupported: true,
+      channel: 'stable',
+    },
+    quantTiers: STANDARD_QUANT_TIERS,
+    defaultQuantization: 'Q4_K_M',
+  },
+  {
+    id: 'zen7-cyber',
+    name: 'Zen 7 Cyber',
+    repo: 'zenlm/zen7-cyber',
+    family: 'zen7',
+    summary: 'Private Alpha defensive security engineering model gated by Kai/Nio policy enforcement.',
+    releaseStage: 'private-alpha',
+    authorizedOnly: true,
+    policyEngine: 'kai/nio',
+    capabilities: { streamingReasoning: true, toolCalling: true },
+    neuralMemory: makeNeuralMemory('zen7/cyber-restricted'),
+    speculative: DEFAULT_SPECULATIVE,
+    rollout: {
+      sha256RevisionPinned: true,
+      revisionPinAlgorithm: 'sha256',
+      atomicUpgrade: true,
+      rollbackSupported: true,
+      channel: 'private-alpha',
+    },
+    quantTiers: STANDARD_QUANT_TIERS,
+    defaultQuantization: 'Q4_K_M',
+  },
+] as const
+
+/** Look up a Zen 7 Local Private AI variant by id or repo slug (e.g. `zen7`, `zenlm/zen7-coder`). */
+export function getZen7Variant(id: string): LocalZen7Variant | undefined {
+  const normalized = id.trim().toLowerCase().replace(/^zenlm\//, '').replace(/^zen:/, '')
+  return ZEN7_LOCAL_CATALOG.find((v) => v.id === normalized)
+}
+
+/** Fail-closed authorization check for gated Private Alpha variants such as `zen7-cyber`. */
+export function canAccessZen7Variant(variant: LocalZen7Variant, authorized = false): boolean {
+  return !variant.authorizedOnly || authorized
+}
+
+/**
+ * Recommend the highest-fidelity quantization tier that fits `memoryBytes` on the target accelerator.
+ * Returns `null` when available memory is below the smallest supported tier.
+ */
+export function recommendLocalQuant(
+  variant: LocalZen7Variant,
+  memoryBytes: number,
+  accelerator: LocalAccelerator = 'metal',
+): LocalQuantTier | null {
+  if (!Number.isFinite(memoryBytes) || memoryBytes <= 0) return null
+  const eligible = variant.quantTiers.filter(
+    (tier) => tier.minMemoryBytes <= memoryBytes && tier.accelerators.includes(accelerator),
+  )
+  if (eligible.length === 0) return null
+  eligible.sort((a, b) => {
+    if (b.minMemoryBytes !== a.minMemoryBytes) return b.minMemoryBytes - a.minMemoryBytes
+    if (accelerator === 'metal') {
+      if (a.format === 'afq' && b.format !== 'afq') return -1
+      if (b.format === 'afq' && a.format !== 'afq') return 1
+    }
+    return b.estimatedMemoryBytes - a.estimatedMemoryBytes
+  })
+  return eligible[0]
+}
+
+export interface HardwareVariantRecommendation {
+  variant: LocalZen7Variant
+  recommendedQuant: LocalQuantTier | null
+  fits: boolean
+  accessible: boolean
+}
+
+/** Evaluate all Zen 7 variants against a machine's memory budget and accelerator backend. */
+export function selectZen7VariantsForHardware(
+  memoryBytes: number,
+  accelerator: LocalAccelerator = 'metal',
+  options: { includePrivateAlpha?: boolean; authorizedCyber?: boolean } = {},
+): HardwareVariantRecommendation[] {
+  const includePrivateAlpha = options.includePrivateAlpha ?? true
+  const authorizedCyber = options.authorizedCyber ?? false
+  return ZEN7_LOCAL_CATALOG.filter((v) => includePrivateAlpha || v.releaseStage !== 'private-alpha').map((variant) => {
+    const recommendedQuant = recommendLocalQuant(variant, memoryBytes, accelerator)
+    return {
+      variant,
+      recommendedQuant,
+      fits: recommendedQuant !== null,
+      accessible: canAccessZen7Variant(variant, authorizedCyber),
+    }
+  })
+}

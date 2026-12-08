@@ -742,6 +742,34 @@ export async function unloadNodeModel(
   return { ok: res.ok, online: res.online, status: res.status, data: res.json, error: res.error }
 }
 
+/** Atomically roll back to the previous SHA-256 pinned Zen model on `hanzod` (`POST /v1/engine/rollback`). */
+export async function rollbackNodeModel(
+  modelId?: string,
+  opts: NodeRequestOptions = {},
+): Promise<NodeActionResult<{ active?: string; previous?: string }>> {
+  const cleaned = modelId?.trim()
+  const payload = cleaned ? { model: cleaned, id: cleaned } : {}
+  const res = await requestJson(
+    '/v1/engine/rollback',
+    { method: 'POST', body: JSON.stringify(payload) },
+    opts,
+    LOAD_TIMEOUT_MS,
+  )
+  if (!res.ok) {
+    return { ok: false, online: res.online, status: res.status, error: res.error }
+  }
+  const body = (res.json && typeof res.json === 'object' ? res.json : {}) as Record<string, unknown>
+  return {
+    ok: true,
+    online: true,
+    status: res.status,
+    data: {
+      active: toStringOrNull(body.active) || undefined,
+      previous: toStringOrNull(body.previous) || undefined,
+    },
+  }
+}
+
 /**
  * Stream OpenAI-compatible chat completions from `hanzod` (`POST /v1/chat/completions`).
  * Gracefully yields `{ type: 'error', offline }` on network/HTTP failures instead of throwing.

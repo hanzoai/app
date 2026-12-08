@@ -1,8 +1,13 @@
 'use client'
 
 import { Box, Button, Input, Text, XStack, YStack } from '@hanzo/ui'
-import { Cpu, Download, HardDrive, MessageSquare, Play, RefreshCw, Square, X } from 'lucide-react'
+import { Cpu, Download, HardDrive, MessageSquare, Play, RefreshCw, RotateCcw, ShieldCheck, Square, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  buildLocalZen7PickerEntries,
+  type LocalModelPickerEntry,
+} from './lib/model-picker'
+import { type LocalAccelerator } from './lib/local'
 import {
   CANONICAL_NODE_RUNTIMES,
   cancelNodePull,
@@ -13,6 +18,7 @@ import {
   formatBytes,
   getHanzodUrl,
   loadNodeModel,
+  rollbackNodeModel,
   startNodePull,
   unloadNodeModel,
   type NodeModel,
@@ -36,6 +42,10 @@ export interface LocalNodePanelProps {
   fetchImpl?: typeof fetch
   /** Optional `data-slot` override. */
   dataSlot?: string
+  /** Hardware accelerator override for Zen 7 quantization recommendations (defaults to `metal`). */
+  accelerator?: LocalAccelerator
+  /** Whether the signed-in operator holds Kai/Nio authorization for Private Alpha Zen 7 Cyber. */
+  authorizedCyber?: boolean
 }
 
 interface DisplayRuntime {
@@ -124,6 +134,8 @@ export function LocalNodePanel({
   onModelLoaded,
   fetchImpl,
   dataSlot = 'local-node-panel',
+  accelerator = 'metal',
+  authorizedCyber = false,
 }: LocalNodePanelProps) {
   const resolvedUrl = useMemo(() => getHanzodUrl(baseUrl), [baseUrl])
   const [status, setStatus] = useState<NodeStatus | null>(null)
@@ -137,6 +149,7 @@ export function LocalNodePanel({
   const [pullSubmitting, setPullSubmitting] = useState<boolean>(false)
   const [busyModelId, setBusyModelId] = useState<string | null>(null)
   const [busyCancelRepo, setBusyCancelRepo] = useState<string | null>(null)
+  const [busyRollbackId, setBusyRollbackId] = useState<string | null>(null)
   const [selectedChatModel, setSelectedChatModel] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -270,6 +283,74 @@ export function LocalNodePanel({
       onUseInChat?.(model)
     },
     [onUseInChat],
+  )
+
+  const hardwareMemoryBytes = status?.memory?.available_bytes || status?.memory_bytes || 0
+
+  const installedIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const m of models) {
+      ids.add(m.id.toLowerCase())
+      if (m.repo) ids.add(m.repo.toLowerCase())
+    }
+    return ids
+  }, [models])
+
+  const zen7Entries = useMemo(
+    () =>
+      buildLocalZen7PickerEntries({
+        memoryBytes: hardwareMemoryBytes,
+        accelerator,
+        installedIds,
+        activeModelId: status?.active_model,
+        includePrivateAlpha: true,
+        authorizedCyber,
+      }),
+    [hardwareMemoryBytes, accelerator, installedIds, status?.active_model, authorizedCyber],
+  )
+
+  const handlePullZen7 = useCallback(
+    async (entry: LocalModelPickerEntry) => {
+      if (entry.locked || pullSubmitting) return
+      setPullSubmitting(true)
+      setError(null)
+      setNotice(null)
+      const res = await startNodePull(entry.repo, undefined, reqOpts)
+      if (!mountedRef.current) return
+      setPullSubmitting(false)
+      if (!res.ok) {
+        setError(res.error || `Failed to pull ${entry.name}`)
+        return
+      }
+      setNotice(`Queued ${entry.name} (${entry.recommendedQuant?.quantization ?? entry.variant.defaultQuantization}) on shared hanzod node`)
+      if (res.data) {
+        setPulls((prev) => mergePulls(prev, [res.data!]))
+      }
+      void refresh(true)
+    },
+    [pullSubmitting, reqOpts, refresh],
+  )
+
+  const handleRollbackZen7 = useCallback(
+    async (entry: LocalModelPickerEntry) => {
+      setBusyRollbackId(entry.id)
+      setError(null)
+      setNotice(null)
+      const res = await rollbackNodeModel(entry.id, reqOpts)
+      if (!mountedRef.current) return
+      setBusyRollbackId(null)
+      if (!res.ok) {
+        setError(res.error || `Failed to roll back ${entry.name}`)
+        return
+      }
+      setNotice(
+        res.data?.active
+          ? `Rolled back ${entry.name} to pinned revision ${res.data.active}`
+          : `Rolled back ${entry.name} to previous SHA-256 pinned revision`,
+      )
+      void refresh(true)
+    },
+    [reqOpts, refresh],
   )
 
   const pad = compact ? '$3' : '$4'
@@ -516,6 +597,125 @@ export function LocalNodePanel({
           </YStack>
         </YStack>
       ) : null}
+
+      {/* Unified Zen 7 Local Private AI Catalog (4 Variants) */}
+      <YStack gap="$1.5" data-slot={`${dataSlot}-zen7-catalog`}>
+        <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
+          <XStack items="center" gap="$1.5">
+            <ShieldCheck size={13} aria-hidden />
+            <Text fontSize="$1" fontWeight="600" color="$soft">
+              Zen 7 Local Private AI ({zen7Entries.length})
+            </Text>
+          </XStack>
+          <Text fontSize="$1" color="$soft">
+            {accelerator.toUpperCase()}
+            {hardwareMemoryBytes > 0 ? ` · ${formatBytes(hardwareMemoryBytes)} budget` : ''}
+          </Text>
+        </XStack>
+        <YStack gap="$1.5">
+          {zen7Entries.map((entry) => {
+            const isRollingBack = busyRollbackId === entry.id
+            const quantLabel = entry.recommendedQuant
+              ? `${entry.recommendedQuant.quantization} · ${entry.recommendedQuant.format.toUpperCase()}`
+              : `${entry.variant.defaultQuantization} (default)`
+            return (
+              <XStack
+                key={entry.id}
+                data-slot={`${dataSlot}-zen7-item`}
+                data-variant-id={entry.id}
+                data-release-stage={entry.releaseStage}
+                data-authorized-only={entry.authorizedOnly ? 'true' : 'false'}
+                data-locked={entry.locked ? 'true' : 'false'}
+                items="center"
+                justify="space-between"
+                gap="$2"
+                p="$2.5"
+                rounded="$3"
+                bg={entry.active ? '$raised' : 'transparent'}
+                borderWidth={1}
+                borderColor={entry.active ? 'var(--border-strong)' : '$edge'}
+                flexWrap="wrap"
+              >
+                <YStack minW={0} flex={1} gap="$1">
+                  <XStack items="center" gap="$1.5" flexWrap="wrap">
+                    <Text fontSize="$2" fontWeight="600" color="$ink" numberOfLines={1}>
+                      {entry.name}
+                    </Text>
+                    <Text fontSize="$1" color="$soft">
+                      {entry.id}
+                    </Text>
+                    {entry.releaseStage === 'private-alpha' ? (
+                      <Box
+                        data-slot={`${dataSlot}-zen7-alpha-badge`}
+                        px="$1.5"
+                        py="$0.5"
+                        rounded="$10"
+                        borderWidth={1}
+                        borderColor="var(--border-strong)"
+                        bg="$raised"
+                      >
+                        <Text fontSize="$1" fontWeight="600" color="$ink">
+                          Private Alpha · Kai/Nio
+                        </Text>
+                      </Box>
+                    ) : null}
+                    <Box px="$1.5" py="$0.5" rounded="$10" borderWidth={1} borderColor="$edge">
+                      <Text fontSize="$1" color="$ink">
+                        {quantLabel}
+                      </Text>
+                    </Box>
+                  </XStack>
+                  <XStack items="center" gap="$1" flexWrap="wrap">
+                    {entry.badges.map((badge) => (
+                      <Box
+                        key={badge}
+                        px="$1.5"
+                        py="$0.5"
+                        rounded="$2"
+                        borderWidth={1}
+                        borderColor="$edge"
+                      >
+                        <Text fontSize="$1" color="$soft">
+                          {badge}
+                        </Text>
+                      </Box>
+                    ))}
+                  </XStack>
+                </YStack>
+
+                <XStack items="center" gap="$1.5">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    data-slot={`${dataSlot}-zen7-pull`}
+                    aria-label={entry.locked ? `${entry.name} requires Kai/Nio authorization` : `Pull ${entry.name}`}
+                    disabled={entry.locked || pullSubmitting}
+                    onClick={() => void handlePullZen7(entry)}
+                  >
+                    <Download size={12} aria-hidden />
+                    <Text fontSize="$1">
+                      {entry.locked ? 'Authorized Only' : entry.installed ? 'Upgrade' : 'Pull'}
+                    </Text>
+                  </Button>
+                  {entry.installed || entry.active ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-slot={`${dataSlot}-zen7-rollback`}
+                      aria-label={`Roll back ${entry.name}`}
+                      disabled={isRollingBack || entry.locked}
+                      onClick={() => void handleRollbackZen7(entry)}
+                    >
+                      <RotateCcw size={12} aria-hidden />
+                      <Text fontSize="$1">{isRollingBack ? 'Rolling back' : 'Rollback'}</Text>
+                    </Button>
+                  ) : null}
+                </XStack>
+              </XStack>
+            )
+          })}
+        </YStack>
+      </YStack>
 
       {/* Discovered Local Models across all stores */}
       <YStack gap="$1.5" data-slot={`${dataSlot}-models`}>
