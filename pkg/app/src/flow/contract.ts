@@ -184,7 +184,7 @@ export const GAPS = {
   },
   canvasHistory: {
     control: phrase('Run history'),
-    reason: phrase('Canvas runs are held in server memory: the latest 50 for each workflow, lost when the service restarts.'),
+    reason: phrase('Canvas runs are held in server memory: the latest 50 for each workflow, in at most 1000 workflows across every organization, lost when the service restarts.'),
     issue: DURABLE,
     owner: ZACH,
   },
@@ -870,7 +870,10 @@ export interface FlowClient {
   /** Starts one real durable run now. There is no dry run (GAPS.dryRun). */
   startRun(flowId: string): Promise<Reply<DurableRun>>
   runs(filter?: { flowId?: string; limit?: number }, signal?: AbortSignal): Promise<Reply<DurableRun[]>>
-  /** Reads one run; the server refreshes an unsettled run from the engine first. */
+  /**
+   * Reads one run. The server asks the engine first only for a run that is neither settled
+   * nor waiting, and answers 200 with the stored row when the engine cannot be reached.
+   */
   run(id: string, signal?: AbortSignal): Promise<Reply<DurableRun>>
 
   // Approvals (/v1/auto/runs/{id}/resume)
