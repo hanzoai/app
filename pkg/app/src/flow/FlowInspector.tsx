@@ -315,6 +315,7 @@ export function FlowInspector({
               </Text>
             </XStack>
             <Switch
+              aria-label={t('Schedule')}
               checked={schedule.enabled}
               onCheckedChange={(enabled) =>
                 onUpdateFlow({
@@ -418,6 +419,7 @@ export function FlowInspector({
               size="sm"
               variant="ghost"
               data-slot="inspector-delete-node"
+              aria-label={t('Delete step')}
               onPress={() => onDeleteNode(selectedNode.id)}
             >
               <Trash2 size={14} aria-hidden />
@@ -727,6 +729,7 @@ export function FlowInspector({
               {t('Tool mode (feed Agent Tools port)')}
             </Text>
             <Switch
+              aria-label={t('Tool mode (feed Agent Tools port)')}
               checked={Boolean(selectedNode.config.toolMode)}
               onCheckedChange={(toolMode) => onUpdateNode(selectedNode.id, {}, { toolMode: Boolean(toolMode) })}
             />

@@ -334,7 +334,7 @@ export function Thread({
           {live && loaded && bots.length === 0 ? (
             <>
               <YStack items="center" gap={6} maxW={380}>
-                <Text render="h1" m={0} fontSize={21} lineHeight={26} fontWeight="600" letterSpacing={-0.42} color={INK} text="center">
+                <Text render="h2" m={0} fontSize={21} lineHeight={26} fontWeight="600" letterSpacing={-0.42} color={INK} text="center">
                   {t('Make your first bot')}
                 </Text>
                 <Text fontSize={14} lineHeight={20} color={DIM} text="center">

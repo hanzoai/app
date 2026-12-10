@@ -382,7 +382,7 @@ export function Science({
           <XStack items="center" gap="$3" flex={1} minW={0}>
             <CatalogAppIcon id="science" size={40} framed decorative />
             <YStack gap={2} flex={1} minW={0}>
-              <Text fontSize="$6" fontWeight="600" color="$ink" data-slot="science-title">
+              <Text render="h1" fontSize="$6" fontWeight="600" color="$ink" data-slot="science-title">
                 Hanzo Research Labs
               </Text>
               <Text fontSize="$2" color="$soft" data-slot="science-subtitle">
