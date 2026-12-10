@@ -86,7 +86,7 @@ describe('useLoad', () => {
 
   test('waits, then shows what the platform sent', async () => {
     at = await mount()
-    await at.draw(createElement(Probe, { read: async () => ({ ok: true, data: 'seven runs' }) }))
+    await at.draw(createElement(Probe, { read: async () => ({ ok: true as const, data: 'seven runs' }) }))
     expect(slot('value')!.textContent).toBe('seven runs')
   })
 
@@ -107,7 +107,7 @@ describe('useLoad', () => {
 
   test('no answer at all is a failure, never an empty success', async () => {
     at = await mount()
-    await at.draw(createElement(Probe, { read: async () => ({ ok: false, problem: { status: 0, code: '', detail: '' } }) }))
+    await at.draw(createElement(Probe, { read: async () => ({ ok: false as const, problem: { status: 0, code: '', detail: '' } }) }))
     expect(slot('flow-ops-failed')!.textContent).toContain('did not answer')
   })
 })
@@ -134,6 +134,17 @@ describe('motion and marks', () => {
     expect(slot('flow-ops-outcome')!.textContent).toContain('Unknown')
     expect(slot('flow-ops-outcome')!.textContent).toContain('MEMORY_LIMIT_EXCEEDED')
     restore()
+  })
+
+  // Lucide writes `color` straight into the SVG stroke, so a theme name such as `$ink`
+  // there is not a colour at all: the running, waiting, queued and unknown icons drew nothing.
+  test('every outcome icon is drawn in a colour a browser can paint', async () => {
+    at = await mount()
+    for (const outcome of ['queued', 'running', 'waiting', 'succeeded', 'failed', 'canceled', 'timed_out', 'skipped', 'refused', 'unknown'] as const) {
+      await at.draw(createElement(OutcomeMark, { outcome }))
+      const stroke = slot('flow-ops-outcome')!.querySelector('svg')!.getAttribute('stroke') ?? ''
+      expect(stroke, outcome).toMatch(/^(var\(--[a-z-]+\)|currentColor)$/)
+    }
   })
 
   test('a moment the platform did not report says so', async () => {

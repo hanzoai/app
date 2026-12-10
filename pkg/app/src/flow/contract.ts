@@ -152,12 +152,6 @@ export const GAPS = {
     issue: DURABLE,
     owner: ZACH,
   },
-  flowNames: {
-    control: phrase('Flow names in lists'),
-    reason: phrase('The flow list carries no name; each name is read from the flow itself.'),
-    issue: DURABLE,
-    owner: ZACH,
-  },
   canvasLink: {
     control: phrase('Open on canvas'),
     reason: phrase('A durable flow and a canvas workflow are separate records with no link between them yet.'),
@@ -515,7 +509,10 @@ export interface Job {
   status: string
   summary: string
   error: string
-  /** As the platform recorded it, or null when it recorded none. The wire states no unit. */
+  /**
+   * As the platform recorded it, or null when it recorded none. The writer documents cents
+   * (`JobTrackIn.Cost`) but no currency is stated anywhere, and flow runs never carry one.
+   */
   cost: number | null
   automation: string
   ref: string
@@ -535,7 +532,10 @@ export interface AuditEvent {
   action: string
   resource: string
   resourceId: string
-  /** success | deny | error. */
+  /**
+   * The word stored, unnormalised: request rows say success | deny | error | begun; flow
+   * events say ok | denied | error, or a run status or review verdict.
+   */
   result: string
   status: number | null
   reason: string
@@ -549,13 +549,17 @@ export interface AuditEvent {
   /** This row's hash and the one before it: the chain that shows the trail was not edited. */
   hash: string
   prevHash: string
+  /** The support operator signed in as `sub`, when one was. */
+  act: { sub: string; owner: string; name: string } | null
+  /** The actor's home organization, when it is not the one the row is in. */
+  home: string
 }
 
 export interface AuditFilter {
   action?: string
   resource?: string
   resourceId?: string
-  /** success | deny | error. */
+  /** Matched exactly against the stored word (see AuditEvent.result). */
   result?: string
   since?: string
   until?: string
@@ -806,6 +810,8 @@ function readAudit(raw: unknown): AuditEvent | null {
     requestId: str(o.requestId),
     hash: str(o.hash),
     prevHash: str(o.prevHash),
+    act: o.act && typeof o.act === 'object' ? { sub: str(obj(o.act).sub), owner: str(obj(o.act).owner), name: str(obj(o.act).name) } : null,
+    home: str(o.home),
   }
 }
 

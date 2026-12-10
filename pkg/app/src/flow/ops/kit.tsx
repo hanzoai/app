@@ -133,16 +133,16 @@ export function explain(problem: Problem, t: Say): string {
 }
 
 const OUTCOME: Record<Outcome, { icon: LucideIcon; tone: string }> = {
-  queued: { icon: Clock, tone: '$quiet' },
-  running: { icon: Loader2, tone: '$ink' },
-  waiting: { icon: Hourglass, tone: '$ink' },
+  queued: { icon: Clock, tone: 'var(--muted-foreground)' },
+  running: { icon: Loader2, tone: 'var(--foreground)' },
+  waiting: { icon: Hourglass, tone: 'var(--foreground)' },
   succeeded: { icon: CheckCircle2, tone: 'var(--state-online)' },
   failed: { icon: XCircle, tone: 'var(--state-error)' },
-  canceled: { icon: Ban, tone: '$quiet' },
+  canceled: { icon: Ban, tone: 'var(--muted-foreground)' },
   timed_out: { icon: TriangleAlert, tone: 'var(--state-error)' },
-  skipped: { icon: SkipForward, tone: '$quiet' },
+  skipped: { icon: SkipForward, tone: 'var(--muted-foreground)' },
   refused: { icon: Ban, tone: 'var(--state-error)' },
-  unknown: { icon: CircleHelp, tone: '$ink' },
+  unknown: { icon: CircleHelp, tone: 'var(--foreground)' },
 }
 
 /** An outcome, in words. */
