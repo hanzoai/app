@@ -45,8 +45,8 @@ export function saveSidebarSpan(span: number): number {
 export function applySidebarSpanToElement(col: HTMLElement, span: number): void {
   const clamped = clampSidebarSpan(span)
   col.style.setProperty('--span', `${clamped}px`)
-  col.style.width = 'var(--span)'
-  col.style.maxWidth = 'var(--span)'
+  col.style.width = `var(--span, ${clamped}px)`
+  col.style.maxWidth = `var(--span, ${clamped}px)`
   const win = col.closest('[data-slot="window"]') as HTMLElement | null
   win?.style.setProperty('--app-sidebar-span', `${clamped}px`)
   if (typeof document !== 'undefined') {
