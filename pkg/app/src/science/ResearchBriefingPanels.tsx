@@ -5,6 +5,7 @@ import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Text } from '@hanzo/ui'
 import { ArrowRight, CheckCircle2, Circle, Lock, ShieldAlert } from 'lucide-react'
+import { BAD, GOOD } from '../lib/mix'
 import {
   classifyVerdict,
   verdictLabel,
@@ -311,8 +312,7 @@ export function ResearchBriefingPanels({
               fontSize="$7"
               fontWeight="700"
               fontFamily="$mono"
-              style={{ color: summary.qualifiedWins > 0 ? '#22c55e' : undefined }}
-              color={summary.qualifiedWins > 0 ? undefined : '$ink'}
+              color={summary.qualifiedWins > 0 ? GOOD : '$ink'}
             >
               {headline.passRate}%
             </Text>
@@ -388,8 +388,7 @@ export function ResearchBriefingPanels({
               fontSize="$7"
               fontWeight="700"
               fontFamily="$mono"
-              style={{ color: summary.refutedCount > 0 || gates.passed < gates.total ? '#ef4444' : undefined }}
-              color={summary.refutedCount > 0 || gates.passed < gates.total ? undefined : '$ink'}
+              color={summary.refutedCount > 0 || gates.passed < gates.total ? BAD : '$ink'}
             >
               {summary.refutedCount}
             </Text>
@@ -434,13 +433,9 @@ export function ResearchBriefingPanels({
                       {t('Before')}
                     </Text>
                     <YStack flex={1} height={8} rounded={999} bg="$hover" overflow="hidden">
-                      <YStack
-                        height={8}
-                        rounded={999}
-                        style={{ width: `${Math.max(2, beforePct)}%`, backgroundColor: 'rgba(161, 161, 170, 0.72)' }}
-                      />
+                      <YStack height={8} width={`${Math.max(2, beforePct)}%`} rounded={999} bg="$soft" />
                     </YStack>
-                    <Text fontSize="$1" fontFamily="$mono" color="$soft" width={54} style={{ textAlign: 'right' }}>
+                    <Text fontSize="$1" fontFamily="$mono" color="$soft" width={54} text="right">
                       {item.before}{item.unit}
                     </Text>
                   </XStack>
@@ -450,13 +445,9 @@ export function ResearchBriefingPanels({
                     {item.before > 0 ? t('After') : t('Share')}
                   </Text>
                   <YStack flex={1} height={8} rounded={999} bg="$hover" overflow="hidden">
-                    <YStack
-                      height={8}
-                      rounded={999}
-                      style={{ width: `${Math.max(2, afterPct)}%`, backgroundColor: '#60a5fa' }}
-                    />
+                    <YStack height={8} width={`${Math.max(2, afterPct)}%`} rounded={999} bg="$ink" />
                   </YStack>
-                  <Text fontSize="$1" fontFamily="$mono" color="$ink" width={54} style={{ textAlign: 'right' }}>
+                  <Text fontSize="$1" fontFamily="$mono" color="$ink" width={54} text="right">
                     {item.after}{item.unit}
                   </Text>
                 </XStack>
@@ -554,15 +545,7 @@ export function ResearchBriefingPanels({
                     </Text>
                     <Text
                       fontSize="$1"
-                      style={{
-                        color:
-                          v === 'proven'
-                            ? '#22c55e'
-                            : v === 'refuted'
-                              ? '#ef4444'
-                              : undefined,
-                      }}
-                      color={v === 'proven' || v === 'refuted' ? undefined : '$quiet'}
+                      color={v === 'proven' ? GOOD : v === 'refuted' ? BAD : '$quiet'}
                       numberOfLines={1}
                     >
                       {tier ? tier.replace(/_/g, ' ') : verdictLabel(v)}
@@ -631,9 +614,9 @@ export function ResearchBriefingPanels({
             >
               <XStack items="center" gap="$2.5" flex={1} minW={0}>
                 {gate.status === 'qualified' ? (
-                  <CheckCircle2 size={15} color="#22c55e" aria-hidden />
+                  <CheckCircle2 size={15} color={GOOD} aria-hidden />
                 ) : gate.status === 'blocked' ? (
-                  <ShieldAlert size={15} color="#ef4444" aria-hidden />
+                  <ShieldAlert size={15} color={BAD} aria-hidden />
                 ) : (
                   <Circle size={15} opacity={0.45} aria-hidden />
                 )}
