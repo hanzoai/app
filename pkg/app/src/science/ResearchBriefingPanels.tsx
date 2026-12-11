@@ -311,8 +311,7 @@ export function ResearchBriefingPanels({
               fontSize="$7"
               fontWeight="700"
               fontFamily="$mono"
-              style={{ color: summary.qualifiedWins > 0 ? '#22c55e' : undefined }}
-              color={summary.qualifiedWins > 0 ? undefined : '$ink'}
+              color={summary.qualifiedWins > 0 ? 'var(--state-success)' : '$ink'}
             >
               {headline.passRate}%
             </Text>
@@ -388,8 +387,7 @@ export function ResearchBriefingPanels({
               fontSize="$7"
               fontWeight="700"
               fontFamily="$mono"
-              style={{ color: summary.refutedCount > 0 || gates.passed < gates.total ? '#ef4444' : undefined }}
-              color={summary.refutedCount > 0 || gates.passed < gates.total ? undefined : '$ink'}
+              color={summary.refutedCount > 0 || gates.passed < gates.total ? 'var(--state-error)' : '$ink'}
             >
               {summary.refutedCount}
             </Text>
@@ -437,10 +435,11 @@ export function ResearchBriefingPanels({
                       <YStack
                         height={8}
                         rounded={999}
-                        style={{ width: `${Math.max(2, beforePct)}%`, backgroundColor: 'rgba(161, 161, 170, 0.72)' }}
+                        width={`${Math.max(2, beforePct)}%`}
+                        bg="var(--white-45)"
                       />
                     </YStack>
-                    <Text fontSize="$1" fontFamily="$mono" color="$soft" width={54} style={{ textAlign: 'right' }}>
+                    <Text fontSize="$1" fontFamily="$mono" color="$soft" width={54} text="right">
                       {item.before}{item.unit}
                     </Text>
                   </XStack>
@@ -453,10 +452,11 @@ export function ResearchBriefingPanels({
                     <YStack
                       height={8}
                       rounded={999}
-                      style={{ width: `${Math.max(2, afterPct)}%`, backgroundColor: '#60a5fa' }}
+                      width={`${Math.max(2, afterPct)}%`}
+                      bg="var(--art-tide)"
                     />
                   </YStack>
-                  <Text fontSize="$1" fontFamily="$mono" color="$ink" width={54} style={{ textAlign: 'right' }}>
+                  <Text fontSize="$1" fontFamily="$mono" color="$ink" width={54} text="right">
                     {item.after}{item.unit}
                   </Text>
                 </XStack>
@@ -554,15 +554,13 @@ export function ResearchBriefingPanels({
                     </Text>
                     <Text
                       fontSize="$1"
-                      style={{
-                        color:
-                          v === 'proven'
-                            ? '#22c55e'
-                            : v === 'refuted'
-                              ? '#ef4444'
-                              : undefined,
-                      }}
-                      color={v === 'proven' || v === 'refuted' ? undefined : '$quiet'}
+                      color={
+                        v === 'proven'
+                          ? 'var(--state-success)'
+                          : v === 'refuted'
+                            ? 'var(--state-error)'
+                            : '$quiet'
+                      }
                       numberOfLines={1}
                     >
                       {tier ? tier.replace(/_/g, ' ') : verdictLabel(v)}
@@ -631,9 +629,9 @@ export function ResearchBriefingPanels({
             >
               <XStack items="center" gap="$2.5" flex={1} minW={0}>
                 {gate.status === 'qualified' ? (
-                  <CheckCircle2 size={15} color="#22c55e" aria-hidden />
+                  <CheckCircle2 size={15} color="var(--state-success)" aria-hidden />
                 ) : gate.status === 'blocked' ? (
-                  <ShieldAlert size={15} color="#ef4444" aria-hidden />
+                  <ShieldAlert size={15} color="var(--state-error)" aria-hidden />
                 ) : (
                   <Circle size={15} opacity={0.45} aria-hidden />
                 )}
