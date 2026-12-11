@@ -135,7 +135,7 @@ export const BETAS: readonly Beta[] = [
   { id: 'reader', name: 'Reader', line: phrase('Distraction-free reader for articles, RSS feeds, newsletters, and papers'), group: 'Office', hip: 'HIP-1429', siteUrl: `${SITE}/reader` },
 
   // Personal (HIP-1418)
-  { id: 'mail', name: 'Mail', line: phrase('Private AI-assisted email client with triage, drafting, and threading'), group: 'Personal', href: '/inbox', hip: 'HIP-1430', siteUrl: `${SITE}/mail` },
+  { id: 'mail', name: 'Mail', line: phrase('Private AI-assisted email client with triage, drafting, and threading'), group: 'Personal', href: '/mail', hip: 'HIP-1430', siteUrl: `${SITE}/mail` },
   { id: 'calendar', name: 'Calendar', line: phrase('Smart calendar with natural-language scheduling and availability links'), group: 'Personal', href: '/cal', hip: 'HIP-1431', siteUrl: `${SITE}/calendar` },
   { id: 'contacts', name: 'Contacts', line: phrase('Unified address book with relationship context synced across personal and business'), group: 'Personal', href: '/contacts', hip: 'HIP-1432', siteUrl: `${SITE}/contacts` },
   { id: 'drive', name: 'Drive', line: phrase('Encrypted cloud file storage, sync, and team sharing across all devices'), group: 'Personal', href: '/drive', hip: 'HIP-1337', siteUrl: `${SITE}/drive` },

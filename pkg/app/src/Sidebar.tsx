@@ -67,7 +67,7 @@ import type { Recent } from './recent'
 import { empty } from './open'
 import { useSpan } from './span'
 import { useDevMode } from './lib/dev-mode'
-import { app, cyber, CYBER_SUBROUTES, design, flow, hosted, learn, science, studio, talk, TERMINALS, type Place } from './lib/host'
+import { app, cyber, CYBER_SUBROUTES, design, flow, hosted, inbox, learn, mail, science, studio, talk, TERMINALS, type Place } from './lib/host'
 import { enter, LOGIN, signUp } from './lib/destination'
 import { HOSTED_APPS } from './lib/hosted'
 import { pick } from './lib/session'
@@ -1033,6 +1033,8 @@ export function Sidebar({
       go(cyber('overview'))
       if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('hanzo:cyber-new-engagement'))
     }
+    else if (mode === 'inbox') go(inbox())
+    else if (mode === 'mail') go(mail())
     else create()
   }
 
@@ -1073,7 +1075,11 @@ export function Sidebar({
                 ? 'Flow'
                 : mode === 'learn'
                   ? t('Learn')
-                  : mode === 'tabs'
+                  : mode === 'inbox'
+                    ? t('Inbox')
+                    : mode === 'mail'
+                      ? t('Mail')
+                      : mode === 'tabs'
                   ? t('Tabs')
                   : mode === 'research'
                     ? t('Science')
@@ -1258,10 +1264,10 @@ export function Sidebar({
       ? t('Choose your adventure')
       : anon
         ? t('New chat')
-        : mode === 'dev' ? t('New run') : mode === 'design' ? t('New design') : mode === 'studio' ? t('New creation') : mode === 'flow' ? t('New flow') : mode === 'tabs' ? t('New terminal') : mode === 'research' ? t('New hypothesis') : mode === 'cyber' ? t('New engagement') : t('New chat')
+        : mode === 'dev' ? t('New run') : mode === 'design' ? t('New design') : mode === 'studio' ? t('New creation') : mode === 'flow' ? t('New flow') : mode === 'inbox' ? t('New message') : mode === 'mail' ? t('Compose') : mode === 'tabs' ? t('New terminal') : mode === 'research' ? t('New hypothesis') : mode === 'cyber' ? t('New engagement') : t('New chat')
 
   const showPrimaryNew = !at && (drawer || (mode !== 'beta' && mode !== 'hosted' && mode !== 'research'))
-  const showRecents = !(mode === 'hosted' || mode === 'beta' || mode === 'research' || mode === 'cyber' || mode === 'learn' || mode === 'tabs' || mode === 'flow' || anon || at)
+  const showRecents = !(mode === 'hosted' || mode === 'beta' || mode === 'research' || mode === 'cyber' || mode === 'learn' || mode === 'inbox' || mode === 'mail' || mode === 'tabs' || mode === 'flow' || anon || at)
 
   return (
     <TooltipProvider delay={120}>
