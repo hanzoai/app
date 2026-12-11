@@ -108,9 +108,11 @@ vi.mock('@hanzo/gui', () => ({ Anchor: draw, Box: draw, Text: draw, View: draw, 
 vi.mock('@hanzo/ui', () => ({
   Box: draw,
   Button: draw,
+  Separator: () => createElement('hr'),
   Skeleton: draw,
   Switch: draw,
   Text: draw,
+  Textarea: draw,
   View: draw,
   XStack: draw,
   YStack: draw,
@@ -358,9 +360,13 @@ describe('Unified Inbox & HIP-1452 Approvals surface', () => {
     act(() => root.unmount())
   })
 
-  test('/approvals focus="decisions" opens the unified Inbox pre-filtered to Decision cards', () => {
+  test('/approvals focus="decisions" opens the unified Inbox pre-filtered to Decision cards and exposes all 7 unified filters', () => {
     const html = renderToStaticMarkup(createElement(Inbox, { focus: 'decisions' }))
     expect(html).toContain('data-slot="inbox-kind-decision" aria-pressed="true"')
+    expect(html).toContain('data-slot="inbox-filter-approvals" aria-pressed="true"')
+    for (const id of ['all', 'priority', 'unread', 'mail', 'approvals', 'agents', 'team']) {
+      expect(html).toContain(`data-slot="inbox-filter-${id}"`)
+    }
     expect(html).toContain('Run scoped Factory build on sandbox')
     expect(html).not.toContain('Confirm Q4 vendor invoice')
     expect(html).not.toContain('Overnight benchmark digest ready')

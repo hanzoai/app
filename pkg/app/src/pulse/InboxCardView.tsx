@@ -1,6 +1,6 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
 import { Box, Text, XStack, YStack } from '@hanzo/ui'
 import {
@@ -11,11 +11,14 @@ import {
   ExternalLink,
   FileText,
   PauseCircle,
+  Pencil,
   ShieldAlert,
   User,
   XCircle,
 } from 'lucide-react'
-import type { InboxAction, InboxCard } from '../lib/pulse'
+import { toApprovalEvidence, type InboxAction, type InboxCard } from '../lib/pulse'
+import type { ApprovalDecisionResult, ApprovalRevisionResult } from '../lib/inboxMail'
+import { ApprovalCard } from '../inbox/ApprovalCard'
 import { BAD } from '../lib/mix'
 
 function formatTimestamp(ms: number, locale: string): string {
@@ -48,6 +51,8 @@ function stateLabel(card: InboxCard, t: (k: string) => string): string {
       return t('Approved')
     case 'denied':
       return t('Denied')
+    case 'superseded':
+      return t('Superseded')
     case 'completed':
       return t('Completed')
     case 'expired':
@@ -111,6 +116,8 @@ export interface InboxCardViewProps {
   highlighted?: boolean
   compact?: boolean
   onAction: (card: InboxCard, action: InboxAction) => void | Promise<unknown>
+  onRevised?: (originalId: string, revision: ApprovalRevisionResult) => void
+  onDecided?: (card: InboxCard, result: ApprovalDecisionResult) => void
   onNavigate?: (href: string) => void
 }
 
@@ -120,6 +127,9 @@ export interface InboxCardViewProps {
  *
  * Keeps `Unread` strictly distinct from `Unapproved` and disables controls while
  * an idempotent action is in flight or after expiration/resolution.
+ * Decision cards with proposed payloads expand the converged HIP-1452 `ApprovalCard`
+ * so payload edits always submit a new policy-reviewed revision (`POST /v1/auto/inbox`)
+ * rather than approving an unseen mutation in place.
  */
 export function InboxCardView({
   card,
@@ -128,12 +138,16 @@ export function InboxCardView({
   highlighted = false,
   compact = false,
   onAction,
+  onRevised,
+  onDecided,
   onNavigate,
 }: InboxCardViewProps) {
   const { t, locale } = useI18n()
+  const [inspectApproval, setInspectApproval] = useState(false)
   const isPendingDecision = card.kind === 'decision' && card.state === 'pending'
   const isPendingTodo = card.kind === 'todo' && card.state === 'pending'
   const isUnreadRead = card.kind === 'read' && Boolean(card.unread)
+  const canInspectApproval = !compact && card.kind === 'decision' && card.source === 'approval' && isPendingDecision
 
   const KindIcon = card.kind === 'decision' ? ShieldAlert : card.kind === 'todo' ? CheckCircle2 : FileText
   const OriginIcon = card.origin.kind === 'human' ? User : Bot
@@ -266,8 +280,8 @@ export function InboxCardView({
         ) : null}
       </XStack>
 
-      {/* Scope / Risk / Cost / Revision disclosure for Decision cards */}
-      {!compact && (card.scope || card.risk || card.cost || card.revision) ? (
+      {/* Scope / Risk / Cost / Policy / Revision disclosure for Decision cards */}
+      {!compact && (card.scope || card.risk || card.cost || card.revision || card.policyVersion) ? (
         <XStack
           data-slot="inbox-card-scope"
           gap="$3"
@@ -292,6 +306,11 @@ export function InboxCardView({
           {card.cost ? (
             <Text fontSize="$1" color="$ink">
               {t('Cost: {value}', { value: card.cost })}
+            </Text>
+          ) : null}
+          {card.policyVersion ? (
+            <Text data-i18n-ltr fontSize="$1" color="$soft">
+              {t('Policy: v{v}', { v: card.policyVersion })}
             </Text>
           ) : null}
           {card.revision ? (
@@ -341,10 +360,25 @@ export function InboxCardView({
         </XStack>
       ) : null}
 
+      {/* Inline HIP-1452 ApprovalCard panel when inspecting or revising payload */}
+      {inspectApproval && canInspectApproval ? (
+        <ApprovalCard
+          approval={toApprovalEvidence(card)}
+          onDecided={(result) => {
+            setInspectApproval(false)
+            onDecided?.(card, result)
+          }}
+          onRevised={(revision) => {
+            setInspectApproval(false)
+            onRevised?.(card.id, revision)
+          }}
+        />
+      ) : null}
+
       {/* Action bar: scoped, idempotent mutations */}
-      {isPendingDecision || isPendingTodo || isUnreadRead ? (
+      {(isPendingDecision && !inspectApproval) || isPendingTodo || isUnreadRead ? (
         <XStack data-slot="inbox-card-actions" items="center" gap="$2" flexWrap="wrap" pt="$1">
-          {isPendingDecision ? (
+          {isPendingDecision && !inspectApproval ? (
             <>
               <ActionButton
                 slot="action-approve"
@@ -356,6 +390,17 @@ export function InboxCardView({
                 <Check size={13} aria-hidden />
                 {busy ? t('Submitting…') : t('Approve')}
               </ActionButton>
+              {canInspectApproval ? (
+                <ActionButton
+                  slot="action-revise"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setInspectApproval(true)}
+                >
+                  <Pencil size={13} aria-hidden />
+                  {t('Edit & Resubmit')}
+                </ActionButton>
+              ) : null}
               <ActionButton
                 slot="action-deny"
                 variant="outline"

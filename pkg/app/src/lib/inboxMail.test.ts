@@ -1,7 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
 import {
   AGENT_MAILBOX_PRESETS,
+  acknowledgeAutoInboxItem,
   applyApprovalDecision,
+  applyApprovalRevision,
   buildCreateAgentAddressPayload,
   computeInboxCounts,
   createAgentAddress,
@@ -20,14 +22,15 @@ import {
   INBOX_FILTERS,
   isValidIdempotencyKey,
   MAIL_FOLDERS,
+  mapMailThreadsToInboxItems,
   mapTransportConversationsToInboxItems,
   normalizeInboxItem,
   parseCommandBarInput,
-  replyToInboxItem,
   runAgentDelegation,
   sanitizeMailHtml,
   saveMailDraft,
   sendMailDraft,
+  submitApprovalRevision,
   type InboxItem,
 } from './inboxMail'
 
@@ -92,6 +95,9 @@ describe('HIP-1452 approval state transitions and evidence formatting', () => {
       estimated_cost_micro_usd: 125_000,
       expires_at: futureExpiry,
       policy_name: 'outbound-mail-gate',
+      policy_version: 3,
+      params_digest: 'sha256:9f86d081884c7d659a2feaa0c55ad015',
+      scope: 'mail.send.external',
       action_summary: 'Send email via sales@acme.com',
       proposed_payload: { to: ['buyer@example.com'], subject: 'Quote' },
       status: 'waiting_approval',
@@ -142,6 +148,8 @@ describe('HIP-1452 approval state transitions and evidence formatting', () => {
       decision_id: 'dec-1',
       decided_at: '2026-12-11T00:00:00Z',
       idempotency_key: key1,
+      policy_version: 3,
+      params_digest: 'sha256:9f86d081884c7d659a2feaa0c55ad015',
     })
     expect(first.applied).toBe(true)
     expect(first.items[0]?.status).toBe('approved')
@@ -152,14 +160,50 @@ describe('HIP-1452 approval state transitions and evidence formatting', () => {
     // Retry against already-approved item must be rejected cleanly without mutating receipt.
     const second = applyApprovalDecision(first.items, 'appr-1', {
       approval_id: 'appr-1',
-      status: 'rejected',
+      status: 'denied',
       decision_id: 'dec-2',
       decided_at: '2026-12-11T00:01:00Z',
       idempotency_key: createIdempotencyKey(),
+      policy_version: 3,
+      params_digest: 'sha256:9f86d081884c7d659a2feaa0c55ad015',
     })
     expect(second.applied).toBe(false)
     expect(second.reason).toContain('already approved')
     expect(second.items[0]?.approval?.decision_id).toBe('dec-1')
+  })
+
+  test('supersedes original approval and queues a fresh waiting_approval revision when edited', () => {
+    const revKey = createIdempotencyKey()
+    const revised = applyApprovalRevision([baseApprovalItem], 'appr-1', {
+      revision_id: 'appr-1-rev2',
+      supersedes_id: 'appr-1',
+      status: 'waiting_approval',
+      policy_version: 4,
+      params_digest: 'sha256:newdigest000000000000000000000',
+      proposed_payload: { to: ['buyer@example.com'], subject: 'Revised Quote' },
+      created_at: '2026-12-11T00:02:00Z',
+      idempotency_key: revKey,
+    })
+    expect(revised.applied).toBe(true)
+    expect(revised.items).toHaveLength(2)
+    expect(revised.items[0]?.id).toBe('appr-1-rev2')
+    expect(revised.items[0]?.status).toBe('waiting_approval')
+    expect(revised.items[0]?.approval?.supersedes_id).toBe('appr-1')
+    expect(revised.items[1]?.status).toBe('superseded')
+    expect(revised.items[1]?.approval?.superseded_by_id).toBe('appr-1-rev2')
+
+    // Original superseded item can no longer be approved.
+    const attemptOld = applyApprovalDecision(revised.items, 'appr-1', {
+      approval_id: 'appr-1',
+      status: 'approved',
+      decision_id: 'dec-stale',
+      decided_at: '2026-12-11T00:03:00Z',
+      idempotency_key: createIdempotencyKey(),
+      policy_version: 3,
+      params_digest: 'sha256:9f86d081884c7d659a2feaa0c55ad015',
+    })
+    expect(attemptOld.applied).toBe(false)
+    expect(attemptOld.reason).toContain('superseded')
   })
 
   test('blocks approval transition once expiry timestamp has passed', () => {
@@ -177,6 +221,8 @@ describe('HIP-1452 approval state transitions and evidence formatting', () => {
         decision_id: 'dec-late',
         decided_at: '2026-12-11T00:00:00Z',
         idempotency_key: createIdempotencyKey(),
+        policy_version: 3,
+        params_digest: 'sha256:9f86d081884c7d659a2feaa0c55ad015',
       },
       expiredAt,
     )
@@ -190,8 +236,8 @@ describe('HIP-1452 approval state transitions and evidence formatting', () => {
 describe('Unified Inbox filtering, counts, fallback mapping, and command bar parsing', () => {
   test('exposes all 7 canonical filter tabs in order', () => {
     expect(INBOX_FILTERS.map((f) => f.id)).toEqual([
-      'priority',
       'all',
+      'priority',
       'unread',
       'mail',
       'approvals',
@@ -344,44 +390,178 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
     expect(countsRes.counts).toBeNull()
   })
 
-  test('decideApproval posts to /v1/inbox/approvals/{id}/decide with UUID Idempotency-Key', async () => {
-    const fetchOk = mockFetch({
+  test('decideApproval posts strictly to /v1/auto/inbox/{id}/approve and /deny with policy_version, params_digest, and UUID Idempotency-Key', async () => {
+    const fetchApprove = mockFetch({
       status: 200,
-      body: { approval_id: 'appr-42', status: 'approved', decision_id: 'dec-99', decided_at: '2026-12-11T01:00:00Z' },
+      body: { approvalId: 'appr-42', decision: 'approved', decision_id: 'dec-99', decided_at: '2026-12-11T01:00:00Z' },
     })
     const key = createIdempotencyKey()
     const res = await decideApproval(
       'appr-42',
-      { decision: 'edit_approve', edited_payload: { subject: 'Updated' } },
+      {
+        decision: 'approve',
+        policy_version: 2,
+        params_digest: 'sha256:abcdef123456',
+        scope: 'factory.build.sandbox',
+      },
       { idempotencyKey: key },
-      { baseUrl: 'https://api.test', token: 'tok', orgId: 'acme', fetchImpl: fetchOk },
+      { baseUrl: 'https://api.test', token: 'tok', orgId: 'acme', fetchImpl: fetchApprove },
     )
     expect(res.status).toBe('approved')
     expect(res.decision_id).toBe('dec-99')
     expect(res.idempotency_key).toBe(key)
+    expect(res.policy_version).toBe(2)
+    expect(res.params_digest).toBe('sha256:abcdef123456')
 
-    const [url, init] = fetchOk.mock.calls[0]!
-    expect(url).toBe('https://api.test/v1/inbox/approvals/appr-42/decide')
+    const [url, init] = fetchApprove.mock.calls[0]!
+    expect(url).toBe('https://api.test/v1/auto/inbox/appr-42/approve')
     expect(init?.method).toBe('POST')
     expect((init?.headers as Record<string, string>)['Idempotency-Key']).toBe(key)
     expect((init?.headers as Record<string, string>)['X-Org-Id']).toBe('acme')
     expect(JSON.parse(String(init?.body))).toEqual({
-      decision: 'edit_approve',
-      edited_payload: { subject: 'Updated' },
+      policy_version: 2,
+      params_digest: 'sha256:abcdef123456',
+      paramsDigest: 'sha256:abcdef123456',
+      scope: 'factory.build.sandbox',
+    })
+
+    const fetchDeny = mockFetch({
+      status: 200,
+      body: { approvalId: 'appr-42', decision: 'denied', decided_at: '2026-12-11T01:01:00Z' },
+    })
+    const denyKey = createIdempotencyKey()
+    const denied = await decideApproval(
+      'appr-42',
+      {
+        decision: 'deny',
+        policy_version: 2,
+        params_digest: 'sha256:abcdef123456',
+        reason: 'Wrong target branch',
+      },
+      { idempotencyKey: denyKey },
+      { baseUrl: 'https://api.test', token: 'tok', orgId: 'acme', fetchImpl: fetchDeny },
+    )
+    expect(denied.status).toBe('denied')
+    expect(fetchDeny.mock.calls[0]?.[0]).toBe('https://api.test/v1/auto/inbox/appr-42/deny')
+    expect(JSON.parse(String(fetchDeny.mock.calls[0]?.[1]?.body))).toMatchObject({
+      policy_version: 2,
+      params_digest: 'sha256:abcdef123456',
+      note: 'Wrong target branch',
+    })
+
+    // Fail-closed: rejects missing policy_version, missing params_digest, or in-place edited_payload mutations.
+    await expect(
+      decideApproval(
+        'appr-42',
+        { decision: 'approve', policy_version: 0, params_digest: 'sha256:abc' },
+        {},
+        { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchApprove },
+      ),
+    ).rejects.toThrow('policy_version')
+    await expect(
+      decideApproval(
+        'appr-42',
+        { decision: 'approve', policy_version: 2, params_digest: '   ' },
+        {},
+        { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchApprove },
+      ),
+    ).rejects.toThrow('params_digest')
+    await expect(
+      decideApproval(
+        'appr-42',
+        {
+          decision: 'approve',
+          policy_version: 2,
+          params_digest: 'sha256:abc',
+          edited_payload: { subject: 'Mutated in place' },
+        } as unknown as Parameters<typeof decideApproval>[1],
+        {},
+        { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchApprove },
+      ),
+    ).rejects.toThrow('In-place edited approval is forbidden')
+  })
+
+  test('submitApprovalRevision creates a NEW policy-reviewed revision via POST /v1/auto/inbox (never approves in place)', async () => {
+    const fetchRevise = mockFetch({
+      status: 201,
+      body: {
+        card: {
+          id: 'card_rev_2',
+          type: 'decision',
+          status: 'needs_you',
+          policyVersion: 3,
+          paramsDigest: 'sha256:revised999',
+          createdAt: '2026-12-11T01:05:00Z',
+        },
+      },
+    })
+    const key = createIdempotencyKey()
+    const rev = await submitApprovalRevision(
+      {
+        id: 'card_orig_1',
+        action_summary: 'Send quarterly report',
+        rationale: 'Requires external send approval',
+        scope: 'mail.send.external',
+        policy_version: 2,
+        params_digest: 'sha256:orig111',
+      },
+      { to: ['board@acme.com'], subject: 'Q4 Report (Updated)' },
+      { idempotencyKey: key },
+      { baseUrl: 'https://api.test', token: 'tok', orgId: 'acme', fetchImpl: fetchRevise },
+    )
+    expect(rev).toMatchObject({
+      revision_id: 'card_rev_2',
+      supersedes_id: 'card_orig_1',
+      status: 'waiting_approval',
+      policy_version: 3,
+      params_digest: 'sha256:revised999',
+      idempotency_key: key,
+    })
+    const [url, init] = fetchRevise.mock.calls[0]!
+    expect(url).toBe('https://api.test/v1/auto/inbox')
+    expect(init?.method).toBe('POST')
+    expect((init?.headers as Record<string, string>)['Idempotency-Key']).toBe(key)
+    expect(JSON.parse(String(init?.body))).toMatchObject({
+      type: 'decision',
+      supersedes_id: 'card_orig_1',
+      parent_approval_id: 'card_orig_1',
+      prior_policy_version: 2,
+      prior_params_digest: 'sha256:orig111',
+      proposed_payload: { to: ['board@acme.com'], subject: 'Q4 Report (Updated)' },
+      requires_fresh_review: true,
     })
   })
 
-  test('replyToInboxItem and runAgentDelegation send Idempotency-Key to canonical /v1 paths', async () => {
-    const fetchReply = mockFetch({ status: 200, body: { id: 'rep-1', status: 'sent' } })
-    const reply = await replyToInboxItem(
-      'item-9',
-      { text: 'On it' },
+  test('acknowledgeAutoInboxItem, mapMailThreadsToInboxItems, and runAgentDelegation use canonical /v1 paths', async () => {
+    const fetchAck = mockFetch({ status: 200, body: { ok: true } })
+    const ack = await acknowledgeAutoInboxItem(
+      'card_read_9',
       {},
-      { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchReply },
+      { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchAck },
     )
-    expect(reply.status).toBe('sent')
-    expect(isValidIdempotencyKey(reply.idempotency_key)).toBe(true)
-    expect(fetchReply.mock.calls[0]?.[0]).toBe('https://api.test/v1/inbox/items/item-9/reply')
+    expect(ack.status).toBe('read')
+    expect(isValidIdempotencyKey(ack.idempotency_key)).toBe(true)
+    expect(fetchAck.mock.calls[0]?.[0]).toBe('https://api.test/v1/auto/inbox/card_read_9/read')
+
+    const mappedMail = mapMailThreadsToInboxItems([
+      {
+        id: 'thr_1',
+        folder: 'inbox',
+        subject: 'Contract review',
+        participants: ['legal@acme.com'],
+        snippet: 'Please review the attached redlines',
+        unread: true,
+        updated_at: 1_700_000_000_000,
+        message_count: 1,
+      },
+    ])
+    expect(mappedMail[0]).toMatchObject({
+      id: 'mail:thr_1',
+      kind: 'mail',
+      source: 'mail',
+      thread_id: 'thr_1',
+      unread: true,
+    })
 
     const fetchAgent = mockFetch({ status: 200, body: { run_id: 'run-7', status: 'queued' } })
     const run = await runAgentDelegation(
