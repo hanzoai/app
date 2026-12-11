@@ -106,7 +106,7 @@ import { openModelPicker } from './lib/model-picker'
 import { useSignOut, useSigningOut } from './lib/signout'
 import { choose } from './lib/session'
 import { getDevMode, rememberSettingsReturn, setDevMode, useDevMode } from './lib/dev-mode'
-import { app, design, flow, hosted, learn, paged, science, settings, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
+import { ACTIVITY, app, APPROVALS, BRIEFING, design, flow, HOME, hosted, INBOX, learn, paged, SCHEDULE, science, settings, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
 import { BETAS } from './lib/betas'
 import { useBetas } from './Betas'
 import { tidy } from './lib/title'
@@ -197,6 +197,16 @@ export function places(host: Host | undefined, go: (address: string) => void, t:
   const anon = host?.person === null
   const builder = (p: string) => go(app(p))
   const top: Action[] = [
+    { id: 'home', label: t('Home'), icon: <MARKS.home.icon {...ICON} />, keywords: ['pulse', 'dashboard', 'home'], run: () => go(HOME) },
+    ...(!anon
+      ? [
+          { id: 'inbox', label: t('Inbox'), icon: <MARKS.inbox.icon {...ICON} />, keywords: ['inbox', 'decisions', 'todos', 'attention'], run: () => go(INBOX) },
+          { id: 'approvals', label: t('Approvals'), icon: <ShieldCheck {...ICON} />, keywords: ['approvals', 'decisions', 'gates', 'hip-1452'], run: () => go(APPROVALS) },
+          { id: 'activity', label: t('Activity'), icon: <MARKS.activity.icon {...ICON} />, keywords: ['activity', 'feed', 'events', 'happening'], run: () => go(ACTIVITY) },
+          { id: 'briefing', label: t('Briefing'), icon: <MARKS.briefing.icon {...ICON} />, keywords: ['briefing', 'read', 'digest', 'summary'], run: () => go(BRIEFING) },
+          { id: 'schedule', label: t('Schedule'), icon: <MARKS.schedule.icon {...ICON} />, keywords: ['schedule', 'routines', 'cron', 'coming'], run: () => go(SCHEDULE) },
+        ]
+      : []),
     { id: 'chat', label: t('Chat'), icon: <MARKS.chat.icon {...ICON} />, run: () => go(talk()) },
     { id: 'dev', label: 'Dev', icon: <MARKS.dev.icon {...ICON} />, run: () => go(app('')) },
     ...(!anon

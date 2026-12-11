@@ -13,11 +13,11 @@
 // THERE and the package needs no change to carry them. The four options above
 // it are this surface's, for the same reason: a home decides what it starts.
 
-import { design, dev, flow, go, talk } from './lib/host'
+import { ACTIVITY, app, APPROVALS, BETA, BRIEFING, design, dev, flow, go, INBOX, SCHEDULE, talk } from './lib/host'
 import { phrase } from '@hanzo/i18n'
 import { useI18n } from '@hanzo/i18n/react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { AtSign, Blocks, Bot, FolderGit2, Hash, Plus, UserPlus } from 'lucide-react'
+import { Activity, AtSign, Blocks, BookOpen, Bot, CalendarClock, FolderGit2, Hash, Inbox as InboxIcon, LayoutGrid, ListChecks, Plus, RefreshCw, Terminal, UserPlus } from 'lucide-react'
 import { useAgents, usePeople, useSessions, useThreads } from '@hanzo/ai/react'
 import type { AiClient } from '@hanzo/ai'
 import { Composer } from '@hanzo/ui/chat'
@@ -42,6 +42,8 @@ import { invite, apps, projects } from './lib/home'
 import { BAD } from './lib/mix'
 import { useDevMode } from './lib/dev-mode'
 import { usePromptPlus } from './lib/promptPlus'
+import { pulseGreeting, usePulseData, type CounterValue } from './lib/pulse'
+import { InboxCardView } from './pulse/InboxCardView'
 
 function HomeCard({
   kind,
@@ -94,9 +96,9 @@ function HomeCard({
   )
 }
 
-/** What a question can start here. Four, in the order they escalate. */
+/** What a question can start here. */
 const MODES = [
-  { id: 'chat', label: phrase('Chat'), asks: phrase('Ask anything') },
+  { id: 'chat', label: phrase('Chat'), asks: phrase('Ask or delegate anything...') },
   { id: 'dev', label: phrase('Dev'), asks: phrase('Describe what to build') },
   { id: 'design', label: phrase('Design'), asks: phrase('Describe what to design') },
   { id: 'automate', label: phrase('Automate'), asks: phrase('Describe the workflow to automate') },
@@ -127,17 +129,87 @@ const GROUNDS = (mode: Mode): boolean => mode === 'news' || mode === 'research'
  */
 export interface HomeProps {
   ask?: (question: string, mode: Mode, sources: string[]) => void
+  onNavigate?: (href: string) => void
+}
+
+function PulseCounterTile({
+  slot,
+  label,
+  value,
+  onPress,
+  onRetry,
+}: {
+  slot: string
+  label: string
+  value: CounterValue
+  onPress: () => void
+  onRetry: () => void
+}) {
+  const { t } = useI18n()
+  const display =
+    value.status === 'ready'
+      ? String(value.count)
+      : value.status === 'loading'
+        ? t('Loading…')
+        : value.status === 'signed_out'
+          ? t('Sign in')
+          : t('Unavailable')
+
+  return (
+    <Box
+      render={<button type="button" />}
+      data-slot={slot}
+      data-counter-status={value.status}
+      aria-label={`${label}: ${display}`}
+      onClick={value.status === 'error' ? onRetry : onPress}
+      display="flex"
+      flexDirection="column"
+      items="flex-start"
+      gap="$1"
+      p="$3.5"
+      rounded="$4"
+      borderWidth={1}
+      borderColor="$edge"
+      bg="var(--surface-card)"
+      cursor="pointer"
+      minW={0}
+      transition="quickest"
+      hoverStyle={{ bg: 'var(--surface-card-emphasis)', borderColor: 'var(--border-strong)' }}
+      focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
+    >
+      <Text fontSize="$2" fontWeight="500" color={SOFT}>
+        {label}
+      </Text>
+      <Text
+        data-slot={`${slot}-value`}
+        fontSize={value.status === 'ready' ? '$7' : '$3'}
+        fontWeight="600"
+        color={value.status === 'error' ? BAD : INK}
+      >
+        {display}
+      </Text>
+      {value.status === 'error' ? (
+        <Text fontSize="$1" color={SOFT} numberOfLines={1}>
+          {t('Tap to retry')}
+        </Text>
+      ) : null}
+    </Box>
+  )
 }
 
 /**
- * A CHANNEL IS READ HERE. Home is the org's app: the rail's channels and direct
- * messages open in this pane (`Talk`), keyed `team:<space>/<id>` in the
- * selection slot and in the address, and the Channels card below lists them and
- * opens a new one. What other networks carry in stays in the Inbox, under its
- * own key.
+ * Home (`/`): synthesized Pulse dashboard + channel/workspace entry point (hanzo-inc/app issue 650).
+ *
+ * Renders:
+ * 1. Personalized greeting + positioning line
+ * 2. Honest `Needs you` / `Working` / `Completed` counters (loading / signed_out / error / ready)
+ * 3. `Ask or delegate anything...` Composer prompt with launcher modes
+ * 4. Prioritized Inbox (Pulse) stream with inline idempotent actions
+ * 5. Lower-level destinations (`Sessions`, `Tasks`, `Agents`, `Apps`) + workspace cards
  */
-export function Home({ ask }: HomeProps) {
+export function Home({ ask, onNavigate }: HomeProps) {
   const { t } = useI18n()
+  const { user } = useIam()
   const [devMode] = useDevMode()
   const [mode, setMode] = useState<Mode>('chat')
   const [draft, setDraft] = useState('')
@@ -146,6 +218,22 @@ export function Home({ ask }: HomeProps) {
   const [directory, setDirectory] = useState(false)
   const { channel, openChannel } = useOpen()
   const held = useChannels()
+  const pulse = usePulseData()
+
+  const navigate = (href: string) => {
+    if (onNavigate) onNavigate(href)
+    else go(href)
+  }
+
+  const greeting = useMemo(() => {
+    const raw = user as { displayName?: string; name?: string } | null
+    return pulseGreeting(raw?.displayName || raw?.name)
+  }, [user])
+
+  const prioritizedInbox = useMemo(
+    () => pulse.cards.filter((c) => c.bucket === 'needs_you' || (c.kind === 'read' && c.unread)).slice(0, 5),
+    [pulse.cards],
+  )
 
   const here = MODES.find((m) => m.id === mode) ?? MODES[0]
   const grounded = GROUNDS(mode)
@@ -180,29 +268,66 @@ export function Home({ ask }: HomeProps) {
   }
 
   return (
-    <YStack data-home flex={1} minH={0} width="100%" overflowY="auto" overflowX="hidden">
+    <YStack data-home data-slot="home-pulse" flex={1} minH={0} width="100%" overflowY="auto" overflowX="hidden">
       <YStack
         width="100%"
-        maxW={680}
+        maxW={760}
         mx="auto"
         px="$4"
-        pt="$8"
+        pt="$7"
         gap="$4"
-        $sm={{ pt: '$9' }}
-        $max-sm={{ px: '$3', pt: '$6', gap: '$4' }}
+        $sm={{ pt: '$8' }}
+        $max-sm={{ px: '$3', pt: '$5', gap: '$3.5' }}
       >
-        <Text
-          render="h1"
-          m={0}
-          fontSize="$8"
-          lineHeight="$8"
-          fontWeight="600"
-          letterSpacing={-0.5}
-          color={INK}
-          text="center"
+        <YStack gap="$1" items="center">
+          <Text
+            render="h1"
+            data-slot="home-greeting"
+            m={0}
+            fontSize="$8"
+            lineHeight="$8"
+            fontWeight="600"
+            letterSpacing={-0.5}
+            color={INK}
+            text="center"
+          >
+            {greeting}
+          </Text>
+          <Text fontSize="$3" color={SOFT} text="center">
+            {t('Your entire world of work. One intelligent inbox.')}
+          </Text>
+        </YStack>
+
+        {/* Pulse counters: honest loading / signed-out / error / ready states */}
+        <View
+          data-slot="pulse-counters"
+          display="grid"
+          gridTemplateColumns="repeat(3, minmax(0, 1fr))"
+          gap={12}
+          $max-sm={{ gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }}
         >
-          {t('What are we building?')}
-        </Text>
+          <PulseCounterTile
+            slot="pulse-counter-needs-you"
+            label={t('Needs you')}
+            value={pulse.counters.needsYou}
+            onPress={() => navigate(INBOX)}
+            onRetry={pulse.reload}
+          />
+          <PulseCounterTile
+            slot="pulse-counter-working"
+            label={t('Working')}
+            value={pulse.counters.working}
+            onPress={() => navigate(ACTIVITY)}
+            onRetry={pulse.reload}
+          />
+          <PulseCounterTile
+            slot="pulse-counter-completed"
+            label={t('Completed')}
+            value={pulse.counters.completed}
+            onPress={() => navigate(BRIEFING)}
+            onRetry={pulse.reload}
+          />
+        </View>
 
         <YStack width="100%" gap="$2.5">
           <XStack justify="center">
@@ -311,11 +436,145 @@ export function Home({ ask }: HomeProps) {
         maxW={960}
         mx="auto"
         px="$4"
-        pt="$7"
+        pt="$6"
         pb="$8"
         gap="$5"
         $max-sm={{ px: '$3', pt: '$5', pb: '$6' }}
       >
+        {/* Synthesized Pulse stream: prioritized Inbox cards */}
+        <YStack data-slot="home-pulse-stream" gap="$3">
+          <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
+            <XStack items="center" gap="$2">
+              <InboxIcon size={15} color="var(--foreground)" aria-hidden />
+              <Text fontSize="$4" fontWeight="600" color={INK}>
+                {t('Pulse')}
+              </Text>
+              <Text fontSize="$2" color={SOFT}>
+                {t('Prioritized Inbox')}
+              </Text>
+            </XStack>
+            <XStack items="center" gap="$2" flexWrap="wrap">
+              <Go onPress={() => navigate(INBOX)}>{t('Open Inbox')}</Go>
+              <Go onPress={() => navigate(APPROVALS)}>{t('Approvals')}</Go>
+              <Go onPress={() => navigate(ACTIVITY)}>{t('Activity')}</Go>
+              <Go onPress={() => navigate(BRIEFING)}>{t('Briefing')}</Go>
+              <Go onPress={() => navigate(SCHEDULE)}>{t('Schedule')}</Go>
+            </XStack>
+          </XStack>
+
+          {!pulse.signedIn ? (
+            <YStack p="$4" rounded="$4" borderWidth={1} borderColor="$edge" bg="var(--surface-card)">
+              <Quiet>{t('Sign in to see decisions, tasks, and agent digests in your Inbox.')}</Quiet>
+            </YStack>
+          ) : pulse.loading && prioritizedInbox.length === 0 ? (
+            <YStack data-slot="home-pulse-loading" p="$4" rounded="$4" borderWidth={1} borderColor="$edge" bg="var(--surface-card)">
+              <Quiet>{t('Reading your workspace pulse…')}</Quiet>
+            </YStack>
+          ) : pulse.error && prioritizedInbox.length === 0 ? (
+            <XStack
+              data-slot="home-pulse-error"
+              items="center"
+              justify="space-between"
+              gap="$3"
+              p="$4"
+              rounded="$4"
+              borderWidth={1}
+              borderColor="$edge"
+              bg="var(--surface-card)"
+              flexWrap="wrap"
+            >
+              <Text fontSize="$2" color={BAD}>
+                {pulse.error}
+              </Text>
+              <Box
+                render={<button type="button" />}
+                aria-label={t('Retry pulse')}
+                onClick={pulse.reload}
+                display="inline-flex"
+                items="center"
+                gap="$1.5"
+                px="$3"
+                py="$1.5"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="var(--border-strong)"
+                bg="transparent"
+                cursor="pointer"
+                hoverStyle={{ bg: '$hover' }}
+              >
+                <RefreshCw size={12} aria-hidden />
+                <Text fontSize="$2" color={INK}>
+                  {t('Retry')}
+                </Text>
+              </Box>
+            </XStack>
+          ) : prioritizedInbox.length === 0 ? (
+            <YStack data-slot="home-pulse-empty" p="$4" rounded="$4" borderWidth={1} borderColor="$edge" bg="var(--surface-card)">
+              <Quiet>{t('Nothing needs you right now. Pending approvals, tasks, and unread digests surface here.')}</Quiet>
+            </YStack>
+          ) : (
+            <YStack gap="$2.5">
+              {prioritizedInbox.map((card) => (
+                <InboxCardView
+                  key={card.id}
+                  card={card}
+                  compact
+                  busy={pulse.busyIds.has(card.id)}
+                  error={pulse.cardErrors[card.id]}
+                  onAction={pulse.act}
+                  onNavigate={navigate}
+                />
+              ))}
+            </YStack>
+          )}
+        </YStack>
+
+        {/* Lower-level destinations (`Where is work happening?`) */}
+        <YStack data-slot="home-destinations" gap="$2">
+          <Text fontSize="$2" fontWeight="600" color={SOFT}>
+            {t('Where work happens')}
+          </Text>
+          <XStack gap="$2" flexWrap="wrap">
+            {[
+              { id: 'sessions', label: t('Sessions'), href: '/work', icon: <Terminal size={13} aria-hidden /> },
+              { id: 'tasks', label: t('Tasks'), href: '/board', icon: <ListChecks size={13} aria-hidden /> },
+              { id: 'agents', label: t('Agents'), href: app('-/customize/agents'), icon: <Bot size={13} aria-hidden /> },
+              { id: 'apps', label: t('Apps'), href: BETA, icon: <LayoutGrid size={13} aria-hidden /> },
+              { id: 'activity', label: t('Activity'), href: ACTIVITY, icon: <Activity size={13} aria-hidden /> },
+              { id: 'briefing', label: t('Briefing'), href: BRIEFING, icon: <BookOpen size={13} aria-hidden /> },
+              { id: 'schedule', label: t('Schedule'), href: SCHEDULE, icon: <CalendarClock size={13} aria-hidden /> },
+            ].map((dest) => (
+              <Box
+                key={dest.id}
+                render={<button type="button" />}
+                data-slot={`home-dest-${dest.id}`}
+                onClick={() => navigate(dest.href)}
+                display="inline-flex"
+                items="center"
+                gap="$1.5"
+                minH={34}
+                px="$3"
+                py="$1.5"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="$edge"
+                bg="var(--surface-card)"
+                cursor="pointer"
+                transition="quickest"
+                hoverStyle={{ bg: 'var(--surface-card-emphasis)', borderColor: 'var(--border-strong)' }}
+                focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
+              >
+                <Text display="inline-flex" items="center" color="var(--foreground)">
+                  {dest.icon}
+                </Text>
+                <Text fontSize="$2" fontWeight="500" color={INK}>
+                  {dest.label}
+                </Text>
+              </Box>
+            ))}
+          </XStack>
+        </YStack>
+
         <View
           data-slot="home-cards"
           display="grid"

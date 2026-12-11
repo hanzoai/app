@@ -116,7 +116,7 @@ describe('the app is two roots of paths', () => {
   })
 
   test('what is not the app is no place', () => {
-    for (const p of ['/', '/chat/shared', '/chat/a/b', '/developers', '/chatter', '/pricing', '/devices'])
+    for (const p of ['/chat/shared', '/chat/a/b', '/developers', '/chatter', '/pricing', '/devices'])
       expect(place(p), p).toBeNull()
   })
 
@@ -208,9 +208,9 @@ describe('Design is the third root', () => {
   test('Unified Inbox (/inbox) and Hanzo Mail (/mail) resolve as first-class routes', () => {
     expect(INBOX).toBe('/inbox')
     expect(MAIL).toBe('/mail')
-    expect(place('/inbox')).toEqual({ mode: 'inbox', at: '' })
-    expect(place('/inbox/')).toEqual({ mode: 'inbox', at: '' })
-    expect(place('/inbox/approvals')).toEqual({ mode: 'inbox', at: 'approvals' })
+    expect(place('/inbox')).toEqual({ mode: 'inbox' })
+    expect(place('/inbox/')).toEqual({ mode: 'inbox' })
+    expect(place('/inbox/approvals')).toEqual({ mode: 'inbox', focus: 'decisions' })
     expect(place('/mail')).toEqual({ mode: 'mail', at: '' })
     expect(place('/mail/')).toEqual({ mode: 'mail', at: '' })
     expect(place('/mail/drafts')).toEqual({ mode: 'mail', at: 'drafts' })
@@ -223,32 +223,29 @@ describe('Design is the third root', () => {
   })
 })
 
-// ON THE APP'S HOST CHAT IS THE ROOT. hanzo.app/ is a new conversation and /chat forwards there (the edge); a
-// conversation keeps its path, /chat/<id>, everywhere, so every link to one still opens it. Elsewhere Chat is /chat.
-describe('Chat is the root of the app host', () => {
+// Locked Home + Inbox (Pulse layer) IA (hanzo-inc/app issue 650):
+// `/` is Home everywhere (including hanzo.app), `/inbox` & `/approvals` route to unified Inbox,
+// `/activity`, `/briefing`, and `/schedule` are first-class routes, and Chat stays at `/chat`.
+describe('Home + Inbox (Pulse layer) routes are canonical across all hosts', () => {
   const at = (hostname: string) => vi.stubGlobal('window', { location: { hostname }, localStorage: { getItem: () => null } })
 
-  test('on hanzo.app a new conversation is `/`, and `/` is Chat', () => {
-    at('hanzo.app')
-    try {
-      expect(talk()).toBe('/')
-      expect(place('/')).toEqual({ mode: 'chat', thread: null })
-      expect(place(CHAT)).toEqual({ mode: 'chat', thread: null })
-      expect(talk(THREAD)).toBe(`${CHAT}/${THREAD}`)
-      expect(place(`${CHAT}/${THREAD}`)).toEqual({ mode: 'chat', thread: THREAD })
-      expect(resume()).toBe('/')
-    } finally {
-      vi.unstubAllGlobals()
-    }
-  })
-
-  test('elsewhere Chat is /chat, and `/` is no place of the app', () => {
-    for (const host of ['hanzo.team', 'cloud.hanzo.ai', 'localhost']) {
+  test('on hanzo.app and every other host, `/` is Home and Chat is `/chat`', () => {
+    for (const host of ['hanzo.app', 'hanzo.team', 'cloud.hanzo.ai', 'localhost']) {
       at(host)
       try {
         expect(talk(), host).toBe(CHAT)
-        expect(place('/'), host).toBeNull()
-        expect(resume(), host).toBe(CHAT)
+        expect(place('/'), host).toEqual({ mode: 'home' })
+        expect(place('/home'), host).toEqual({ mode: 'home' })
+        expect(place('/inbox'), host).toEqual({ mode: 'inbox' })
+        expect(place('/approvals'), host).toEqual({ mode: 'inbox', focus: 'decisions' })
+        expect(place('/approvals/apr_1'), host).toEqual({ mode: 'inbox', focus: 'decisions', itemId: 'apr_1' })
+        expect(place('/activity'), host).toEqual({ mode: 'activity' })
+        expect(place('/briefing'), host).toEqual({ mode: 'briefing' })
+        expect(place('/schedule'), host).toEqual({ mode: 'schedule' })
+        expect(place(CHAT), host).toEqual({ mode: 'chat', thread: null })
+        expect(talk(THREAD), host).toBe(`${CHAT}/${THREAD}`)
+        expect(place(`${CHAT}/${THREAD}`), host).toEqual({ mode: 'chat', thread: THREAD })
+        expect(resume(), host).toBe('/')
       } finally {
         vi.unstubAllGlobals()
       }

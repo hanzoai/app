@@ -67,7 +67,7 @@ import type { Recent } from './recent'
 import { empty } from './open'
 import { useSpan } from './span'
 import { useDevMode } from './lib/dev-mode'
-import { app, cyber, CYBER_SUBROUTES, design, flow, hosted, inbox, learn, mail, science, studio, talk, TERMINALS, type Place } from './lib/host'
+import { ACTIVITY, app, BETA, BRIEFING, cyber, CYBER_SUBROUTES, design, flow, HOME, hosted, INBOX, inbox, learn, mail, SCHEDULE, science, studio, talk, TERMINALS, type Place } from './lib/host'
 import { enter, LOGIN, signUp } from './lib/destination'
 import { HOSTED_APPS } from './lib/hosted'
 import { pick } from './lib/session'
@@ -128,6 +128,18 @@ const HEAD = { width: 28, height: 28, rounded: 8, $touchable: { width: TOUCH, he
 const SUB_HEAD = HEAD
 
 function resolvePlaceHref(id: string, mode: Place['mode']): string | null {
+  if (mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule') {
+    if (id === 'home') return HOME
+    if (id === 'inbox') return INBOX
+    if (id === 'activity') return ACTIVITY
+    if (id === 'briefing') return BRIEFING
+    if (id === 'schedule') return SCHEDULE
+    if (id === 'sessions') return '/work'
+    if (id === 'tasks') return '/board'
+    if (id === 'agents') return app('-/customize/agents')
+    if (id === 'apps') return BETA
+    return null
+  }
   if (mode === 'design') {
     if (id === 'new-canvas' || id === 'open-file' || id === NEW) return design('')
     if (id === 'saved-components') return design('components')
@@ -1063,33 +1075,41 @@ export function Sidebar({
   const modeTitle =
     drawer
       ? brand()
-      : mode === 'chat'
-        ? t('Chat')
-        : mode === 'dev'
-          ? 'Dev'
-          : mode === 'design'
-            ? 'Design'
-            : mode === 'studio'
-              ? 'Studio'
-              : mode === 'flow'
-                ? 'Flow'
-                : mode === 'learn'
-                  ? t('Learn')
-                  : mode === 'inbox'
-                    ? t('Inbox')
-                    : mode === 'mail'
-                      ? t('Mail')
-                      : mode === 'tabs'
-                  ? t('Tabs')
-                  : mode === 'research'
-                    ? t('Science')
-                    : mode === 'cyber'
-                      ? t('Cyber')
-                      : mode === 'beta'
-                    ? t('Betas')
-                    : mode === 'hosted'
-                      ? (HOSTED_APPS.find((a) => a.id === inside)?.name ?? brand())
-                      : brand()
+      : mode === 'home'
+        ? t('Home')
+        : mode === 'inbox'
+          ? t('Inbox')
+          : mode === 'mail'
+            ? t('Mail')
+            : mode === 'activity'
+              ? t('Activity')
+              : mode === 'briefing'
+                ? t('Briefing')
+                : mode === 'schedule'
+                  ? t('Schedule')
+                  : mode === 'chat'
+                    ? t('Chat')
+                    : mode === 'dev'
+                      ? 'Dev'
+                      : mode === 'design'
+                        ? 'Design'
+                        : mode === 'studio'
+                          ? 'Studio'
+                          : mode === 'flow'
+                            ? 'Flow'
+                            : mode === 'learn'
+                              ? t('Learn')
+                              : mode === 'tabs'
+                                ? t('Tabs')
+                                : mode === 'research'
+                                  ? t('Science')
+                                  : mode === 'cyber'
+                                    ? t('Cyber')
+                                    : mode === 'beta'
+                                      ? t('Betas')
+                                      : mode === 'hosted'
+                                        ? (HOSTED_APPS.find((a) => a.id === inside)?.name ?? brand())
+                                        : brand()
 
   // Active place's own contextual places on desktop (when !at and !drawer); excludes NEW because
   // the primary "+ New …" action row stands above them.
@@ -1099,7 +1119,7 @@ export function Sidebar({
       const links = own(host, dev, t).flatMap((g) => g.links).filter((l) => l.id !== NEW)
       return links.length ? [{ id: 'dev-places', label: '', links }] : []
     }
-    if ((mode === 'design' || mode === 'studio' || mode === 'flow' || mode === 'learn' || mode === 'research' || mode === 'cyber') && places) {
+    if ((mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule' || mode === 'design' || mode === 'studio' || mode === 'flow' || mode === 'learn' || mode === 'research' || mode === 'cyber') && places) {
       return places
         .map((g) => ({ ...g, links: g.links.filter((l) => l.id !== NEW) }))
         .filter((g) => g.links.length > 0)
@@ -1115,6 +1135,11 @@ export function Sidebar({
 
   const subGroupsFor = (entryId: string): { id: string; label: string; links: SidebarPlaceLink[] }[] => {
     if (at) return []
+    if ((entryId === 'home' || entryId === 'inbox') && (mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule') && places) {
+      return places
+        .map((g) => ({ ...g, links: g.links.filter((l) => l.id !== NEW) }))
+        .filter((g) => g.links.length > 0)
+    }
     if (entryId === 'dev' && mode === 'dev') {
       const links = own(host, dev, t).flatMap((g) => g.links).filter((l) => l.id !== NEW)
       return links.length ? [{ id: 'dev-sub', label: '', links }] : []
@@ -1267,7 +1292,7 @@ export function Sidebar({
         : mode === 'dev' ? t('New run') : mode === 'design' ? t('New design') : mode === 'studio' ? t('New creation') : mode === 'flow' ? t('New flow') : mode === 'inbox' ? t('New message') : mode === 'mail' ? t('Compose') : mode === 'tabs' ? t('New terminal') : mode === 'research' ? t('New hypothesis') : mode === 'cyber' ? t('New engagement') : t('New chat')
 
   const showPrimaryNew = !at && (drawer || (mode !== 'beta' && mode !== 'hosted' && mode !== 'research'))
-  const showRecents = !(mode === 'hosted' || mode === 'beta' || mode === 'research' || mode === 'cyber' || mode === 'learn' || mode === 'inbox' || mode === 'mail' || mode === 'tabs' || mode === 'flow' || anon || at)
+  const showRecents = !(mode === 'home' || mode === 'inbox' || mode === 'mail' || mode === 'activity' || mode === 'briefing' || mode === 'schedule' || mode === 'hosted' || mode === 'beta' || mode === 'research' || mode === 'cyber' || mode === 'learn' || mode === 'tabs' || mode === 'flow' || anon || at)
 
   return (
     <TooltipProvider delay={120}>

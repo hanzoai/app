@@ -219,7 +219,7 @@ export const BETAS: readonly Beta[] = [
   { id: 'mods', name: 'Mods', line: phrase('User-programmable app extensions, scripts, and safe UI modifications'), group: 'Agents', hip: 'HIP-0528', siteUrl: `${SITE}/mods` },
   { id: 'builder', name: 'Builder', line: phrase('Visual internal tool and micro-app builder backed by Hanzo data'), group: 'Agents', hip: 'HIP-1451', siteUrl: `${SITE}/builder` },
   { id: 'monitor', name: 'Monitor', line: phrase('Uptime checks, logs, traces, metrics, and alert routing'), group: 'Agents', hip: 'HIP-1240', siteUrl: `${SITE}/monitor` },
-  { id: 'approvals', name: 'Approvals', line: phrase('Human-in-the-loop review queues for agent actions, spend, and releases'), group: 'Agents', hip: 'HIP-1452', siteUrl: `${SITE}/approvals` },
+  { id: 'approvals', name: 'Approvals', line: phrase('Human-in-the-loop review queues for agent actions, spend, and releases'), group: 'Agents', href: '/approvals', hip: 'HIP-1452', siteUrl: `${SITE}/approvals` },
   { id: 'scheduler', name: 'Scheduler', line: phrase('Autonomous recurring agent schedules and timed workflows'), group: 'Agents', hip: 'HIP-1453', siteUrl: `${SITE}/scheduler` },
 
   // Build & run (existing + HIP-1418 Development)

@@ -99,9 +99,27 @@ describe('Go to', () => {
     expect(assign).toHaveBeenCalledWith('/referral')
   })
 
-  test('the products lead, then Dev’s places from its registry, New run left to the action', () => {
+  test('the Home + Inbox (Pulse) views and products lead, then Dev’s places from its registry, New run left to the action', () => {
     const { top } = places(host, vi.fn())
-    expect(top.slice(0, 11).map((r) => r.label)).toEqual(['Chat', 'Dev', 'Design', 'Studio', 'Flow', 'Tabs', 'Science', 'Learn', 'Team', 'Projects', 'Machines'])
+    expect(top.slice(0, 17).map((r) => r.label)).toEqual([
+      'Home',
+      'Inbox',
+      'Approvals',
+      'Activity',
+      'Briefing',
+      'Schedule',
+      'Chat',
+      'Dev',
+      'Design',
+      'Studio',
+      'Flow',
+      'Tabs',
+      'Science',
+      'Learn',
+      'Team',
+      'Projects',
+      'Machines',
+    ])
     expect(top.some((r) => r.label === 'New run')).toBe(false)
   })
 
@@ -129,7 +147,26 @@ describe('Go to', () => {
 
   test('without a host the products and the site’s pages are still there', () => {
     const { top, deep } = places(undefined, vi.fn())
-    expect(top.map((r) => r.id)).toEqual(['chat', 'dev', 'design', 'studio', 'flow', 'tabs', 'science', 'learn', 'settings', 'referral', 'beta', 'help-help'])
+    expect(top.map((r) => r.id)).toEqual([
+      'home',
+      'inbox',
+      'approvals',
+      'activity',
+      'briefing',
+      'schedule',
+      'chat',
+      'dev',
+      'design',
+      'studio',
+      'flow',
+      'tabs',
+      'science',
+      'learn',
+      'settings',
+      'referral',
+      'beta',
+      'help-help',
+    ])
     expect(deep.every((r) => r.where === 'Help')).toBe(true)
   })
 })

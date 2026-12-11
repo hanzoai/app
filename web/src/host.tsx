@@ -55,7 +55,7 @@ async function probeRuntimeCapabilities() {
 
 configure({
   site: endpoints.siteOrigin,
-  home: '/chat',
+  home: '/',
   signUp: '/signup',
   api: endpoints.apiOrigin,
   iam: endpoints.iamOrigin,
@@ -328,7 +328,7 @@ function OssPlacementBar({
 
 function OssShell() {
   useSidebarResizer()
-  const here = useSyncExternalStore(subscribe, snapshot, () => '/chat')
+  const here = useSyncExternalStore(subscribe, snapshot, () => '/')
   const [placement, setPlacement] = useState<PlacementPolicy>(activePlacement)
   const [caps, setCaps] = useState<CapabilitiesSnapshot | null>(null)
 
@@ -399,7 +399,7 @@ function OssShell() {
     <AppErrorBoundary
       apiBase={endpoints.apiOrigin}
       resetKey={pathname}
-      onHome={() => router.replace('/chat')}
+      onHome={() => router.replace('/')}
     >
       <Rooms router={router} path={pathname} route={pathname} Link={Anchor}>
         <OssPlacementBar placement={placement} caps={caps} onSwitchPlacement={handleSwitchPlacement} />

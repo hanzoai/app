@@ -75,8 +75,9 @@ vi.mock('@hanzo/ui/chat', () => ({
 }))
 vi.mock('@hanzo/ai/react', () => ({
   useAgents: () => ({ agents: [] }),
+  useInbox: () => ({ channels: [], messages: [], loading: false, error: null, reload: () => {} }),
   usePeople: () => ({ people: [] }),
-  useSessions: () => ({ sessions: [], loading: false }),
+  useSessions: () => ({ sessions: [], loading: false, error: null, reload: () => {} }),
   useThreads: () => ({ ...chats, reload: () => {} }),
 }))
 vi.mock('./icons', () => ({ MARKS: new Proxy({}, { get: () => ({ icon: () => null }) }) }))
@@ -88,7 +89,7 @@ vi.mock('./channels', () => ({ useChannels: () => ({ channels: [], spaces: [], l
 vi.mock('./open', () => ({ useOpen: () => ({ channel: null, openChannel: () => {}, empty: () => void emptied.push(1) }) }))
 vi.mock('./roster', () => ({ usePeople: () => ({ people: [] }), useAgents: () => ({ agents: [] }), useMe: () => null }))
 vi.mock('./pref', () => ({ usePref: <T,>(_k: string, initial: T) => [initial, () => {}, true] as const }))
-vi.mock('./lib/session', () => ({ bearer: () => null, hasSession: () => session.signedIn }))
+vi.mock('./lib/session', () => ({ bearer: () => null, hasSession: () => session.signedIn, org: () => 'hanzo' }))
 vi.mock('./lib/hydrated', () => ({ useHydrated: () => true }))
 vi.mock('./lib/tap', () => ({ tap: () => {} }))
 vi.mock('./lib/dev-mode', () => ({ useDevMode: () => [false, () => {}] }))
