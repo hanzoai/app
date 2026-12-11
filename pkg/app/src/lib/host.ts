@@ -94,6 +94,20 @@ export const RESEARCH = '/research'
 export const SCIENCE = '/science'
 export const CYBER = '/cyber'
 export const LEARN = '/learn'
+export const INBOX = '/inbox'
+export const MAIL = '/mail'
+
+/** Unified Inbox at `/inbox` or `/inbox/<at>`. */
+export const inbox = (at?: string): string => {
+  const clean = (at ?? '').replace(/^\/+|\/+$/g, '')
+  return clean ? `${INBOX}/${clean}` : INBOX
+}
+
+/** Hanzo Mail at `/mail` or `/mail/<at>`. */
+export const mail = (at?: string): string => {
+  const clean = (at ?? '').replace(/^\/+|\/+$/g, '')
+  return clean ? `${MAIL}/${clean}` : MAIL
+}
 
 /** Learn (Hanzo University) at `/learn` or `/learn/<slug>`. */
 export const learn = (slug?: string): string => {
@@ -211,6 +225,8 @@ export type Place =
   | { mode: 'research'; tab?: ScienceSubroute }
   | { mode: 'cyber'; tab?: CyberSubroute }
   | { mode: 'learn'; slug: string | null }
+  | { mode: 'inbox'; at: string }
+  | { mode: 'mail'; at: string }
   | { mode: 'beta'; app?: string }
   | { mode: 'hosted'; id: string }
 
@@ -267,6 +283,12 @@ export function place(pathname: string): Place | null {
       return { mode: 'learn', slug: rawSlug.toLowerCase() }
     }
   }
+  if (p === INBOX || p.startsWith(`${INBOX}/`)) {
+    return { mode: 'inbox', at: p.startsWith(`${INBOX}/`) ? p.slice(INBOX.length + 1) : '' }
+  }
+  if (p === MAIL || p.startsWith(`${MAIL}/`)) {
+    return { mode: 'mail', at: p.startsWith(`${MAIL}/`) ? p.slice(MAIL.length + 1) : '' }
+  }
   if (p === BETA) return { mode: 'beta' }
   if (p === LIBRARY || p.startsWith(`${LIBRARY}/`)) {
     const rest = p.slice(LIBRARY.length)
@@ -306,6 +328,8 @@ export function page(pathname: string): string {
   if (at.mode === 'research') return at.tab ? `${SCIENCE}/${at.tab}` : RESEARCH
   if (at.mode === 'cyber') return at.tab ? `${CYBER}/${at.tab}` : CYBER
   if (at.mode === 'learn') return at.slug ? `${LEARN}/:slug` : LEARN
+  if (at.mode === 'inbox') return INBOX
+  if (at.mode === 'mail') return MAIL
   if (at.mode === 'design') return DESIGN
   if (at.mode === 'studio') return STUDIO
   if (at.mode === 'flow') return FLOW
@@ -395,7 +419,7 @@ export function remember(mode: Place['mode']): void {
 export function resume(): string {
   try {
     const kept = window.localStorage.getItem(MODE)
-    return kept === 'dev' ? DEV : kept === 'studio' ? STUDIO : kept === 'design' ? DESIGN : kept === 'flow' ? FLOW : kept === 'learn' ? LEARN : kept === 'tabs' ? TERMINALS : kept === 'research' || kept === 'science' ? SCIENCE : chat()
+    return kept === 'dev' ? DEV : kept === 'studio' ? STUDIO : kept === 'design' ? DESIGN : kept === 'flow' ? FLOW : kept === 'learn' ? LEARN : kept === 'inbox' ? INBOX : kept === 'mail' ? MAIL : kept === 'tabs' ? TERMINALS : kept === 'research' || kept === 'science' ? SCIENCE : chat()
   } catch {
     return chat()
   }
