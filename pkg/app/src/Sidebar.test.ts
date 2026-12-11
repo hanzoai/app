@@ -143,7 +143,7 @@ const host = hostAt()
 const noop = () => {}
 /** Nothing pinned: the menu as it stands for someone who never pinned. */
 const pins: Pins = [[], noop, noop, noop]
-const EIGHT = ['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
+const PRIMARY = ['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
 
 const column = (mode: Place['mode'], path = '', held: Pins = pins) => renderToStaticMarkup(createElement(Sidebar, { pins: held, host: hostAt(path), mode, thread: null, go: noop, onShut: noop, onBack: noop }))
 const drawerColumn = (mode: Place['mode'], path = '', held: Pins = pins) =>
@@ -350,17 +350,17 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
       const html = drawerColumn('chat', '', held)
       return [...html.matchAll(/data-item="move-(up|down)"/g)].map((m) => m[1])
     }
-    // All eight primary apps are freely reorderable: first has down only, middle six have up+down, last has up only.
-    const expected = ['down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up']
+    // All ten primary apps are freely reorderable: first has down only, middle eight have up+down, last has up only.
+    const expected = ['down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up']
     expect(moves(pins)).toEqual(expected)
-    expect(moves([EIGHT, noop, noop, noop])).toEqual(expected)
+    expect(moves([PRIMARY, noop, noop, noop])).toEqual(expected)
   })
 
   test('mobile drawer appends pinned extras to the unified nav list without splitting a Pinned section above everything', () => {
     const order = (html: string) => [...html.matchAll(/data-slot="rail-([a-z-]+)"[^>]*aria-label=/g)].map((m) => m[1])
-    expect(order(drawerColumn('chat'))).toEqual(EIGHT)
+    expect(order(drawerColumn('chat'))).toEqual(PRIMARY)
     const withScheduled = drawerColumn('chat', '', [['scheduled'], noop, noop, noop])
-    expect(order(withScheduled)).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'scheduled'])
+    expect(order(withScheduled)).toEqual([...PRIMARY, 'scheduled'])
     expect(withScheduled).not.toContain('data-slot="nav-pins-head"')
     // Scheduled tasks pinned is out of More; unpinned it is back in it.
     expect(withScheduled).not.toContain('data-item="pin-scheduled"')

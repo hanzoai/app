@@ -28,14 +28,14 @@
 // A reply box that cannot reply is still worse than none, which is why this one
 // is drawn only where there is a channel id to address.
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
 import { useInbox } from '@hanzo/ai/react'
 import { ChannelHeader } from '@hanzo/ui/agents'
 import { Composer } from '@hanzo/ui/chat'
 import { Box, Skeleton, Text, XStack, YStack } from '@hanzo/ui'
 import { useIam } from '@hanzo/iam/react'
-import { ArrowLeft, Plus, User } from 'lucide-react'
+import { ArrowLeft, Inbox as InboxIcon, MessageSquare, Plus, RefreshCw, User } from 'lucide-react'
 import { useAi } from './lib/ai'
 import { useOpen } from './open'
 import { plainly } from './failure'
@@ -48,6 +48,9 @@ import {
 } from './conversations'
 import { Directory } from './Directory'
 import { StateCard } from './StateCard'
+import type { InboxFocus } from './lib/host'
+import { usePulseData, type InboxBucket, type InboxCardKind } from './lib/pulse'
+import { InboxCardView } from './pulse/InboxCardView'
 
 /** Unix SECONDS, which is what the platform sends. Milliseconds here read as 1970. */
 const when = (seconds: number, locale: string): string =>
@@ -542,10 +545,32 @@ function InboxGrip({
   )
 }
 
-function ReadingInbox() {
+function focusToKind(focus?: InboxFocus): 'all' | InboxCardKind {
+  if (focus === 'decisions') return 'decision'
+  if (focus === 'todos') return 'todo'
+  if (focus === 'reads') return 'read'
+  return 'all'
+}
+
+export interface InboxProps {
+  /** Scoped card-kind view (`/approvals` -> `'decisions'`, `/inbox` -> `'all'`). */
+  focus?: InboxFocus
+  /** Optional deep-linked approval/card id (`/approvals/:id`) to highlight. */
+  itemId?: string
+  /** In-app navigation callback for evidence links. */
+  onNavigate?: (href: string) => void
+}
+
+function ReadingInbox({ focus, itemId, onNavigate }: InboxProps) {
   const { t } = useI18n()
   const { channel, openChannel } = useOpen()
-  const { conversations, loading, reload } = useConversations()
+  const pulse = usePulseData()
+  const { conversations, loading: transportLoading, reload: reloadTransport } = useConversations()
+
+  // Default to `needs_you` on both mobile and desktop (hanzo-inc/app issue 650).
+  const [bucket, setBucket] = useState<InboxBucket>('needs_you')
+  const [kindFilter, setKindFilter] = useState<'all' | InboxCardKind>(() => focusToKind(focus))
+  const [viewMode, setViewMode] = useState<'attention' | 'messages'>('attention')
   const [listSpan, setListSpan] = useState<number>(() => {
     if (typeof window === 'undefined') return 320
     try {
@@ -556,61 +581,366 @@ function ReadingInbox() {
     }
   })
 
+  useEffect(() => {
+    setKindFilter(focusToKind(focus))
+    if (focus === 'decisions') {
+      setBucket('needs_you')
+      setViewMode('attention')
+    }
+  }, [focus])
+
+  // If a specific channel is opened via URL/selection, show the two-way Messages view.
   const open = useMemo(() => conversationOf(conversations, channel), [conversations, channel])
+  const showMessages = viewMode === 'messages' || Boolean(open)
 
-  if (loading && conversations.length === 0) return <InboxSkeleton span={listSpan} />
+  const bucketCounts = useMemo(() => {
+    const counts: Record<InboxBucket, number> = { needs_you: 0, held: 0, answered: 0 }
+    for (const c of pulse.cards) {
+      if (kindFilter !== 'all' && c.kind !== kindFilter) continue
+      counts[c.bucket] += 1
+    }
+    return counts
+  }, [pulse.cards, kindFilter])
 
-  if (conversations.length === 0) {
+  const visibleCards = useMemo(() => {
+    return pulse.cards.filter((c) => {
+      if (itemId && c.id === itemId) return true
+      if (c.bucket !== bucket) return false
+      if (kindFilter !== 'all' && c.kind !== kindFilter) return false
+      return true
+    })
+  }, [pulse.cards, bucket, kindFilter, itemId])
+
+  const bucketTabs: { id: InboxBucket; label: string }[] = [
+    { id: 'needs_you', label: t('Needs you') },
+    { id: 'held', label: t('Held') },
+    { id: 'answered', label: t('Answered') },
+  ]
+
+  const kindTabs: { id: 'all' | InboxCardKind; label: string }[] = [
+    { id: 'all', label: t('All') },
+    { id: 'decision', label: t('Decision') },
+    { id: 'todo', label: t('To-do') },
+    { id: 'read', label: t('Read') },
+  ]
+
+  if (showMessages) {
+    if (transportLoading && conversations.length === 0) return <InboxSkeleton span={listSpan} />
     return (
-      <Empty offer>
-        {t('Nothing has arrived yet. Connect an app and the messages it carries land here — mail, chat, and the networks your work already happens on.')}
-      </Empty>
+      <YStack data-slot="inbox-messages-view" flex={1} minH={0} minW={0} overflow="hidden">
+        <XStack
+          minH={48}
+          shrink={0}
+          items="center"
+          justify="space-between"
+          px="$3"
+          py="$2"
+          gap="$2"
+          borderBottomWidth={1}
+          borderColor="$edge"
+        >
+          <XStack items="center" gap="$2">
+            <Box
+              render={<button type="button" />}
+              data-slot="inbox-back-attention"
+              aria-label={t('Back to Inbox')}
+              onClick={() => {
+                openChannel(null)
+                setViewMode('attention')
+              }}
+              display="inline-flex"
+              items="center"
+              gap="$1.5"
+              px="$2.5"
+              py="$1.5"
+              rounded="$3"
+              borderWidth={1}
+              borderColor="$edge"
+              bg="transparent"
+              cursor="pointer"
+              hoverStyle={{ bg: '$hover' }}
+            >
+              <ArrowLeft size={13} aria-hidden />
+              <Text fontSize="$2" color="$ink">
+                {t('Attention queue')}
+              </Text>
+            </Box>
+            <Text render="h1" m={0} fontSize="$4" fontWeight="600" color="$ink">
+              {t('Inbox')}
+            </Text>
+          </XStack>
+          <Connect />
+        </XStack>
+        {conversations.length === 0 ? (
+          <Empty offer>
+            {t('Nothing has arrived yet. Connect an app and the messages it carries land here — mail, chat, and the networks your work already happens on.')}
+          </Empty>
+        ) : (
+          <XStack flex={1} minH={0} minW={0} overflow="hidden" position="relative">
+            <YStack
+              display={open ? 'none' : 'flex'}
+              $md={{ display: 'flex', width: listSpan, shrink: 0, borderInlineEndWidth: 1 }}
+              flex={1}
+              minW={0}
+              minH={0}
+              borderColor="$edge"
+              position="relative"
+            >
+              <Arrivals conversations={conversations} open={channel} onPick={openChannel} />
+              <InboxGrip span={listSpan} onSpan={setListSpan} />
+            </YStack>
+            {open ? (
+              <YStack flex={1} minW={0} minH={0}>
+                <Reading channel={open.arrival} reload={reloadTransport} onBack={() => openChannel(null)} />
+              </YStack>
+            ) : (
+              <YStack display="none" $md={{ display: 'flex' }} flex={1} minW={0}>
+                <Empty>{t('Pick a conversation to read it.')}</Empty>
+              </YStack>
+            )}
+          </XStack>
+        )}
+      </YStack>
     )
   }
 
   return (
-    <XStack flex={1} minH={0} minW={0} overflow="hidden" position="relative">
-      {/* THE LIST IS A COLUMN, not the whole pane. On a phone there is space for
-          one of the two, so what is open takes it and the list is a step back;
-          from a tablet up they stand side by side, which is the shape the
-          reading is actually done in. */}
-      <YStack
-        display={open ? 'none' : 'flex'}
-        $md={{ display: 'flex', width: listSpan, shrink: 0, borderInlineEndWidth: 1 }}
-        flex={1}
-        minW={0}
-        minH={0}
-        borderColor="$edge"
-        position="relative"
-      >
-        <Arrivals conversations={conversations} open={channel} onPick={openChannel} />
-        <InboxGrip span={listSpan} onSpan={setListSpan} />
-      </YStack>
+    <YStack data-slot="inbox-pane" flex={1} minH={0} minW={0} overflowY="auto" overflowX="hidden">
+      <YStack width="100%" maxW={960} mx="auto" px="$4" py="$5" $max-sm={{ px: '$3', py: '$4' }} gap="$4">
+        {/* Header */}
+        <XStack items="center" justify="space-between" gap="$3" flexWrap="wrap">
+          <YStack gap="$1" minW={0}>
+            <XStack items="center" gap="$2">
+              <InboxIcon size={18} color="var(--foreground)" aria-hidden />
+              <Text render="h1" m={0} fontSize="$6" fontWeight="600" color="$ink">
+                {t('Inbox')}
+              </Text>
+            </XStack>
+            <Text fontSize="$2" color="$soft">
+              {kindFilter === 'decision'
+                ? t('Authoritative approval queue for pending decisions, scopes, and policy gates.')
+                : t('What needs me?')}
+            </Text>
+          </YStack>
 
-      {/* An arrival is replied to on the transport it came in on. */}
-      {open ? (
-        <YStack flex={1} minW={0} minH={0}>
-          <Reading channel={open.arrival} reload={reload} onBack={() => openChannel(null)} />
-        </YStack>
-      ) : (
-        <YStack display="none" $md={{ display: 'flex' }} flex={1} minW={0}>
-          <Empty>{t('Pick a conversation to read it.')}</Empty>
-        </YStack>
-      )}
-    </XStack>
+          <XStack items="center" gap="$2" flexWrap="wrap">
+            {conversations.length > 0 ? (
+              <Box
+                render={<button type="button" />}
+                data-slot="inbox-open-messages"
+                onClick={() => setViewMode('messages')}
+                display="inline-flex"
+                items="center"
+                gap="$1.5"
+                minH={34}
+                px="$3"
+                py="$1.5"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="$edge"
+                bg="transparent"
+                cursor="pointer"
+                hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+              >
+                <MessageSquare size={13} color="var(--foreground)" aria-hidden />
+                <Text fontSize="$2" fontWeight="500" color="$ink">
+                  {t('Messages ({n})', { n: conversations.length })}
+                </Text>
+              </Box>
+            ) : null}
+            <Connect />
+            <Box
+              render={<button type="button" />}
+              data-slot="inbox-refresh"
+              aria-label={t('Refresh inbox')}
+              onClick={() => {
+                pulse.reload()
+                reloadTransport()
+              }}
+              display="inline-flex"
+              items="center"
+              justify="center"
+              minW={34}
+              minH={34}
+              px="$2.5"
+              rounded="$3"
+              borderWidth={1}
+              borderColor="$edge"
+              bg="transparent"
+              cursor="pointer"
+              hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+            >
+              <RefreshCw size={14} color="var(--foreground)" aria-hidden />
+            </Box>
+          </XStack>
+        </XStack>
+
+        {/* Primary bucket filter tabs: Needs you / Held / Answered */}
+        <XStack items="center" justify="space-between" gap="$2.5" flexWrap="wrap">
+          <XStack role="tablist" aria-label={t('Inbox status filters')} data-slot="inbox-bucket-tabs" gap="$1.5" flexWrap="wrap">
+            {bucketTabs.map((tab) => {
+              const active = bucket === tab.id
+              return (
+                <Box
+                  key={tab.id}
+                  render={<button type="button" />}
+                  role="tab"
+                  aria-selected={active}
+                  data-slot={`inbox-tab-${tab.id}`}
+                  onClick={() => setBucket(tab.id)}
+                  display="inline-flex"
+                  items="center"
+                  gap="$1.5"
+                  minH={36}
+                  $max-sm={{ minH: 42 }}
+                  px="$3.5"
+                  py="$1.5"
+                  rounded="$10"
+                  borderWidth={1}
+                  borderColor={active ? 'var(--border-strong)' : '$edge'}
+                  bg={active ? '$raised' : 'transparent'}
+                  cursor="pointer"
+                  transition="quickest"
+                  hoverStyle={{ bg: active ? '$raised' : '$hover' }}
+                  focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
+                >
+                  <Text fontSize="$2" fontWeight={active ? '600' : '500'} color={active ? '$ink' : '$soft'}>
+                    {tab.label}
+                  </Text>
+                  {pulse.signedIn && !pulse.loading && !pulse.error ? (
+                    <Text data-i18n-ltr fontSize="$1" color="$soft">
+                      {bucketCounts[tab.id]}
+                    </Text>
+                  ) : null}
+                </Box>
+              )
+            })}
+          </XStack>
+
+          {/* Card kind filter chips: All / Decision / To-do / Read */}
+          <XStack role="group" aria-label={t('Filter by card type')} data-slot="inbox-kind-filters" gap="$1" flexWrap="wrap">
+            {kindTabs.map((tab) => {
+              const active = kindFilter === tab.id
+              return (
+                <Box
+                  key={tab.id}
+                  render={<button type="button" />}
+                  aria-pressed={active}
+                  data-slot={`inbox-kind-${tab.id}`}
+                  onClick={() => setKindFilter(tab.id)}
+                  display="inline-flex"
+                  items="center"
+                  minH={30}
+                  px="$2.5"
+                  py="$1"
+                  rounded="$10"
+                  borderWidth={1}
+                  borderColor={active ? 'var(--border-strong)' : 'transparent'}
+                  bg={active ? '$panel' : 'transparent'}
+                  cursor="pointer"
+                  hoverStyle={{ bg: '$hover' }}
+                  focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
+                >
+                  <Text fontSize="$1" fontWeight={active ? '600' : '500'} color={active ? '$ink' : '$soft'}>
+                    {tab.label}
+                  </Text>
+                </Box>
+              )
+            })}
+          </XStack>
+        </XStack>
+
+        {/* Body: honest signed-out / loading / error / empty / cards */}
+        {!pulse.signedIn ? (
+          <StateCard
+            kind="empty"
+            title={t('Sign in to review your Inbox')}
+            detail={t('Decisions, To-dos, and Read cards across your organizations and agents appear here once signed in.')}
+            dataSlot="inbox-signed-out"
+          />
+        ) : pulse.loading && pulse.cards.length === 0 ? (
+          <YStack role="status" aria-busy={true} aria-label={t('Loading inbox')} data-slot="inbox-loading" gap="$2.5">
+            {[0, 1, 2].map((i) => (
+              <YStack key={i} p="$4" rounded="$4" borderWidth={1} borderColor="$edge" bg="var(--surface-card)" gap="$2">
+                <XStack gap="$2">
+                  <Skeleton layout="block" width={72} height={18} rounded="$10" />
+                  <Skeleton layout="block" width={76} height={18} rounded="$10" />
+                </XStack>
+                <Skeleton layout="block" width="58%" height={16} rounded="$2" />
+                <Skeleton layout="block" width="84%" height={12} rounded="$2" />
+              </YStack>
+            ))}
+          </YStack>
+        ) : pulse.error && visibleCards.length === 0 ? (
+          <StateCard
+            kind="error"
+            title={t('Inbox unavailable')}
+            detail={pulse.error}
+            action={
+              <Box
+                render={<button type="button" />}
+                onClick={pulse.reload}
+                px="$3"
+                py="$2"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="var(--border-strong)"
+                bg="transparent"
+                cursor="pointer"
+                hoverStyle={{ bg: '$hover' }}
+              >
+                <Text fontSize="$2" fontWeight="500" color="$ink">
+                  {t('Retry')}
+                </Text>
+              </Box>
+            }
+            dataSlot="inbox-error"
+          />
+        ) : visibleCards.length === 0 ? (
+          <StateCard
+            kind="empty"
+            title={
+              bucket === 'needs_you'
+                ? t('Nothing needs you')
+                : bucket === 'held'
+                  ? t('Nothing held')
+                  : t('No answered items yet')
+            }
+            detail={
+              kindFilter === 'decision'
+                ? t('No pending approvals match this filter. Agent approval gates and paused runs land here automatically.')
+                : t('Decisions, To-dos, and Read digests from your workspaces and connected apps appear here.')
+            }
+            action={bucket === 'needs_you' ? <Connect /> : undefined}
+            dataSlot="inbox-empty"
+          />
+        ) : (
+          <YStack data-slot="inbox-card-list" gap="$3">
+            {visibleCards.map((card) => (
+              <InboxCardView
+                key={card.id}
+                card={card}
+                busy={pulse.busyIds.has(card.id)}
+                error={pulse.cardErrors[card.id]}
+                highlighted={Boolean(itemId && card.id === itemId)}
+                onAction={pulse.act}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </YStack>
+        )}
+      </YStack>
+    </YStack>
   )
 }
 
 /**
- * The pane, and the session its reads need.
- *
- * SPLIT so the hooks below never run for a reader with none: every route this
- * pane reads is org-scoped and answers 403 without one, and a hook cannot be
- * called conditionally — so the condition is a component boundary rather than
- * an `if` the rules forbid.
+ * The unified Inbox & HIP-1452 Approvals pane (`/inbox` and `/approvals`).
  */
-export function Inbox() {
+export function Inbox({ focus, itemId, onNavigate }: InboxProps = {}) {
   const { isLoading } = useIam()
   if (isLoading) return <InboxSkeleton />
-  return <ReadingInbox />
+  return <ReadingInbox focus={focus} itemId={itemId} onNavigate={onNavigate} />
 }
+
+export default Inbox

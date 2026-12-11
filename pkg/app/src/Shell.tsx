@@ -249,9 +249,12 @@ const SettingsPane = lazy(() => import('./SettingsPane').then((m) => ({ default:
 
 export type Mode =
   | "home"
+  | "inbox"
+  | "activity"
+  | "briefing"
+  | "schedule"
   | "chat"
   | "dev"
-  | "inbox"
   | "agents"
   | "tasks"
   | "drive"
@@ -380,7 +383,24 @@ const PLACES: Place[] = [
     route: "/inbox",
     label: phrase("Inbox"),
     icon: Inbox,
-    tier: "beta",
+  },
+  {
+    id: "activity",
+    route: "/activity",
+    label: phrase("Activity"),
+    icon: Activity,
+  },
+  {
+    id: "briefing",
+    route: "/briefing",
+    label: phrase("Briefing"),
+    icon: BookOpen,
+  },
+  {
+    id: "schedule",
+    route: "/schedule",
+    label: phrase("Schedule"),
+    icon: Calendar,
   },
   {
     id: "tasks",

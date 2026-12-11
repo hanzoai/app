@@ -58,19 +58,36 @@ export const TABS = 'https://tabs.hanzo.ai'
  * Settings is none of them: it is the host's own pages, one tree at /settings
  * (`settings`), and no builder section is written under /dev.
  */
+export const HOME = '/'
+export const HOME_ALIAS = '/home'
+export const INBOX = '/inbox'
+export const APPROVALS = '/approvals'
+export const ACTIVITY = '/activity'
+export const BRIEFING = '/briefing'
+export const SCHEDULE = '/schedule'
 export const CHAT = '/chat'
 export const DEV = '/dev'
 
-/**
- * Whether this page is on the app's own host, where Chat is the root: `/` is a new
- * conversation and /chat forwards to it (universe static-sites `hanzo-app`). Read in
- * the browser; a prerender has no host and answers no. A conversation keeps its
- * path, /chat/<id>, on every host.
- */
-const rooted = (): boolean => typeof window !== 'undefined' && apex(window.location.hostname)
+/** Chat's canonical address: `/chat` everywhere (Home owns `/` per hanzo-inc/app issue 650). */
+export const chat = (): string => CHAT
 
-/** Chat's own address on this host: `/` on the app's, /chat on every other. */
-export const chat = (): string => (rooted() ? '/' : CHAT)
+export type InboxFocus = 'all' | 'decisions' | 'todos' | 'reads'
+
+/** Inbox at `/inbox` or a scoped card-kind subroute (`/inbox/decisions`, `/inbox/todos`, `/inbox/reads`). */
+export const inbox = (focus?: InboxFocus): string => (!focus || focus === 'all' ? INBOX : `${INBOX}/${focus}`)
+
+/** Canonical HIP-1452 approvals address: routes into the unified Inbox Decision view. */
+export const approvals = (id?: string | null): string =>
+  id ? `${APPROVALS}/${encodeURIComponent(id)}` : APPROVALS
+
+/** Activity feed (`What is happening?`). */
+export const activity = (): string => ACTIVITY
+
+/** Briefing digests (`What should I know?`). */
+export const briefing = (): string => BRIEFING
+
+/** Schedule routines (`What is coming?`). */
+export const scheduleRoute = (): string => SCHEDULE
 /**
  * Design: 2D visual design canvas & creation (@hanzo/studio `mode="design"`), at /design.
  * Studio: multi-modal media / film / audio / 3D production studio (@hanzo/studio `mode="studio"`), at /studio.
@@ -200,8 +217,13 @@ export function app(at: string): string {
   return r.kind === 'settings' && (to === SETTINGS || to.startsWith(`${SETTINGS}/`)) ? settings(r.section) : DEV + to
 }
 
-/** A place in the app: Chat on a conversation or none, Dev at a builder address, Design, Studio, Flow, etc. */
+/** A place in the app: Home (Pulse), Inbox (and `/approvals`), Activity, Briefing, Schedule, Chat, Dev, Design, Studio, Flow, etc. */
 export type Place =
+  | { mode: 'home' }
+  | { mode: 'inbox'; focus?: InboxFocus; itemId?: string }
+  | { mode: 'activity' }
+  | { mode: 'briefing' }
+  | { mode: 'schedule' }
   | { mode: 'chat'; thread: string | null }
   | { mode: 'dev'; at: string }
   | { mode: 'design'; at: string }
@@ -220,7 +242,26 @@ const SHARED = 'shared'
 /** The place a path names, or null when it names none of the app's. */
 export function place(pathname: string): Place | null {
   const p = pathname.replace(/\/+$/, '') || '/'
-  if (p === CHAT || (p === '/' && rooted())) return { mode: 'chat', thread: null }
+  if (p === HOME || p === HOME_ALIAS) return { mode: 'home' }
+  if (p === INBOX || p.startsWith(`${INBOX}/`)) {
+    const rest = p.startsWith(`${INBOX}/`) ? p.slice(INBOX.length + 1).toLowerCase() : ''
+    if (!rest) return { mode: 'inbox' }
+    if (rest === 'decisions' || rest === 'todos' || rest === 'reads') return { mode: 'inbox', focus: rest }
+    return { mode: 'inbox' }
+  }
+  if (p === APPROVALS || p.startsWith(`${APPROVALS}/`)) {
+    const rawId = p.startsWith(`${APPROVALS}/`) ? p.slice(APPROVALS.length + 1) : ''
+    if (!rawId) return { mode: 'inbox', focus: 'decisions' }
+    try {
+      return { mode: 'inbox', focus: 'decisions', itemId: decodeURIComponent(rawId) }
+    } catch {
+      return { mode: 'inbox', focus: 'decisions', itemId: rawId }
+    }
+  }
+  if (p === ACTIVITY || p.startsWith(`${ACTIVITY}/`)) return { mode: 'activity' }
+  if (p === BRIEFING || p.startsWith(`${BRIEFING}/`)) return { mode: 'briefing' }
+  if (p === SCHEDULE || p.startsWith(`${SCHEDULE}/`)) return { mode: 'schedule' }
+  if (p === CHAT) return { mode: 'chat', thread: null }
   const misrouted = MISROUTED_CHAT.exec(p)
   if (misrouted) {
     try {
@@ -301,6 +342,15 @@ export function place(pathname: string): Place | null {
 export function page(pathname: string): string {
   const at = place(pathname)
   if (!at) return pathname
+  if (at.mode === 'home') return HOME
+  if (at.mode === 'inbox') {
+    const clean = pathname.replace(/\/+$/, '') || '/'
+    if (clean === APPROVALS || clean.startsWith(`${APPROVALS}/`)) return at.itemId ? `${APPROVALS}/:id` : APPROVALS
+    return at.focus && at.focus !== 'all' ? `${INBOX}/${at.focus}` : INBOX
+  }
+  if (at.mode === 'activity') return ACTIVITY
+  if (at.mode === 'briefing') return BRIEFING
+  if (at.mode === 'schedule') return SCHEDULE
   if (at.mode === 'chat') return at.thread ? `${CHAT}/:id` : CHAT
   if (at.mode === 'tabs') return TERMINALS
   if (at.mode === 'research') return at.tab ? `${SCIENCE}/${at.tab}` : RESEARCH
@@ -391,18 +441,44 @@ export function remember(mode: Place['mode']): void {
   }
 }
 
-/** Where `/` takes a member: the mode they were last in, Chat when none is kept. */
+/** Where a member resumes: the mode they were last in, Home (`/`) when none is kept. */
 export function resume(): string {
   try {
     const kept = window.localStorage.getItem(MODE)
-    return kept === 'dev' ? DEV : kept === 'studio' ? STUDIO : kept === 'design' ? DESIGN : kept === 'flow' ? FLOW : kept === 'learn' ? LEARN : kept === 'tabs' ? TERMINALS : kept === 'research' || kept === 'science' ? SCIENCE : chat()
+    return kept === 'home'
+      ? HOME
+      : kept === 'inbox'
+        ? INBOX
+        : kept === 'activity'
+          ? ACTIVITY
+          : kept === 'briefing'
+            ? BRIEFING
+            : kept === 'schedule'
+              ? SCHEDULE
+              : kept === 'chat'
+                ? chat()
+                : kept === 'dev'
+                  ? DEV
+                  : kept === 'studio'
+                    ? STUDIO
+                    : kept === 'design'
+                      ? DESIGN
+                      : kept === 'flow'
+                        ? FLOW
+                        : kept === 'learn'
+                          ? LEARN
+                          : kept === 'tabs'
+                            ? TERMINALS
+                            : kept === 'research' || kept === 'science'
+                              ? SCIENCE
+                              : HOME
   } catch {
-    return chat()
+    return HOME
   }
 }
 
-/** The routes under app/(app) the apex keeps: the app — /chat, a chat shared by link, and /dev. */
-const KEPT = new Set(['/chat', '/chat/shared', '/dev'])
+/** The routes under app/(app) the apex keeps: Home + Inbox (Pulse), Chat, and Dev. */
+const KEPT = new Set(['/', '/home', '/inbox', '/approvals', '/activity', '/briefing', '/schedule', '/chat', '/chat/shared', '/dev'])
 
 /**
  * The workspace's apps: every route under app/(app) the apex does not keep.

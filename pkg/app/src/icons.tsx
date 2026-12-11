@@ -1,9 +1,13 @@
 import {
+  Activity,
+  BookOpen,
   CalendarClock,
   Clapperboard,
   Code2,
   Compass,
   GraduationCap,
+  Home,
+  Inbox,
   Library,
   MessageSquare,
   Palette,
@@ -28,6 +32,11 @@ const mark = (Glyph: LucideIcon) => (props: LucideProps) => <Glyph size={SIZE} s
 const pair = (icon: LucideIcon, make: LucideIcon) => ({ icon: mark(icon), make: mark(make) })
 
 export const MARKS = {
+  home: pair(Home, SquarePen),
+  inbox: pair(Inbox, SquarePen),
+  activity: pair(Activity, Activity),
+  briefing: pair(BookOpen, BookOpen),
+  schedule: pair(CalendarClock, Plus),
   chat: pair(MessageSquare, SquarePen),
   dev: pair(Code2, SquarePen),
   design: pair(Palette, Palette),

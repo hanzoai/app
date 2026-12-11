@@ -96,6 +96,12 @@ vi.mock('./Settings', () => ({
 vi.mock('./SettingsPane', () => ({ SettingsPane: ({ id }: { id: string }) => createElement('div', { 'data-slot': 'settings-pane', 'data-id': id }) }))
 vi.mock('./ContextMenu', () => ({ AppContextMenu: () => null }))
 vi.mock('./lib/host', () => ({
+  HOME: '/',
+  INBOX: '/inbox',
+  APPROVALS: '/approvals',
+  ACTIVITY: '/activity',
+  BRIEFING: '/briefing',
+  SCHEDULE: '/schedule',
   TERMINALS: '/tabs',
   app: (at: string) => `/dev/${at}`,
   go: () => {},
@@ -109,7 +115,19 @@ vi.mock('./lib/host', () => ({
   talk: () => '/chat',
   visit: () => {},
   place: (p: string) =>
-    p === '/beta'
+    p === '/' || p === '/home'
+      ? { mode: 'home' }
+      : p === '/inbox'
+        ? { mode: 'inbox' }
+        : p === '/approvals' || p.startsWith('/approvals/')
+          ? { mode: 'inbox', focus: 'decisions', itemId: p.startsWith('/approvals/') ? p.slice('/approvals/'.length) : undefined }
+          : p === '/activity'
+            ? { mode: 'activity' }
+            : p === '/briefing'
+              ? { mode: 'briefing' }
+              : p === '/schedule'
+                ? { mode: 'schedule' }
+                : p === '/beta'
       ? { mode: 'beta' }
       : p === '/tabs'
         ? { mode: 'tabs' }
@@ -142,6 +160,12 @@ vi.mock('./flow/FlowPane', () => ({ default: stub('flow-pane'), FlowPane: stub('
 vi.mock('./flow/nav', () => ({ flowNav: () => [{ id: 'flow', label: '', links: [] }] }))
 vi.mock('./learn/LearnPane', () => ({ default: stub('learn-pane'), LearnPane: stub('learn-pane') }))
 vi.mock('./learn/nav', () => ({ learnNav: () => [{ id: 'learn', label: '', links: [] }, { id: 'learn-featured', label: 'Featured labs', links: [] }] }))
+vi.mock('./Home', () => ({ Home: stub('home-pane') }))
+vi.mock('./Inbox', () => ({ Inbox: ({ focus }: { focus?: string }) => createElement('div', { 'data-slot': 'inbox-pane', 'data-focus': focus ?? 'all' }) }))
+vi.mock('./pulse/ActivityPane', () => ({ default: stub('activity-pane'), ActivityPane: stub('activity-pane') }))
+vi.mock('./pulse/BriefingPane', () => ({ default: stub('briefing-pane'), BriefingPane: stub('briefing-pane') }))
+vi.mock('./pulse/SchedulePane', () => ({ default: stub('schedule-pane'), SchedulePane: stub('schedule-pane') }))
+vi.mock('./pulse/nav', () => ({ pulseNav: () => [{ id: 'pulse-primary', label: '', links: [] }, { id: 'pulse-work', label: 'Where work happens', links: [] }] }))
 
 import { App, formatTopRightInset, SHELL_TOP_RIGHT_INSET_CSS, SHELL_TOP_RIGHT_INSET_VAR } from './App'
 
@@ -269,6 +293,24 @@ describe('Betas and hosted apps keep the sidebar column', () => {
     expect(html).toContain('data-slot="app-column" data-places="2"')
     const courseHtml = draw('/learn/kai-training-decision-models')
     expect(courseHtml).toContain('data-slot="learn-pane"')
+  })
+
+  test('Home (/), Inbox (/inbox), Approvals (/approvals), Activity (/activity), Briefing (/briefing), and Schedule (/schedule) mount with unified Pulse sidebar', async () => {
+    draw('/')
+    draw('/inbox')
+    draw('/approvals')
+    draw('/activity')
+    draw('/briefing')
+    draw('/schedule')
+    await new Promise((r) => setTimeout(r, 0))
+
+    expect(draw('/')).toContain('data-slot="home-pane"')
+    expect(draw('/')).toContain('data-slot="app-column" data-places="2"')
+    expect(draw('/inbox')).toContain('data-slot="inbox-pane" data-focus="all"')
+    expect(draw('/approvals')).toContain('data-slot="inbox-pane" data-focus="decisions"')
+    expect(draw('/activity')).toContain('data-slot="activity-pane"')
+    expect(draw('/briefing')).toContain('data-slot="briefing-pane"')
+    expect(draw('/schedule')).toContain('data-slot="schedule-pane"')
   })
 })
 

@@ -1,6 +1,9 @@
 [
+  "/activity",
+  "/approvals",
   "/board",
   "/bots",
+  "/briefing",
   "/cal",
   "/chat",
   "/chat/shared",
@@ -10,6 +13,7 @@
   "/home",
   "/inbox",
   "/meet",
+  "/schedule",
   "/settings",
   "/settings/organization",
   "/settings/organization/billing",

@@ -62,6 +62,11 @@
       "import": "./dist/learn/*.js",
       "default": "./dist/learn/*.js"
     },
+    "./pulse/*": {
+      "types": "./dist/pulse/*.d.ts",
+      "import": "./dist/pulse/*.js",
+      "default": "./dist/pulse/*.js"
+    },
     "./assets/*": "./assets/*"
   },
   "files": [

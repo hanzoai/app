@@ -94,7 +94,7 @@ import { Upgrade, useFree } from './Upgrade'
 import { payUrl } from './lib/pay'
 import { FIRST, isSettingsPath, settingsPathFor, settingsRowOf, SettingsList, type Row as SettingsRow } from './Settings'
 import { useMaking } from './Confirm'
-import { app, CHAT, CYBER, cyber, design, flow, go, hosted, LEARN, learn, place, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
+import { ACTIVITY, app, BRIEFING, CHAT, CYBER, cyber, design, flow, go, HOME as HOME_ROUTE, hosted, INBOX, LEARN, learn, place, SCHEDULE, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
 import { catalogAlias, catalogAppForRoute } from './lib/catalog99'
 import { cyberNav } from './cyber/nav'
 import { parseCyberTab } from './cyber/types'
@@ -103,6 +103,7 @@ import { flowNav } from './flow/nav'
 import { parseFlowRoute } from './flow/types'
 import { learnNav } from './learn/nav'
 import { parseLearnRoute } from './learn/types'
+import { pulseNav } from './pulse/nav'
 import { scienceNav } from './science/nav'
 import { parseScienceTab } from './science/types'
 import { Bar } from './Bar'
@@ -117,6 +118,16 @@ type StudioMode = 'design' | 'studio'
 type StudioComponentProps = { host: Host & { spend?: unknown }; rail?: boolean; mode?: StudioMode }
 const studioPlaces = places as unknown as (host: Host, go: (p: string) => void, mode?: StudioMode) => ReturnType<typeof places>
 
+/** Home: synthesized Pulse dashboard (`/` and `/home`). */
+const HomePane = lazy(() => import('./Home').then((m) => ({ default: m.Home })))
+/** Inbox: universal attention layer & unified HIP-1452 approvals (`/inbox` and `/approvals`). */
+const InboxPane = lazy(() => import('./Inbox').then((m) => ({ default: m.Inbox })))
+/** Activity: universal live event feed (`/activity`). */
+const ActivityPane = lazy(() => import('./pulse/ActivityPane'))
+/** Briefing: batched Read cards & completed-work digests (`/briefing`). */
+const BriefingPane = lazy(() => import('./pulse/BriefingPane'))
+/** Schedule: human + agent scheduled routines (`/schedule`). */
+const SchedulePane = lazy(() => import('./pulse/SchedulePane'))
 /** Design: native Hanzo Design AI-native vector editor (`/design`). */
 const DesignPane = lazy(() => import('./DesignPane'))
 /** Studio (@hanzo/studio's `Studio`), fetched the first time the reader stands in `/studio`. */
@@ -141,11 +152,11 @@ const CoScientist = lazy(() => import('./CoScientist').then((m) => ({ default: m
 const PublishWithHanzo = lazy(() => import('./PublishWithHanzo').then((m) => ({ default: m.PublishWithHanzoDialog })))
 /** Settings pane, fetched when a host delegates `/settings*` to `<App />`. */
 const SettingsPane = lazy(() => import('./SettingsPane').then((m) => ({ default: m.SettingsPane })))
-/** `/` is Chat on a new conversation. */
-const HOME: Place = { mode: 'chat', thread: null }
+/** `/` is Home (Pulse dashboard per hanzo-inc/app issue 650). */
+const HOME: Place = { mode: 'home' }
 
 /** What a window's bar names the page by; Chat names itself in the sidebar. */
-const TITLES: Record<string, string> = { dev: 'Dev', design: 'Design', studio: 'Studio', flow: 'Flow', learn: 'Learn', tabs: 'Tabs', research: 'Science', cyber: 'Cyber' }
+const TITLES: Record<string, string> = { home: 'Home', inbox: 'Inbox', activity: 'Activity', briefing: 'Briefing', schedule: 'Schedule', dev: 'Dev', design: 'Design', studio: 'Studio', flow: 'Flow', learn: 'Learn', tabs: 'Tabs', research: 'Science', cyber: 'Cyber' }
 
 /**
  * The window's bar, for a host that is a window of its own: `inset` px kept
@@ -205,7 +216,7 @@ export interface Hosted {
 
 
 /** Where each mode was last, so the rail goes back to it. */
-const last: Record<string, string> = { chat: '', dev: '', design: '', studio: '', flow: '', learn: '', tabs: '', research: '', cyber: '' }
+const last: Record<string, string> = { home: '', inbox: '', activity: '', briefing: '', schedule: '', chat: '', dev: '', design: '', studio: '', flow: '', learn: '', tabs: '', research: '', cyber: '' }
 
 export function App({ bar, betas, topRightInset }: Hosted = {}) {
   return (
@@ -474,6 +485,8 @@ function Window({ bar, betas, topRightInset }: Hosted) {
     }
     move(settingsPathFor(row.id))
   }
+  const toHome = () => move(HOME_ROUTE)
+  const toInbox = () => move(last.inbox || INBOX)
   const toChat = () => move(last.chat || talk())
   const toDev = () => move(mode === 'dev' && !inPlace ? app('') : last.dev || app(''))
   const toDesign = () => move(last.design || design(''))
@@ -484,12 +497,14 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   // Another organization: picked, and the app opened in it at the mode's New.
   const org = (o: string) => {
     pick(o)
-    window.location.assign(mode === 'dev' ? app('') : mode === 'design' ? design('') : mode === 'studio' ? studio('') : mode === 'flow' ? flow('') : mode === 'learn' ? LEARN : mode === 'tabs' ? TERMINALS : mode === 'research' ? SCIENCE : mode === 'cyber' ? CYBER : inside ? hosted(inside) : talk())
+    window.location.assign(mode === 'home' ? HOME_ROUTE : mode === 'inbox' ? INBOX : mode === 'activity' ? ACTIVITY : mode === 'briefing' ? BRIEFING : mode === 'schedule' ? SCHEDULE : mode === 'dev' ? app('') : mode === 'design' ? design('') : mode === 'studio' ? studio('') : mode === 'flow' ? flow('') : mode === 'learn' ? LEARN : mode === 'tabs' ? TERMINALS : mode === 'research' ? SCIENCE : mode === 'cyber' ? CYBER : inside ? hosted(inside) : talk())
   }
   const sidebar =
     mode === 'beta' || mode === 'hosted'
       ? []
-      : mode === 'research'
+      : mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule'
+        ? pulseNav(mode, move, t)
+        : mode === 'research'
         ? scienceNav(parseScienceTab(here), move, t)
         : mode === 'cyber'
           ? cyberNav(parseCyberTab(here), move, t)
@@ -649,6 +664,8 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 inside={inside}
                 open={!closed}
                 onOpen={bar ? undefined : flip}
+                onHome={toHome}
+                onInbox={toInbox}
                 onChat={toChat}
                 onDev={toDev}
                 onDesign={toDesign}
@@ -855,6 +872,36 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                         }
                       }}
                     />
+                  </YStack>
+                ) : mode === 'home' ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    <Suspense fallback={null}>
+                      <HomePane onNavigate={move} />
+                    </Suspense>
+                  </YStack>
+                ) : at.mode === 'inbox' ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    <Suspense fallback={null}>
+                      <InboxPane focus={at.focus} itemId={at.itemId} onNavigate={move} />
+                    </Suspense>
+                  </YStack>
+                ) : mode === 'activity' ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    <Suspense fallback={null}>
+                      <ActivityPane onNavigate={move} />
+                    </Suspense>
+                  </YStack>
+                ) : mode === 'briefing' ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    <Suspense fallback={null}>
+                      <BriefingPane onNavigate={move} />
+                    </Suspense>
+                  </YStack>
+                ) : mode === 'schedule' ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    <Suspense fallback={null}>
+                      <SchedulePane onNavigate={move} />
+                    </Suspense>
                   </YStack>
                 ) : mode === 'chat' ? (
                   <Split framed>

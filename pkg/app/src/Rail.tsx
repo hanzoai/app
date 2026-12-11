@@ -11,6 +11,7 @@
 
 import { useI18n } from '@hanzo/i18n/react'
 import {
+  Activity,
   Atom,
   BarChart3,
   BookOpen,
@@ -19,6 +20,7 @@ import {
   Boxes,
   Briefcase,
   Building2,
+  CalendarClock,
   CircleHelp,
   Clapperboard,
   Compass,
@@ -36,6 +38,8 @@ import {
   GitBranch,
   Globe,
   GraduationCap,
+  Home,
+  Inbox,
   KeyRound,
   Landmark,
   LifeBuoy,
@@ -93,7 +97,7 @@ export { orgNavKey, readOrgNavDefaults, resolveNavSeed, saveOrgNavDefaults, useO
 import { HEAD, MARK, TOP_INSET, TOUCH_HEAD } from './ground'
 import { railKeys } from './keys'
 import { out } from './help'
-import { apex, app, CYBER, design, flow, hosted, LEARN, learn, SCIENCE, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
+import { ACTIVITY, apex, app, BRIEFING, CYBER, design, flow, HOME, hosted, INBOX, LEARN, learn, SCHEDULE, SCIENCE, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
 import { site } from './where'
 
 export { MARK }
@@ -165,8 +169,8 @@ export const NAV_PINNED_KEY = 'hanzo.nav.pinned'
 /** Where the reader's pins are kept, on the account (`usePref`), so they follow them to every device: only what they pinned, in their order. */
 export const NAV_PINS_KEY = 'hanzo.nav.pins'
 
-/** The menu as it stands when nothing is pinned, in its order: each app's default place. */
-export const DEFAULT_NAV: readonly string[] = ['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
+/** The menu as it stands when nothing is pinned, in its order: Home and Inbox lead per hanzo-inc/app issue 650. */
+export const DEFAULT_NAV: readonly string[] = ['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
 /** The old name of `DEFAULT_NAV`, for importers that still read it. */
 export const DEFAULT_PINNED_NAV = DEFAULT_NAV
 
@@ -318,6 +322,8 @@ export function useNavEntries({
   mode,
   at,
   inside = null,
+  onHome,
+  onInbox,
   onChat,
   onDev,
   onDesign,
@@ -333,6 +339,8 @@ export function useNavEntries({
   at: string | null
   inside?: string | null
   pins: Pins
+  onHome?: () => void
+  onInbox?: () => void
   onChat: () => void
   onDev: () => void
   onDesign?: () => void
@@ -351,7 +359,7 @@ export function useNavEntries({
   const here = mode === 'dev' ? raised(at) : null
   const to = (p: string) => () => go(app(p))
   const team = mode !== 'design' && mode !== 'studio'
-  const rawGranted = BETAS.filter((b) => b.href && b.embed === undefined && b.id !== 'flow' && b.id !== 'studio' && b.id !== 'science' && b.id !== 'cyber' && opened(b.id))
+  const rawGranted = BETAS.filter((b) => b.href && b.embed === undefined && b.id !== 'flow' && b.id !== 'studio' && b.id !== 'science' && b.id !== 'cyber' && b.id !== 'approvals' && opened(b.id))
   const cyberEnabled = !anon && opened('cyber')
   const rawApps = HOSTED_APPS.filter((a) => opened(a.id))
   const reach = (address: string) => (address.startsWith('/') ? go(address) : out(address))
@@ -363,6 +371,55 @@ export function useNavEntries({
   const localBotsHref = typeof window !== 'undefined' && !apex(window.location.hostname) ? '/bots' : 'https://hanzo.bot'
 
   const allEntries: NavEntry[] = [
+    {
+      id: 'home',
+      slot: 'rail-home',
+      label: t('Home'),
+      href: HOME,
+      on: mode === 'home',
+      icon: <Home size={17} aria-hidden />,
+      onPress: () => (onHome ? onHome() : go(HOME)),
+    },
+    ...(anon
+      ? []
+      : [
+          {
+            id: 'inbox',
+            slot: 'rail-inbox',
+            label: t('Inbox'),
+            href: INBOX,
+            on: mode === 'inbox',
+            icon: <Inbox size={17} aria-hidden />,
+            onPress: () => (onInbox ? onInbox() : go(INBOX)),
+          } satisfies NavEntry,
+          {
+            id: 'activity',
+            slot: 'rail-activity',
+            label: t('Activity'),
+            href: ACTIVITY,
+            on: mode === 'activity',
+            icon: <Activity size={17} aria-hidden />,
+            onPress: () => go(ACTIVITY),
+          } satisfies NavEntry,
+          {
+            id: 'briefing',
+            slot: 'rail-briefing',
+            label: t('Briefing'),
+            href: BRIEFING,
+            on: mode === 'briefing',
+            icon: <BookOpen size={17} aria-hidden />,
+            onPress: () => go(BRIEFING),
+          } satisfies NavEntry,
+          {
+            id: 'schedule',
+            slot: 'rail-schedule',
+            label: t('Schedule'),
+            href: SCHEDULE,
+            on: mode === 'schedule',
+            icon: <CalendarClock size={17} aria-hidden />,
+            onPress: () => go(SCHEDULE),
+          } satisfies NavEntry,
+        ]),
     {
       id: 'chat',
       slot: 'rail-chat',
@@ -687,6 +744,8 @@ export function Rail({
   onOpen,
   compact = false,
   inside = null,
+  onHome,
+  onInbox,
   onChat,
   onDev,
   onDesign,
@@ -715,7 +774,9 @@ export function Rail({
   compact?: boolean
   /** The hosted app (lib/hosted) the reader is in, if any. */
   inside?: string | null
-  /** To Chat, Dev, Design, Studio and Flow, each where the reader left it. */
+  /** To Home, Inbox, Chat, Dev, Design, Studio and Flow, each where the reader left it. */
+  onHome?: () => void
+  onInbox?: () => void
   onChat: () => void
   onDev: () => void
   onDesign?: () => void
@@ -740,6 +801,8 @@ export function Rail({
     mode,
     at,
     inside,
+    onHome,
+    onInbox,
     onChat,
     onDev,
     onDesign,

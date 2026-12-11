@@ -109,9 +109,12 @@ export function Bar({
   onMenu: () => void
 }) {
   const { t } = useI18n()
-  const made = mode === 'chat' ? null : (places ?? nav(host, (p) => host.go(p), t)).flatMap((g) => g.links).find((l) => l.id === NEW)
+  const made =
+    mode === 'chat' || mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule'
+      ? null
+      : (places ?? nav(host, (p) => host.go(p), t)).flatMap((g) => g.links).find((l) => l.id === NEW)
   const fresh =
-    mode === 'chat'
+    mode === 'chat' || mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule'
       ? {
           label: t('New chat'),
           onPress: () => {
