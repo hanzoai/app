@@ -223,7 +223,7 @@ describe('Design is the third root', () => {
   })
 })
 
-// Locked Home + Inbox (Pulse layer) IA (hanzo-inc/app#650):
+// Locked Home + Inbox (Pulse layer) IA (hanzo-inc/app issue 650):
 // `/` is Home everywhere (including hanzo.app), `/inbox` & `/approvals` route to unified Inbox,
 // `/activity`, `/briefing`, and `/schedule` are first-class routes, and Chat stays at `/chat`.
 describe('Home + Inbox (Pulse layer) routes are canonical across all hosts', () => {
