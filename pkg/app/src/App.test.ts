@@ -1,7 +1,7 @@
 const { MARKS } = vi.hoisted(() => {
   const mark = () => () => null
   const one = { icon: mark(), make: mark() }
-  return { MARKS: { chat: one, dev: one, design: one, studio: one, flow: one, tabs: one, library: one, scheduled: one, customize: one } }
+  return { MARKS: { chat: one, dev: one, design: one, studio: one, flow: one, inbox: one, mail: one, tabs: one, library: one, scheduled: one, customize: one } }
 })
 vi.mock('./Usage', () => ({ UsageProvider: ({ children }: { children: unknown }) => children }))
 import { createElement, Fragment, type ReactNode } from 'react'
@@ -112,6 +112,7 @@ vi.mock('./lib/host', () => ({
   flow: (at: string) => `/flow/${at}`,
   LEARN: '/learn',
   learn: (slug?: string) => (slug ? `/learn/${slug}` : '/learn'),
+  MAIL: '/mail',
   talk: () => '/chat',
   visit: () => {},
   place: (p: string) =>
@@ -141,9 +142,11 @@ vi.mock('./lib/host', () => ({
                 ? { mode: 'flow', at: p.slice('/flow/'.length) }
                 : p === '/learn' || p.startsWith('/learn/')
                   ? { mode: 'learn', slug: p.startsWith('/learn/') ? p.slice('/learn/'.length) : null }
-                  : p === '/apps/crm'
-                    ? { mode: 'hosted', id: 'crm' }
-                    : null,
+                  : p === '/mail' || p.startsWith('/mail/')
+                    ? { mode: 'mail', at: p.startsWith('/mail/') ? p.slice('/mail/'.length) : '' }
+                    : p === '/apps/crm'
+                      ? { mode: 'hosted', id: 'crm' }
+                      : null,
 }))
 vi.mock('./Bar', () => ({ Bar: stub('app-bar') }))
 vi.mock('./view', () => ({ FOOT: 0, HEIGHT: '100dvh', TOP: 0, useView: () => () => {}, Followed: { Provider: ({ value, children }: { value: boolean; children?: ReactNode }) => createElement('div', { 'data-followed': String(value) }, children) } }))
@@ -161,7 +164,8 @@ vi.mock('./flow/nav', () => ({ flowNav: () => [{ id: 'flow', label: '', links: [
 vi.mock('./learn/LearnPane', () => ({ default: stub('learn-pane'), LearnPane: stub('learn-pane') }))
 vi.mock('./learn/nav', () => ({ learnNav: () => [{ id: 'learn', label: '', links: [] }, { id: 'learn-featured', label: 'Featured labs', links: [] }] }))
 vi.mock('./Home', () => ({ Home: stub('home-pane') }))
-vi.mock('./Inbox', () => ({ Inbox: ({ focus }: { focus?: string }) => createElement('div', { 'data-slot': 'inbox-pane', 'data-focus': focus ?? 'all' }) }))
+vi.mock('./Inbox', () => ({ default: ({ focus }: { focus?: string }) => createElement('div', { 'data-slot': 'inbox-pane', 'data-focus': focus ?? 'all' }), Inbox: ({ focus }: { focus?: string }) => createElement('div', { 'data-slot': 'inbox-pane', 'data-focus': focus ?? 'all' }) }))
+vi.mock('./Mail', () => ({ default: stub('mail-pane'), Mail: stub('mail-pane') }))
 vi.mock('./pulse/ActivityPane', () => ({ default: stub('activity-pane'), ActivityPane: stub('activity-pane') }))
 vi.mock('./pulse/BriefingPane', () => ({ default: stub('briefing-pane'), BriefingPane: stub('briefing-pane') }))
 vi.mock('./pulse/SchedulePane', () => ({ default: stub('schedule-pane'), SchedulePane: stub('schedule-pane') }))
@@ -295,10 +299,11 @@ describe('Betas and hosted apps keep the sidebar column', () => {
     expect(courseHtml).toContain('data-slot="learn-pane"')
   })
 
-  test('Home (/), Inbox (/inbox), Approvals (/approvals), Activity (/activity), Briefing (/briefing), and Schedule (/schedule) mount with unified Pulse sidebar', async () => {
+  test('Home (/), Inbox (/inbox), Approvals (/approvals), Mail (/mail), Activity (/activity), Briefing (/briefing), and Schedule (/schedule) mount cleanly inside the app shell', async () => {
     draw('/')
     draw('/inbox')
     draw('/approvals')
+    draw('/mail')
     draw('/activity')
     draw('/briefing')
     draw('/schedule')
@@ -308,6 +313,8 @@ describe('Betas and hosted apps keep the sidebar column', () => {
     expect(draw('/')).toContain('data-slot="app-column" data-places="2"')
     expect(draw('/inbox')).toContain('data-slot="inbox-pane" data-focus="all"')
     expect(draw('/approvals')).toContain('data-slot="inbox-pane" data-focus="decisions"')
+    expect(draw('/mail')).toContain('data-slot="rail"')
+    expect(draw('/mail')).toContain('data-slot="mail-pane"')
     expect(draw('/activity')).toContain('data-slot="activity-pane"')
     expect(draw('/briefing')).toContain('data-slot="briefing-pane"')
     expect(draw('/schedule')).toContain('data-slot="schedule-pane"')

@@ -126,7 +126,7 @@ export function Bar({
         ? { label: t('New terminal'), onPress: () => dispatchTabsAction({ kind: 'shell' }) }
         : { label: made?.label ?? t('New'), onPress: made?.onPress }
   const Make =
-    mode === 'chat' || mode === 'dev' || mode === 'design' || mode === 'studio' || mode === 'tabs' || mode === 'flow' || mode === 'cyber'
+    mode === 'chat' || mode === 'dev' || mode === 'design' || mode === 'studio' || mode === 'tabs' || mode === 'flow' || mode === 'cyber' || mode === 'inbox' || mode === 'mail'
       ? MARKS[mode]?.make ?? MARKS.chat.make
       : MARKS.chat.make
   return (

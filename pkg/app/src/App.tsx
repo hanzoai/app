@@ -94,7 +94,7 @@ import { Upgrade, useFree } from './Upgrade'
 import { payUrl } from './lib/pay'
 import { FIRST, isSettingsPath, settingsPathFor, settingsRowOf, SettingsList, type Row as SettingsRow } from './Settings'
 import { useMaking } from './Confirm'
-import { ACTIVITY, app, BRIEFING, CHAT, CYBER, cyber, design, flow, go, HOME as HOME_ROUTE, hosted, INBOX, LEARN, learn, place, SCHEDULE, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
+import { ACTIVITY, app, BRIEFING, CHAT, CYBER, cyber, design, flow, go, HOME as HOME_ROUTE, hosted, INBOX, LEARN, learn, MAIL, place, SCHEDULE, SCIENCE, science, settings, studio, talk, TERMINALS, visit, type Place } from './lib/host'
 import { catalogAlias, catalogAppForRoute } from './lib/catalog99'
 import { cyberNav } from './cyber/nav'
 import { parseCyberTab } from './cyber/types'
@@ -142,6 +142,8 @@ const Science = lazy(() => import('./science/Science'))
 const CyberPane = lazy(() => import('./cyber/CyberPane'))
 /** Learn: native Hanzo University self-service learning & AI startup studio (`/learn`, `/learn/:slug`). */
 const LearnPane = lazy(() => import('./learn/LearnPane'))
+/** Hanzo Mail: HIP-1430 unified email client, agent mailboxes, and compose/approval flow (`/mail`). */
+const MailPane = lazy(() => import('./Mail').then((m) => ({ default: m.Mail })))
 /** The apps in beta that draw inside the app (lib/hosted), fetched when one is opened at /apps/<id>. */
 const Hosted = lazy(() => import('./Hosted').then((m) => ({ default: m.HostedPane })))
 /** Betas, fetched when opening /beta in the app. */
@@ -156,7 +158,7 @@ const SettingsPane = lazy(() => import('./SettingsPane').then((m) => ({ default:
 const HOME: Place = { mode: 'home' }
 
 /** What a window's bar names the page by; Chat names itself in the sidebar. */
-const TITLES: Record<string, string> = { home: 'Home', inbox: 'Inbox', activity: 'Activity', briefing: 'Briefing', schedule: 'Schedule', dev: 'Dev', design: 'Design', studio: 'Studio', flow: 'Flow', learn: 'Learn', tabs: 'Tabs', research: 'Science', cyber: 'Cyber' }
+const TITLES: Record<string, string> = { home: 'Home', inbox: 'Inbox', mail: 'Mail', activity: 'Activity', briefing: 'Briefing', schedule: 'Schedule', dev: 'Dev', design: 'Design', studio: 'Studio', flow: 'Flow', learn: 'Learn', tabs: 'Tabs', research: 'Science', cyber: 'Cyber' }
 
 /**
  * The window's bar, for a host that is a window of its own: `inset` px kept
@@ -216,7 +218,7 @@ export interface Hosted {
 
 
 /** Where each mode was last, so the rail goes back to it. */
-const last: Record<string, string> = { home: '', inbox: '', activity: '', briefing: '', schedule: '', chat: '', dev: '', design: '', studio: '', flow: '', learn: '', tabs: '', research: '', cyber: '' }
+const last: Record<string, string> = { home: '', inbox: '', mail: '', activity: '', briefing: '', schedule: '', chat: '', dev: '', design: '', studio: '', flow: '', learn: '', tabs: '', research: '', cyber: '' }
 
 export function App({ bar, betas, topRightInset }: Hosted = {}) {
   return (
@@ -497,10 +499,10 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   // Another organization: picked, and the app opened in it at the mode's New.
   const org = (o: string) => {
     pick(o)
-    window.location.assign(mode === 'home' ? HOME_ROUTE : mode === 'inbox' ? INBOX : mode === 'activity' ? ACTIVITY : mode === 'briefing' ? BRIEFING : mode === 'schedule' ? SCHEDULE : mode === 'dev' ? app('') : mode === 'design' ? design('') : mode === 'studio' ? studio('') : mode === 'flow' ? flow('') : mode === 'learn' ? LEARN : mode === 'tabs' ? TERMINALS : mode === 'research' ? SCIENCE : mode === 'cyber' ? CYBER : inside ? hosted(inside) : talk())
+    window.location.assign(mode === 'home' ? HOME_ROUTE : mode === 'inbox' ? INBOX : mode === 'mail' ? MAIL : mode === 'activity' ? ACTIVITY : mode === 'briefing' ? BRIEFING : mode === 'schedule' ? SCHEDULE : mode === 'dev' ? app('') : mode === 'design' ? design('') : mode === 'studio' ? studio('') : mode === 'flow' ? flow('') : mode === 'learn' ? LEARN : mode === 'tabs' ? TERMINALS : mode === 'research' ? SCIENCE : mode === 'cyber' ? CYBER : inside ? hosted(inside) : talk())
   }
   const sidebar =
-    mode === 'beta' || mode === 'hosted'
+    mode === 'beta' || mode === 'hosted' || mode === 'mail'
       ? []
       : mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule'
         ? pulseNav(mode, move, t)
@@ -963,6 +965,14 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                     <YStack flex={1} minH={0} height="100%">
                       <Suspense fallback={null}>
                         <LearnPane host={host} path={here} onNavigate={move} />
+                      </Suspense>
+                    </YStack>
+                  </YStack>
+                ) : mode === 'mail' ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    <YStack flex={1} minH={0} height="100%">
+                      <Suspense fallback={null}>
+                        <MailPane onNavigate={move} />
                       </Suspense>
                     </YStack>
                   </YStack>

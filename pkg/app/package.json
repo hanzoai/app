@@ -67,6 +67,16 @@
       "import": "./dist/pulse/*.js",
       "default": "./dist/pulse/*.js"
     },
+    "./inbox/*": {
+      "types": "./dist/inbox/*.d.ts",
+      "import": "./dist/inbox/*.js",
+      "default": "./dist/inbox/*.js"
+    },
+    "./mail/*": {
+      "types": "./dist/mail/*.d.ts",
+      "import": "./dist/mail/*.js",
+      "default": "./dist/mail/*.js"
+    },
     "./assets/*": "./assets/*"
   },
   "files": [

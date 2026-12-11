@@ -73,8 +73,11 @@ export const chat = (): string => CHAT
 
 export type InboxFocus = 'all' | 'decisions' | 'todos' | 'reads'
 
-/** Inbox at `/inbox` or a scoped card-kind subroute (`/inbox/decisions`, `/inbox/todos`, `/inbox/reads`). */
-export const inbox = (focus?: InboxFocus): string => (!focus || focus === 'all' ? INBOX : `${INBOX}/${focus}`)
+/** Inbox at `/inbox`, a scoped card-kind subroute (`/inbox/decisions`, `/inbox/todos`, `/inbox/reads`), or `/inbox/<at>`. */
+export const inbox = (focus?: InboxFocus | string): string => {
+  const clean = (focus ?? '').replace(/^\/+|\/+$/g, '')
+  return !clean || clean === 'all' ? INBOX : `${INBOX}/${clean}`
+}
 
 /** Canonical HIP-1452 approvals address: routes into the unified Inbox Decision view. */
 export const approvals = (id?: string | null): string =>
@@ -111,6 +114,13 @@ export const RESEARCH = '/research'
 export const SCIENCE = '/science'
 export const CYBER = '/cyber'
 export const LEARN = '/learn'
+export const MAIL = '/mail'
+
+/** Hanzo Mail at `/mail` or `/mail/<at>`. */
+export const mail = (at?: string): string => {
+  const clean = (at ?? '').replace(/^\/+|\/+$/g, '')
+  return clean ? `${MAIL}/${clean}` : MAIL
+}
 
 /** Learn (Hanzo University) at `/learn` or `/learn/<slug>`. */
 export const learn = (slug?: string): string => {
@@ -233,6 +243,7 @@ export type Place =
   | { mode: 'research'; tab?: ScienceSubroute }
   | { mode: 'cyber'; tab?: CyberSubroute }
   | { mode: 'learn'; slug: string | null }
+  | { mode: 'mail'; at: string }
   | { mode: 'beta'; app?: string }
   | { mode: 'hosted'; id: string }
 
@@ -246,6 +257,7 @@ export function place(pathname: string): Place | null {
   if (p === INBOX || p.startsWith(`${INBOX}/`)) {
     const rest = p.startsWith(`${INBOX}/`) ? p.slice(INBOX.length + 1).toLowerCase() : ''
     if (!rest) return { mode: 'inbox' }
+    if (rest === 'approvals') return { mode: 'inbox', focus: 'decisions' }
     if (rest === 'decisions' || rest === 'todos' || rest === 'reads') return { mode: 'inbox', focus: rest }
     return { mode: 'inbox' }
   }
@@ -308,6 +320,9 @@ export function place(pathname: string): Place | null {
       return { mode: 'learn', slug: rawSlug.toLowerCase() }
     }
   }
+  if (p === MAIL || p.startsWith(`${MAIL}/`)) {
+    return { mode: 'mail', at: p.startsWith(`${MAIL}/`) ? p.slice(MAIL.length + 1) : '' }
+  }
   if (p === BETA) return { mode: 'beta' }
   if (p === LIBRARY || p.startsWith(`${LIBRARY}/`)) {
     const rest = p.slice(LIBRARY.length)
@@ -356,6 +371,7 @@ export function page(pathname: string): string {
   if (at.mode === 'research') return at.tab ? `${SCIENCE}/${at.tab}` : RESEARCH
   if (at.mode === 'cyber') return at.tab ? `${CYBER}/${at.tab}` : CYBER
   if (at.mode === 'learn') return at.slug ? `${LEARN}/:slug` : LEARN
+  if (at.mode === 'mail') return MAIL
   if (at.mode === 'design') return DESIGN
   if (at.mode === 'studio') return STUDIO
   if (at.mode === 'flow') return FLOW
@@ -449,29 +465,31 @@ export function resume(): string {
       ? HOME
       : kept === 'inbox'
         ? INBOX
-        : kept === 'activity'
-          ? ACTIVITY
-          : kept === 'briefing'
-            ? BRIEFING
-            : kept === 'schedule'
-              ? SCHEDULE
-              : kept === 'chat'
-                ? chat()
-                : kept === 'dev'
-                  ? DEV
-                  : kept === 'studio'
-                    ? STUDIO
-                    : kept === 'design'
-                      ? DESIGN
-                      : kept === 'flow'
-                        ? FLOW
-                        : kept === 'learn'
-                          ? LEARN
-                          : kept === 'tabs'
-                            ? TERMINALS
-                            : kept === 'research' || kept === 'science'
-                              ? SCIENCE
-                              : HOME
+        : kept === 'mail'
+          ? MAIL
+          : kept === 'activity'
+            ? ACTIVITY
+            : kept === 'briefing'
+              ? BRIEFING
+              : kept === 'schedule'
+                ? SCHEDULE
+                : kept === 'chat'
+                  ? chat()
+                  : kept === 'dev'
+                    ? DEV
+                    : kept === 'studio'
+                      ? STUDIO
+                      : kept === 'design'
+                        ? DESIGN
+                        : kept === 'flow'
+                          ? FLOW
+                          : kept === 'learn'
+                            ? LEARN
+                            : kept === 'tabs'
+                              ? TERMINALS
+                              : kept === 'research' || kept === 'science'
+                                ? SCIENCE
+                                : HOME
   } catch {
     return HOME
   }

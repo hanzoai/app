@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { SECTIONS } from '@hanzo/dev/route'
-import { app, BETA, CHAT, DEV, design, dev, flow, follow, LEARN, learn, page, paged, place, resume, SETTINGS, settings, studio, talk, visit } from './host'
+import { app, BETA, CHAT, DEV, design, dev, flow, follow, INBOX, inbox, LEARN, learn, MAIL, mail, page, paged, place, resume, SETTINGS, settings, studio, talk, visit } from './host'
 import { configure } from '../where'
 
 const RUN = `sess_${'0123456789abcdef'.repeat(2)}`
@@ -203,6 +203,23 @@ describe('Design is the third root', () => {
     expect(learn()).toBe('/learn')
     expect(learn('continuous-improvement')).toBe('/learn/continuous-improvement')
     expect(learn('/kai-training-decision-models/')).toBe('/learn/kai-training-decision-models')
+  })
+
+  test('Unified Inbox (/inbox) and Hanzo Mail (/mail) resolve as first-class routes', () => {
+    expect(INBOX).toBe('/inbox')
+    expect(MAIL).toBe('/mail')
+    expect(place('/inbox')).toEqual({ mode: 'inbox' })
+    expect(place('/inbox/')).toEqual({ mode: 'inbox' })
+    expect(place('/inbox/approvals')).toEqual({ mode: 'inbox', focus: 'decisions' })
+    expect(place('/mail')).toEqual({ mode: 'mail', at: '' })
+    expect(place('/mail/')).toEqual({ mode: 'mail', at: '' })
+    expect(place('/mail/drafts')).toEqual({ mode: 'mail', at: 'drafts' })
+    expect(page('/inbox')).toBe('/inbox')
+    expect(page('/mail')).toBe('/mail')
+    expect(inbox()).toBe('/inbox')
+    expect(inbox('approvals')).toBe('/inbox/approvals')
+    expect(mail()).toBe('/mail')
+    expect(mail('drafts')).toBe('/mail/drafts')
   })
 })
 
