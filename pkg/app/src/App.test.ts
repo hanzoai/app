@@ -315,6 +315,7 @@ describe('Betas and hosted apps keep the sidebar column', () => {
     expect(draw('/approvals')).toContain('data-slot="inbox-pane" data-focus="decisions"')
     expect(draw('/mail')).toContain('data-slot="rail"')
     expect(draw('/mail')).toContain('data-slot="mail-pane"')
+    expect(draw('/mail')).toContain('data-slot="sidebar-shell"')
     expect(draw('/activity')).toContain('data-slot="activity-pane"')
     expect(draw('/briefing')).toContain('data-slot="briefing-pane"')
     expect(draw('/schedule')).toContain('data-slot="schedule-pane"')

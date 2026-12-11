@@ -7,10 +7,13 @@ import {
   fetchApprovalsSource,
   fetchAutoRunsSource,
   fetchTasksSource,
+  matchesInboxFilter,
+  normalizeMailThreadCards,
   pulseGreeting,
   sortInboxCards,
   type InboxCard,
 } from './pulse'
+import { isValidIdempotencyKey } from './inboxMail'
 
 function makeCard(overrides: Partial<InboxCard> = {}): InboxCard {
   return {
@@ -21,11 +24,12 @@ function makeCard(overrides: Partial<InboxCard> = {}): InboxCard {
     title: 'Approve scoped Factory build',
     why: 'Policy gate requires human approval before build execution.',
     recommendedAction: 'Approve build for commit abc123',
-    scope: 'hanzoai/sandbox#build',
+    scope: 'factory.build.sandbox',
     risk: 'low',
     cost: '$0.12',
     clause: 'factory.build.scoped',
-    revision: 'sha256-rev-1',
+    revision: 'sha256:rev-1',
+    policyVersion: 2,
     origin: { name: 'Dev Agent', kind: 'agent' },
     org: 'hanzo',
     sessionId: 'sess_1',
@@ -147,7 +151,7 @@ describe('executeInboxAction & double-click idempotency guard', () => {
     } as unknown as AiClient
 
     const guard = createActionGuard()
-    const card = makeCard({ id: 'apr_42', revision: 'rev_abc', source: 'approval' })
+    const card = makeCard({ id: 'apr_42', revision: 'sha256:rev_abc', policyVersion: 4, source: 'approval' })
 
     // Fire two simultaneous clicks (double-click) AND a simultaneous Deny click.
     const first = executeInboxAction(client, card, 'approve', guard)
@@ -165,19 +169,37 @@ describe('executeInboxAction & double-click idempotency guard', () => {
       ok: true,
       nextState: 'approved',
       nextBucket: 'answered',
-      idempotencyKey: 'inbox:apr_42:rev_abc:approve',
     })
+    expect(isValidIdempotencyKey(firstRes.idempotencyKey)).toBe(true)
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({
       method: 'POST',
-      path: '/v1/approvals/apr_42/decide',
-      headers: { 'Idempotency-Key': 'inbox:apr_42:rev_abc:approve' },
+      path: '/v1/auto/inbox/apr_42/approve',
+      headers: { 'Idempotency-Key': firstRes.idempotencyKey },
+      body: {
+        policy_version: 4,
+        params_digest: 'sha256:rev_abc',
+        paramsDigest: 'sha256:rev_abc',
+        scope: 'factory.build.sandbox',
+      },
     })
 
     // A later retry on the same settled revision is also blocked idempotently.
     const afterSettled = await executeInboxAction(client, card, 'approve', guard)
     expect(afterSettled.duplicate).toBe(true)
     expect(calls).toHaveLength(1)
+  })
+
+  test('fails closed when reviewed policyVersion or params_digest is missing on an approval decision', async () => {
+    const json = vi.fn()
+    const client = { http: { json }, sessions: { steer: vi.fn() } } as unknown as AiClient
+    const guard = createActionGuard()
+    const unbound = makeCard({ id: 'apr_unbound', policyVersion: undefined, revision: undefined, source: 'approval' })
+
+    const res = await executeInboxAction(client, unbound, 'approve', guard)
+    expect(res.ok).toBe(false)
+    expect(res.error).toContain('policy_version')
+    expect(json).not.toHaveBeenCalled()
   })
 
   test('refuses expired approval requests without issuing any mutation', async () => {
@@ -298,6 +320,60 @@ describe('live source readers & sorting', () => {
       makeCard({ id: 'held', kind: 'todo', bucket: 'held', updatedAt: 700 }),
     ])
     expect(sorted.map((c) => c.id)).toEqual(['dec', 'todo', 'read', 'held', 'ans'])
+  })
+
+  test('fetchApprovalsSource reads strictly from /v1/auto/inbox and merges cleanly with /v1/mail filters', async () => {
+    const json = vi.fn(async (req: { path?: string }) => {
+      expect(req.path).toBe('/v1/auto/inbox')
+      return {
+        data: [
+          {
+            id: 'card_1',
+            type: 'decision',
+            title: 'Approve sandbox build',
+            status: 'needs_you',
+            agent: 'hanzo-dev',
+            org: 'hanzo',
+            scope: 'factory.build.sandbox',
+            policyVersion: 3,
+            paramsDigest: 'sha256:feedbeef',
+            createdAt: '2026-12-11T00:00:00Z',
+            updatedAt: '2026-12-11T00:01:00Z',
+          },
+        ],
+      }
+    })
+    const client = { http: { json } } as unknown as AiClient
+    const res = await fetchApprovalsSource(client, 'hanzo')
+    expect(res.supported).toBe(true)
+    expect(res.items[0]).toMatchObject({
+      id: 'card_1',
+      kind: 'decision',
+      policyVersion: 3,
+      revision: 'sha256:feedbeef',
+      scope: 'factory.build.sandbox',
+    })
+
+    const mailCards = normalizeMailThreadCards(
+      [
+        {
+          id: 'thr_10',
+          folder: 'inbox',
+          subject: 'Customer renewal',
+          participants: ['cto@partner.io'],
+          snippet: 'Ready to renew for next year',
+          unread: true,
+          updated_at: 1_700_000_002_000,
+          message_count: 2,
+        },
+      ],
+      'hanzo',
+    )
+    expect(matchesInboxFilter(mailCards[0]!, 'mail')).toBe(true)
+    expect(matchesInboxFilter(mailCards[0]!, 'unread')).toBe(true)
+    expect(matchesInboxFilter(mailCards[0]!, 'approvals')).toBe(false)
+    expect(matchesInboxFilter(res.items[0]!, 'approvals')).toBe(true)
+    expect(matchesInboxFilter(res.items[0]!, 'agents')).toBe(true)
   })
 
   test('formats time-of-day greeting cleanly', () => {

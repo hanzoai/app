@@ -3,11 +3,19 @@
 /**
  * HIP-1452 Approval Card for Unified Inbox (`waiting_approval` items).
  *
- * Displays policy/cost evidence (`kai_decision_id`, `risk_level`,
- * `estimated_cost_micro_usd`, live expiry countdown) and executes idempotent
- * Approve, Reject, and Edit & Approve decisions via
- * `POST /v1/inbox/approvals/{id}/decide` with a stable per-attempt UUID
- * `Idempotency-Key`.
+ * Displays policy/cost evidence (`policy_version`, `params_digest`,
+ * `kai_decision_id`, `risk_level`, `estimated_cost_micro_usd`, `scope`, live
+ * expiry countdown) and executes idempotent Approve and Deny decisions strictly
+ * against:
+ *   - `POST /v1/auto/inbox/{id}/approve`
+ *   - `POST /v1/auto/inbox/{id}/deny`
+ * passing reviewed `policy_version` + `params_digest` + a stable per-attempt
+ * RFC 4122 v4 UUID `Idempotency-Key`.
+ *
+ * Security invariant (Edit creates a new revision):
+ * Editing a proposed payload NEVER approves an unseen mutation in place. It
+ * submits a new policy-reviewed revision via `POST /v1/auto/inbox`, superseding
+ * the current approval until the revised payload passes fresh policy review.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -28,9 +36,12 @@ import {
   formatExpiryCountdown,
   formatMicroUsd,
   normalizeRiskLevel,
+  submitApprovalRevision,
   type ApprovalDecisionAction,
   type ApprovalDecisionResult,
   type ApprovalEvidence,
+  type ApprovalRevisionResult,
+  type RequestContext,
 } from '../lib/inboxMail'
 import { plainly } from '../failure'
 
@@ -61,32 +72,41 @@ function parseEditedPayload(raw: string, original: ApprovalEvidence['proposed_pa
 export function ApprovalCard({
   approval,
   onDecided,
+  onRevised,
+  requestContext,
 }: {
   approval: ApprovalEvidence
   onDecided: (result: ApprovalDecisionResult) => void
+  onRevised?: (revision: ApprovalRevisionResult) => void
+  requestContext?: RequestContext
 }) {
   const { t } = useI18n()
   const [nowMs, setNowMs] = useState<number>(() => Date.now())
-  const [busy, setBusy] = useState<ApprovalDecisionAction | null>(null)
+  const [busy, setBusy] = useState<ApprovalDecisionAction | 'revise' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
-  const [rejecting, setRejecting] = useState(false)
+  const [denying, setDenying] = useState(false)
   const [editedText, setEditedText] = useState(() => serializePayload(approval.proposed_payload))
-  const [rejectReason, setRejectReason] = useState('')
+  const [denyReason, setDenyReason] = useState('')
   const [copiedId, setCopiedId] = useState(false)
 
-  // Retain one UUID Idempotency-Key per logical decision attempt so transient
-  // network retries cannot double-approve (HIP-1452).
+  // Retain one RFC 4122 v4 UUID Idempotency-Key per logical attempt so transient
+  // network retries cannot double-approve or create duplicate revisions (HIP-1452).
   const attemptKeyRef = useRef<{ signature: string; key: string } | null>(null)
 
+  const originalSerialized = useMemo(
+    () => serializePayload(approval.proposed_payload),
+    [approval.proposed_payload],
+  )
+
   useEffect(() => {
-    setEditedText(serializePayload(approval.proposed_payload))
+    setEditedText(originalSerialized)
     setEditing(false)
-    setRejecting(false)
-    setRejectReason('')
+    setDenying(false)
+    setDenyReason('')
     setError(null)
     attemptKeyRef.current = null
-  }, [approval.id, approval.proposed_payload])
+  }, [approval.id, originalSerialized])
 
   const isPending = approval.status === 'waiting_approval'
 
@@ -102,14 +122,26 @@ export function ApprovalCard({
   )
   const risk = useMemo(() => normalizeRiskLevel(approval.risk_level), [approval.risk_level])
   const effectiveStatus = isPending && countdown.expired ? 'expired' : approval.status
+  const hasReviewedBinding =
+    typeof approval.policy_version === 'number' &&
+    Number.isInteger(approval.policy_version) &&
+    approval.policy_version > 0 &&
+    Boolean(approval.params_digest?.trim())
   const canAct = effectiveStatus === 'waiting_approval' && busy === null
+  const canDecide = canAct && hasReviewedBinding
+  const hasEdits = editedText.trim() !== originalSerialized.trim() && editedText.trim().length > 0
 
   const submitDecision = useCallback(
     async (action: ApprovalDecisionAction) => {
       if (!canAct) return
+      if (!hasReviewedBinding || !approval.policy_version || !approval.params_digest?.trim()) {
+        setError(t('This approval is missing reviewed policy version or payload digest bindings and cannot be decided.'))
+        return
+      }
       setBusy(action)
       setError(null)
-      const signature = `${approval.id}:${action}:${action === 'edit_approve' ? editedText : ''}:${action === 'reject' ? rejectReason : ''}`
+      const digest = approval.params_digest.trim()
+      const signature = `${approval.id}:${action}:${approval.policy_version}:${digest}:${action === 'deny' ? denyReason : ''}`
       if (!attemptKeyRef.current || attemptKeyRef.current.signature !== signature) {
         attemptKeyRef.current = { signature, key: createIdempotencyKey() }
       }
@@ -118,16 +150,17 @@ export function ApprovalCard({
           approval.id,
           {
             decision: action,
-            ...(action === 'reject' && rejectReason.trim() ? { reason: rejectReason.trim() } : null),
-            ...(action === 'edit_approve'
-              ? { edited_payload: parseEditedPayload(editedText, approval.proposed_payload) }
-              : null),
+            policy_version: approval.policy_version,
+            params_digest: digest,
+            ...(approval.scope ? { scope: approval.scope } : null),
+            ...(action === 'deny' && denyReason.trim() ? { reason: denyReason.trim() } : null),
           },
           { idempotencyKey: attemptKeyRef.current.key },
+          requestContext,
         )
         attemptKeyRef.current = null
         setEditing(false)
-        setRejecting(false)
+        setDenying(false)
         onDecided(result)
       } catch (err) {
         setError(plainly(err, t('this approval'), t))
@@ -135,8 +168,35 @@ export function ApprovalCard({
         setBusy(null)
       }
     },
-    [approval.id, approval.proposed_payload, canAct, editedText, onDecided, rejectReason, t],
+    [approval.id, approval.params_digest, approval.policy_version, approval.scope, canAct, denyReason, hasReviewedBinding, onDecided, requestContext, t],
   )
+
+  const submitRevision = useCallback(async () => {
+    if (!canAct || !hasEdits) return
+    setBusy('revise')
+    setError(null)
+    const signature = `${approval.id}:revise:${editedText}`
+    if (!attemptKeyRef.current || attemptKeyRef.current.signature !== signature) {
+      attemptKeyRef.current = { signature, key: createIdempotencyKey() }
+    }
+    try {
+      const revisedPayload = parseEditedPayload(editedText, approval.proposed_payload)
+      const revision = await submitApprovalRevision(
+        approval,
+        revisedPayload,
+        { idempotencyKey: attemptKeyRef.current.key },
+        requestContext,
+      )
+      attemptKeyRef.current = null
+      setEditing(false)
+      setDenying(false)
+      onRevised?.(revision)
+    } catch (err) {
+      setError(plainly(err, t('this revision'), t))
+    } finally {
+      setBusy(null)
+    }
+  }, [approval, canAct, editedText, hasEdits, onRevised, requestContext, t])
 
   const copyDecisionId = useCallback(() => {
     if (!approval.kai_decision_id) return
@@ -150,17 +210,21 @@ export function ApprovalCard({
   const statusLabel =
     effectiveStatus === 'approved'
       ? t('Approved')
-      : effectiveStatus === 'rejected'
-        ? t('Rejected')
-        : effectiveStatus === 'expired'
-          ? t('Expired')
-          : t('Waiting approval')
+      : effectiveStatus === 'denied' || effectiveStatus === 'rejected'
+        ? t('Denied')
+        : effectiveStatus === 'superseded'
+          ? t('Superseded')
+          : effectiveStatus === 'expired'
+            ? t('Expired')
+            : t('Waiting approval')
 
   return (
     <YStack
       data-slot="approval-card"
       data-approval-id={approval.id}
       data-approval-status={effectiveStatus}
+      data-policy-version={approval.policy_version ?? undefined}
+      data-params-digest={approval.params_digest ?? undefined}
       rounded="$4"
       borderWidth={1}
       borderColor={effectiveStatus === 'waiting_approval' ? 'var(--border-strong)' : '$edge'}
@@ -218,7 +282,7 @@ export function ApprovalCard({
         </Text>
       ) : null}
 
-      {/* Policy & cost evidence strip */}
+      {/* Policy, digest & cost evidence strip */}
       <XStack
         data-slot="approval-evidence"
         flexWrap="wrap"
@@ -229,6 +293,35 @@ export function ApprovalCard({
         borderWidth={1}
         borderColor="$edge"
       >
+        <YStack gap="$0.5" minW={100}>
+          <Text fontSize="$1" color="$faint">
+            {t('Policy version')}
+          </Text>
+          <Text data-slot="approval-policy-version" fontSize="$2" fontFamily="$mono" fontWeight="600" color="$ink">
+            {approval.policy_version ? `v${approval.policy_version}` : t('Unbound')}
+          </Text>
+        </YStack>
+
+        <YStack gap="$0.5" minW={132}>
+          <Text fontSize="$1" color="$faint">
+            {t('Params digest')}
+          </Text>
+          <Text data-slot="approval-params-digest" fontSize="$2" fontFamily="$mono" color="$ink" numberOfLines={1}>
+            {approval.params_digest ? approval.params_digest.slice(0, 18) : t('Unbound')}
+          </Text>
+        </YStack>
+
+        {approval.scope ? (
+          <YStack gap="$0.5" minW={120}>
+            <Text fontSize="$1" color="$faint">
+              {t('Scope')}
+            </Text>
+            <Text fontSize="$2" fontFamily="$mono" color="$ink" numberOfLines={1}>
+              {approval.scope}
+            </Text>
+          </YStack>
+        ) : null}
+
         <YStack gap="$0.5" minW={130}>
           <Text fontSize="$1" color="$faint">
             {t('Kai decision')}
@@ -294,14 +387,17 @@ export function ApprovalCard({
         ) : null}
       </XStack>
 
-      {/* Proposed payload preview or inline editor */}
+      {/* Proposed payload preview or revision editor (NEVER approves mutated payload in place) */}
       {editing ? (
-        <YStack gap="$2">
-          <Text fontSize="$2" fontWeight="500" color="$ink">
-            {t('Edit action payload before approving')}
+        <YStack data-slot="approval-revision-editor" gap="$2">
+          <Text fontSize="$2" fontWeight="600" color="$ink">
+            {t('Propose a revised payload for fresh policy review')}
+          </Text>
+          <Text fontSize="$1" color="$soft" lineHeight="$3">
+            {t('Editing creates a new policy-reviewed revision. The current approval will be superseded and the revised payload must be reviewed before approval.')}
           </Text>
           <Textarea
-            aria-label={t('Edited approval payload')}
+            aria-label={t('Revised approval payload')}
             value={editedText}
             onChangeText={setEditedText}
             rows={5}
@@ -312,30 +408,33 @@ export function ApprovalCard({
           <XStack gap="$2" flexWrap="wrap">
             <Box
               render="button"
-              {...({ type: 'button', disabled: !canAct } as object)}
-              data-slot="approval-confirm-edit"
-              onClick={() => void submitDecision('edit_approve')}
+              {...({ type: 'button', disabled: !canAct || !hasEdits } as object)}
+              data-slot="approval-submit-revision"
+              onClick={() => void submitRevision()}
               px="$3"
               py="$2"
               rounded="$3"
               bg="var(--accent)"
               borderWidth={1}
               borderColor="var(--border-strong)"
-              cursor={canAct ? 'pointer' : 'not-allowed'}
-              opacity={canAct ? 1 : 0.6}
+              cursor={canAct && hasEdits ? 'pointer' : 'not-allowed'}
+              opacity={canAct && hasEdits ? 1 : 0.6}
               focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
             >
               <XStack items="center" gap="$1.5">
-                <Check size={14} color="var(--accent-foreground)" aria-hidden />
+                <Pencil size={13} color="var(--accent-foreground)" aria-hidden />
                 <Text fontSize="$2" fontWeight="600" color="var(--accent-foreground)">
-                  {busy === 'edit_approve' ? t('Approving…') : t('Save & Approve')}
+                  {busy === 'revise' ? t('Submitting revision…') : t('Submit Revision for Review')}
                 </Text>
               </XStack>
             </Box>
             <Box
               render="button"
               {...({ type: 'button' } as object)}
-              onClick={() => setEditing(false)}
+              onClick={() => {
+                setEditing(false)
+                setEditedText(originalSerialized)
+              }}
               px="$3"
               py="$2"
               rounded="$3"
@@ -370,47 +469,47 @@ export function ApprovalCard({
         </YStack>
       ) : null}
 
-      {/* Optional rejection reason form */}
-      {rejecting && effectiveStatus === 'waiting_approval' ? (
+      {/* Optional denial reason form */}
+      {denying && effectiveStatus === 'waiting_approval' ? (
         <YStack gap="$2">
           <Text fontSize="$2" fontWeight="500" color="$ink">
-            {t('Rejection reason (optional)')}
+            {t('Denial reason (optional)')}
           </Text>
           <Textarea
-            aria-label={t('Rejection reason')}
-            value={rejectReason}
-            onChangeText={setRejectReason}
+            aria-label={t('Denial reason')}
+            value={denyReason}
+            onChangeText={setDenyReason}
             rows={2}
             fontSize="$2"
-            placeholder={t('Explain why this action was rejected…')}
+            placeholder={t('Explain why this action was denied…')}
           />
           <XStack gap="$2" flexWrap="wrap">
             <Box
               render="button"
-              {...({ type: 'button', disabled: !canAct } as object)}
-              data-slot="approval-confirm-reject"
-              onClick={() => void submitDecision('reject')}
+              {...({ type: 'button', disabled: !canDecide } as object)}
+              data-slot="approval-confirm-deny"
+              onClick={() => void submitDecision('deny')}
               px="$3"
               py="$2"
               rounded="$3"
               bg="$raised"
               borderWidth={1}
               borderColor="var(--state-error)"
-              cursor={canAct ? 'pointer' : 'not-allowed'}
-              opacity={canAct ? 1 : 0.6}
+              cursor={canDecide ? 'pointer' : 'not-allowed'}
+              opacity={canDecide ? 1 : 0.6}
               focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
             >
               <XStack items="center" gap="$1.5">
                 <X size={14} color="var(--state-error)" aria-hidden />
                 <Text fontSize="$2" fontWeight="600" color="var(--state-error)">
-                  {busy === 'reject' ? t('Rejecting…') : t('Confirm Reject')}
+                  {busy === 'deny' ? t('Denying…') : t('Confirm Deny')}
                 </Text>
               </XStack>
             </Box>
             <Box
               render="button"
               {...({ type: 'button' } as object)}
-              onClick={() => setRejecting(false)}
+              onClick={() => setDenying(false)}
               px="$3"
               py="$2"
               rounded="$3"
@@ -430,13 +529,13 @@ export function ApprovalCard({
       ) : null}
 
       {/* Action buttons for pending approvals */}
-      {effectiveStatus === 'waiting_approval' && !editing && !rejecting ? (
+      {effectiveStatus === 'waiting_approval' && !editing && !denying ? (
         <>
           <Separator />
           <XStack items="center" gap="$2" flexWrap="wrap">
             <Box
               render="button"
-              {...({ type: 'button', disabled: !canAct } as object)}
+              {...({ type: 'button', disabled: !canDecide } as object)}
               data-slot="approval-approve"
               onClick={() => void submitDecision('approve')}
               px="$3"
@@ -446,9 +545,9 @@ export function ApprovalCard({
               bg="var(--accent)"
               borderWidth={1}
               borderColor="var(--border-strong)"
-              cursor={canAct ? 'pointer' : 'not-allowed'}
-              opacity={canAct ? 1 : 0.6}
-              hoverStyle={{ opacity: 0.92 }}
+              cursor={canDecide ? 'pointer' : 'not-allowed'}
+              opacity={canDecide ? 1 : 0.6}
+              hoverStyle={canDecide ? { opacity: 0.92 } : undefined}
               focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
             >
               <XStack items="center" gap="$1.5">
@@ -462,9 +561,9 @@ export function ApprovalCard({
             <Box
               render="button"
               {...({ type: 'button', disabled: !canAct } as object)}
-              data-slot="approval-edit-approve"
+              data-slot="approval-revise"
               onClick={() => {
-                setRejecting(false)
+                setDenying(false)
                 setEditing(true)
               }}
               px="$3"
@@ -482,18 +581,18 @@ export function ApprovalCard({
               <XStack items="center" gap="$1.5">
                 <Pencil size={13} color="var(--foreground)" aria-hidden />
                 <Text fontSize="$2" fontWeight="500" color="$ink">
-                  {t('Edit & Approve')}
+                  {t('Edit & Resubmit')}
                 </Text>
               </XStack>
             </Box>
 
             <Box
               render="button"
-              {...({ type: 'button', disabled: !canAct } as object)}
-              data-slot="approval-reject"
+              {...({ type: 'button', disabled: !canDecide } as object)}
+              data-slot="approval-deny"
               onClick={() => {
                 setEditing(false)
-                setRejecting(true)
+                setDenying(true)
               }}
               px="$3"
               py="$2"
@@ -502,23 +601,28 @@ export function ApprovalCard({
               bg="transparent"
               borderWidth={1}
               borderColor="$edge"
-              cursor={canAct ? 'pointer' : 'not-allowed'}
-              opacity={canAct ? 1 : 0.6}
-              hoverStyle={{ bg: '$hover', borderColor: 'var(--state-error)' }}
+              cursor={canDecide ? 'pointer' : 'not-allowed'}
+              opacity={canDecide ? 1 : 0.6}
+              hoverStyle={canDecide ? { bg: '$hover', borderColor: 'var(--state-error)' } : undefined}
               focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
             >
               <XStack items="center" gap="$1.5">
                 <X size={14} color="var(--state-error)" aria-hidden />
                 <Text fontSize="$2" fontWeight="500" color="var(--state-error)">
-                  {t('Reject')}
+                  {t('Deny')}
                 </Text>
               </XStack>
             </Box>
           </XStack>
+          {!hasReviewedBinding ? (
+            <Text data-slot="approval-binding-warning" fontSize="$1" color="var(--state-error)">
+              {t('Awaiting policy version and payload digest binding before decision can be recorded.')}
+            </Text>
+          ) : null}
         </>
       ) : null}
 
-      {/* Durable decision receipt */}
+      {/* Durable decision or revision receipt */}
       {effectiveStatus !== 'waiting_approval' ? (
         <XStack
           data-slot="approval-receipt"
@@ -531,9 +635,15 @@ export function ApprovalCard({
           <Text fontSize="$2" color="$soft">
             {effectiveStatus === 'expired'
               ? t('This approval window expired and can no longer be approved.')
-              : t('Decision recorded ({status}).', { status: statusLabel })}
+              : effectiveStatus === 'superseded'
+                ? t('Superseded by a revised proposal awaiting fresh policy review.')
+                : t('Decision recorded ({status}).', { status: statusLabel })}
           </Text>
-          {approval.decision_id ? (
+          {approval.superseded_by_id ? (
+            <Text fontSize="$1" fontFamily="$mono" color="$faint">
+              {t('Revision')}: {approval.superseded_by_id}
+            </Text>
+          ) : approval.decision_id ? (
             <Text fontSize="$1" fontFamily="$mono" color="$faint">
               {t('Receipt')}: {approval.decision_id}
             </Text>

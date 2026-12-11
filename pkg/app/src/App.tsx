@@ -319,8 +319,9 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   const at = place(here) ?? HOME
   const mode = at.mode
   const activeCatalogApp = useMemo(() => catalogAppForRoute(here), [here])
-  // Every mode carries its sidebar beside the rail (or its title when it has no places of its own).
-  const alone = false
+  // Mail draws its own dedicated Mailboxes / Accounts / Agent Mailboxes sidebar inside its pane,
+  // so the outer shell sidebar collapses on `/mail` to prevent duplicated sidebars and Compose chrome.
+  const alone = mode === 'mail'
   // The hosted app the address names (lib/hosted), for the rail to light.
   const inside = at.mode === 'hosted' ? at.id : null
   const where = at.mode === 'dev' ? at.at : null

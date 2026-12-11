@@ -3,11 +3,14 @@
 /**
  * Unified Attention & Pulse data layer for Hanzo App (Home, Inbox, Activity, Briefing, Schedule).
  *
- * Extends existing platform surfaces and HIP-1452 Approvals without inventing a
- * second backend, policy authority, scheduler, or hardcoded demo cards:
- * - Decisions: `/v1/approvals` (HIP-1452), paused `/v1/auto/runs` (CBE-09), paused agent sessions
+ * Converges onto ONE authoritative HIP-1452 Inbox backend (`/v1/auto/inbox`) and
+ * Hanzo Mail (`/v1/mail/threads`) without competing approval endpoints or hardcoded
+ * demo cards:
+ * - Authoritative Inbox & Approvals: `GET /v1/auto/inbox`, `POST /v1/auto/inbox/:id/approve`,
+ *   `POST /v1/auto/inbox/:id/deny`, `POST /v1/auto/inbox/:id/read`, `POST /v1/auto/inbox` (revisions)
+ * - Mail threads: `GET /v1/mail/threads` (merged into Unified Inbox filters)
+ * - Paused `/v1/auto/runs` & paused agent sessions
  * - To-dos: `/v1/task/board` (live issues only — never synthetic fallback cards)
- * - Reads / Digests: completed sessions, finished automation runs, external transport arrivals
  * - Schedules: `/v1/auto/automations` (reuses the platform's existing scheduler)
  *
  * Every counter and feed distinguishes `loading`, `signed_out`, `error`, and `ready`
@@ -20,13 +23,22 @@ import { useInbox, useSessions } from '@hanzo/ai/react'
 import { useIam, useOrganizations } from '@hanzo/iam/react'
 import { useAi } from './ai'
 import { hasSession, org as currentOrg } from './session'
-import { app, approvals, talk } from './host'
+import { app, approvals, MAIL, talk } from './host'
+import {
+  createIdempotencyKey,
+  fetchMailThreads,
+  submitApprovalRevision,
+  type ApprovalEvidence,
+  type ApprovalRevisionResult,
+  type InboxFilter,
+  type MailThread,
+} from './inboxMail'
 import { watch } from '../watch'
 
 export type InboxCardKind = 'decision' | 'todo' | 'read'
 export type InboxBucket = 'needs_you' | 'held' | 'answered'
 export type InboxAction = 'approve' | 'deny' | 'complete' | 'hold' | 'acknowledge'
-export type InboxActionState = 'pending' | 'approved' | 'denied' | 'completed' | 'expired' | 'read'
+export type InboxActionState = 'pending' | 'approved' | 'denied' | 'superseded' | 'completed' | 'expired' | 'read'
 
 export interface EvidenceLink {
   label: string
@@ -46,6 +58,12 @@ export interface InboxCard {
   scope?: string
   risk?: string
   cost?: string
+  estimatedCostMicroUsd?: number | null
+  kaiDecisionId?: string | null
+  policyName?: string | null
+  proposedPayload?: Record<string, unknown> | string | null
+  supersedesId?: string | null
+  supersededById?: string | null
   clause?: string
   revision?: string
   policyVersion?: number
@@ -57,6 +75,7 @@ export interface InboxCard {
   sessionId?: string
   taskId?: string
   runId?: string
+  mailThreadId?: string
   projectKey?: string
   issueNumber?: number
   createdAt: number
@@ -65,7 +84,10 @@ export interface InboxCard {
   decidedBy?: string
   decidedAt?: number
   evidence: EvidenceLink[]
-  source: 'approval' | 'auto_run' | 'session' | 'task' | 'transport'
+  source: 'approval' | 'auto_run' | 'session' | 'task' | 'transport' | 'mail'
+  /** Unified filter classification (`mail`, `approvals`, `agents`, `team`). */
+  category?: 'mail' | 'approval' | 'agent' | 'team'
+  priority?: boolean
   /** Distinct from approval state: a Read card can be unread without being an unapproved gate. */
   unread?: boolean
 }
@@ -234,26 +256,48 @@ function normalizeApprovalCard(raw: unknown, defaultOrg?: string | null): InboxC
   const id = str(o.id)
   if (!id) return null
 
+  const rawType = str(o.type ?? o.kind).toLowerCase()
+  const kind: InboxCardKind =
+    rawType === 'todo'
+      ? 'todo'
+      : rawType === 'read'
+        ? 'read'
+        : 'decision'
+
+  const rawResolution = str(o.resolution).toLowerCase()
   const rawStatus = str(o.status).toLowerCase()
+  const effectiveStatus = rawResolution || rawStatus
   const expiresAt = toMs(o.expiresAt ?? o.expires_at) || undefined
-  const expired = rawStatus === 'expired' || (rawStatus === 'pending' && Boolean(expiresAt && expiresAt <= Date.now()))
+  const expired =
+    effectiveStatus === 'expired' ||
+    (kind === 'decision' &&
+      (effectiveStatus === 'pending' || effectiveStatus === 'needs_you' || effectiveStatus === 'waiting_approval' || !effectiveStatus) &&
+      Boolean(expiresAt && expiresAt <= Date.now()))
+
   const state: InboxActionState =
-    rawStatus === 'approved'
+    effectiveStatus === 'approved'
       ? 'approved'
-      : rawStatus === 'denied' || rawStatus === 'rejected'
+      : effectiveStatus === 'denied' || effectiveStatus === 'rejected'
         ? 'denied'
-        : expired
-          ? 'expired'
-          : 'pending'
+        : effectiveStatus === 'superseded'
+          ? 'superseded'
+          : effectiveStatus === 'completed'
+            ? 'completed'
+            : effectiveStatus === 'read' || Boolean(o.readAt ?? o.read_at)
+              ? 'read'
+              : expired
+                ? 'expired'
+                : 'pending'
+
   const bucket: InboxBucket =
-    state === 'approved' || state === 'denied' || state === 'expired'
+    state === 'approved' || state === 'denied' || state === 'superseded' || state === 'expired' || state === 'completed' || state === 'read' || rawStatus === 'answered'
       ? 'answered'
-      : rawStatus === 'held' && str(o.holdReason ?? o.hold_reason)
+      : rawStatus === 'held'
         ? 'held'
         : 'needs_you'
 
   const sessionId = str(o.sessionId ?? o.session_id) || undefined
-  const runId = str(o.runId ?? o.run_id) || undefined
+  const runId = str(o.workflowRunId ?? o.workflow_run_id ?? o.runId ?? o.run_id) || undefined
   const taskId = str(o.taskId ?? o.task_id) || undefined
   const org = str(o.org ?? o.orgId ?? o.org_id) || defaultOrg || undefined
   const revision = str(o.paramsDigest ?? o.params_digest ?? o.digest ?? o.revision) || undefined
@@ -264,13 +308,15 @@ function normalizeApprovalCard(raw: unknown, defaultOrg?: string | null): InboxC
   if (taskId) fallbackLinks.push({ label: `Task ${taskId}`, href: '/board', kind: 'task' })
 
   const originName = str(o.requester ?? o.agent ?? o.actor ?? o.origin) || 'Agent'
-  const originKind = str(o.originKind ?? o.origin_kind) === 'human' ? 'human' : 'agent'
+  const originKind = str(o.originKind ?? o.origin_kind) === 'human' || originName.startsWith('human:') ? 'human' : 'agent'
   const createdAt = toMs(o.createdAt ?? o.created_at ?? o.created)
   const updatedAt = toMs(o.updatedAt ?? o.updated_at ?? o.decidedAt ?? o.decided_at) || createdAt
+  const proposedPayload =
+    (o.proposed_payload ?? o.proposedPayload ?? o.continuation ?? o.payload ?? null) as Record<string, unknown> | string | null
 
   return {
     id,
-    kind: 'decision',
+    kind,
     bucket,
     state,
     title: str(o.title) || str(o.operation) || str(o.target) || `Approval ${id}`,
@@ -280,6 +326,12 @@ function normalizeApprovalCard(raw: unknown, defaultOrg?: string | null): InboxC
     scope: str(o.scope ?? o.target) || undefined,
     risk: str(o.risk ?? o.riskLevel ?? o.risk_level) || undefined,
     cost: str(o.cost ?? o.estimatedCost ?? o.estimated_cost) || undefined,
+    estimatedCostMicroUsd: num(o.estimated_cost_micro_usd ?? o.estimatedCostMicroUsd) ?? null,
+    kaiDecisionId: str(o.kai_decision_id ?? o.kaiDecisionId) || null,
+    policyName: str(o.policy_name ?? o.policyName) || null,
+    proposedPayload,
+    supersedesId: str(o.supersedes_id ?? o.supersedesId ?? o.parent_approval_id) || null,
+    supersededById: str(o.superseded_by_id ?? o.supersededById) || null,
     clause,
     revision,
     policyVersion: num(o.policyVersion ?? o.policy_version),
@@ -295,6 +347,100 @@ function normalizeApprovalCard(raw: unknown, defaultOrg?: string | null): InboxC
     decidedAt: toMs(o.decidedAt ?? o.decided_at) || undefined,
     evidence: extractEvidence(o.evidence ?? o.links, fallbackLinks),
     source: 'approval',
+    category: kind === 'decision' ? 'approval' : originKind === 'agent' ? 'agent' : 'team',
+    priority: kind === 'decision' && state === 'pending' ? true : Boolean(o.priority),
+    unread: kind === 'read' ? state !== 'read' : undefined,
+  }
+}
+
+/** Convert an `InboxCard` (Decision) into `ApprovalEvidence` for `ApprovalCard`. */
+export function toApprovalEvidence(card: InboxCard): ApprovalEvidence {
+  const status: ApprovalEvidence['status'] =
+    card.state === 'approved'
+      ? 'approved'
+      : card.state === 'denied'
+        ? 'denied'
+        : card.state === 'superseded'
+          ? 'superseded'
+          : card.state === 'expired'
+            ? 'expired'
+            : 'waiting_approval'
+  return {
+    id: card.id,
+    kai_decision_id: card.kaiDecisionId ?? null,
+    risk_level: card.risk ?? null,
+    estimated_cost_micro_usd: card.estimatedCostMicroUsd ?? null,
+    expires_at: card.expiresAt ?? null,
+    policy_name: card.policyName ?? card.clause ?? null,
+    policy_version: card.policyVersion ?? null,
+    params_digest: card.revision ?? null,
+    scope: card.scope ?? null,
+    supersedes_id: card.supersedesId ?? null,
+    superseded_by_id: card.supersededById ?? null,
+    rationale: card.why ?? null,
+    action_summary: card.summary ?? card.title,
+    proposed_payload: card.proposedPayload ?? null,
+    status,
+    decided_by: card.decidedBy ?? null,
+    decided_at: card.decidedAt ? new Date(card.decidedAt).toISOString() : null,
+  }
+}
+
+/** Normalize `/v1/mail/threads` into Unified Inbox `InboxCard` entries. */
+export function normalizeMailThreadCards(
+  threads: readonly MailThread[],
+  defaultOrg?: string | null,
+  ackReads?: Set<string>,
+): InboxCard[] {
+  return threads.map((thread) => {
+    const cardId = `mail:${thread.id}`
+    const acknowledged = Boolean(ackReads?.has(cardId))
+    const isUnread = Boolean(thread.unread && !acknowledged)
+    const sender = thread.participants[0] || thread.agent_address || thread.account_address || 'Mail'
+    const isAgentMail = Boolean(thread.agent_address)
+    return {
+      id: cardId,
+      kind: 'read',
+      bucket: isUnread || thread.pending_approval_id ? 'needs_you' : 'answered',
+      state: isUnread ? 'completed' : 'read',
+      title: thread.subject || '(No subject)',
+      summary: thread.snippet || undefined,
+      why: thread.pending_approval_id
+        ? `Outbound mail awaiting approval (${thread.pending_approval_id}).`
+        : undefined,
+      origin: { name: sender, kind: isAgentMail ? 'agent' : 'human' },
+      org: defaultOrg || undefined,
+      mailThreadId: thread.id,
+      createdAt: thread.updated_at,
+      updatedAt: thread.updated_at,
+      evidence: [{ label: 'Open in Mail', href: MAIL, kind: 'url' }],
+      source: 'mail',
+      category: 'mail',
+      priority: Boolean(thread.pending_approval_id || isUnread),
+      unread: isUnread,
+    }
+  })
+}
+
+/** Unified Inbox filter predicate matching `All · Priority · Unread · Mail · Approvals · Agents · Team`. */
+export function matchesInboxFilter(card: InboxCard, filter: InboxFilter): boolean {
+  switch (filter) {
+    case 'all':
+      return true
+    case 'priority':
+      return Boolean(card.priority || (card.kind === 'decision' && card.state === 'pending'))
+    case 'unread':
+      return Boolean(card.unread || (card.kind === 'decision' && card.state === 'pending'))
+    case 'mail':
+      return card.source === 'mail' || card.category === 'mail'
+    case 'approvals':
+      return card.kind === 'decision' || card.source === 'approval' || card.category === 'approval'
+    case 'agents':
+      return card.origin.kind === 'agent' || card.source === 'session' || card.source === 'auto_run' || card.category === 'agent'
+    case 'team':
+      return card.source === 'task' || card.origin.kind === 'human' || card.category === 'team'
+    default:
+      return true
   }
 }
 
@@ -707,11 +853,21 @@ export interface ActionGuard {
 export function createActionGuard(): ActionGuard {
   const inFlight = new Set<string>()
   const settled = new Map<string, InboxAction>()
+  const attemptKeys = new Map<string, string>()
   const revKey = (cardId: string, revision?: string) => `${cardId}::${revision ?? 'v1'}`
+  const keyFor = (cardId: string, revision: string | undefined, action: InboxAction) => {
+    const sig = `${cardId}::${revision ?? 'v1'}::${action}`
+    let existing = attemptKeys.get(sig)
+    if (!existing) {
+      existing = createIdempotencyKey()
+      attemptKeys.set(sig, existing)
+    }
+    return existing
+  }
 
   return {
     begin(cardId, revision, action) {
-      const idempotencyKey = `inbox:${cardId}:${revision ?? 'v1'}:${action}`
+      const idempotencyKey = keyFor(cardId, revision, action)
       if (inFlight.has(cardId)) {
         return { allowed: false, idempotencyKey, reason: 'in_flight' }
       }
@@ -746,9 +902,12 @@ export interface ActionResult {
 /**
  * Execute an idempotent, scoped Inbox card action against the authoritative backend.
  *
- * - `Decision` cards enforce expiry check before calling `/v1/approvals/:id/decide`,
- *   `/v1/auto/runs/:id/resume`, or `sessions.steer`.
- * - `To-do` cards update `/v1/task/projects/:key/issues/:num`.
+ * - `Decision` cards enforce expiry + reviewed `policy_version` / `params_digest`
+ *   binding and call strictly `/v1/auto/inbox/:id/approve` or
+ *   `/v1/auto/inbox/:id/deny` with an RFC 4122 v4 UUID `Idempotency-Key`
+ *   (or `/v1/auto/runs/:id/resume` / `sessions.steer` for runtime-only pauses).
+ * - `To-do` cards update `/v1/auto/inbox/:id/read` (`{ complete: true }`) or
+ *   `/v1/task/projects/:key/issues/:num`.
  * - `Read` cards ONLY mark read (never invoke approval or policy mutation endpoints).
  */
 export async function executeInboxAction(
@@ -765,7 +924,7 @@ export async function executeInboxAction(
     if (action !== 'acknowledge') {
       return {
         ok: false,
-        idempotencyKey: `inbox:${card.id}:invalid:${action}`,
+        idempotencyKey: createIdempotencyKey(),
         error: 'Read cards cannot grant approvals or execute actions.',
       }
     }
@@ -773,19 +932,54 @@ export async function executeInboxAction(
     if (!gate.allowed) {
       return { ok: true, duplicate: true, idempotencyKey: gate.idempotencyKey, nextState: 'read', nextBucket: 'answered' }
     }
+    if (client && card.source === 'approval') {
+      try {
+        await client.http.json({
+          method: 'POST',
+          path: `/v1/auto/inbox/${encodeURIComponent(card.id)}/read`,
+          headers: { 'Idempotency-Key': gate.idempotencyKey },
+          body: {},
+        })
+      } catch (err) {
+        if (!isUnsupportedStatus(err)) {
+          guard.settle(card.id, card.revision, false, action)
+          return { ok: false, idempotencyKey: gate.idempotencyKey, error: errorMessage(err, 'Could not mark card read.') }
+        }
+      }
+    }
     saveAcknowledgedRead(card.id, opts?.orgId ?? card.org)
     guard.settle(card.id, card.revision, true, action)
     return { ok: true, idempotencyKey: gate.idempotencyKey, nextState: 'read', nextBucket: 'answered' }
   }
 
   if (card.kind === 'decision' && (action === 'approve' || action === 'deny')) {
+    if (card.state === 'superseded') {
+      return {
+        ok: false,
+        idempotencyKey: createIdempotencyKey(),
+        nextState: 'superseded',
+        nextBucket: 'answered',
+        error: 'This approval was superseded by a newer revision.',
+      }
+    }
     if (card.state === 'expired' || (card.expiresAt && card.expiresAt <= now)) {
       return {
         ok: false,
-        idempotencyKey: `inbox:${card.id}:expired:${action}`,
+        idempotencyKey: createIdempotencyKey(),
         nextState: 'expired',
         nextBucket: 'answered',
         error: 'This approval request has expired.',
+      }
+    }
+    if (card.source === 'approval') {
+      const policyVersion = card.policyVersion
+      const paramsDigest = card.revision?.trim()
+      if (!policyVersion || !Number.isInteger(policyVersion) || policyVersion <= 0 || !paramsDigest) {
+        return {
+          ok: false,
+          idempotencyKey: createIdempotencyKey(),
+          error: 'Approval requires reviewed policy_version and params_digest bindings.',
+        }
       }
     }
   }
@@ -808,15 +1002,18 @@ export async function executeInboxAction(
     if (card.kind === 'decision' && (action === 'approve' || action === 'deny')) {
       const headers = { 'Idempotency-Key': gate.idempotencyKey }
       if (card.source === 'approval') {
+        const endpoint = action === 'approve' ? 'approve' : 'deny'
+        const paramsDigest = card.revision!.trim()
         await client.http.json({
           method: 'POST',
-          path: `/v1/approvals/${encodeURIComponent(card.id)}/decide`,
+          path: `/v1/auto/inbox/${encodeURIComponent(card.id)}/${endpoint}`,
           headers,
           body: {
-            decision: action,
-            ...(card.revision ? { revision: card.revision, paramsDigest: card.revision } : {}),
+            policy_version: card.policyVersion,
+            params_digest: paramsDigest,
+            paramsDigest,
+            ...(card.scope ? { scope: card.scope } : {}),
             ...(opts?.note ? { note: opts.note } : {}),
-            idempotencyKey: gate.idempotencyKey,
           },
         })
       } else if (card.source === 'auto_run' && card.runId) {
@@ -846,7 +1043,14 @@ export async function executeInboxAction(
 
     if (card.kind === 'todo' && (action === 'complete' || action === 'hold')) {
       const nextStatus = action === 'complete' ? 'done' : 'backlog'
-      if (card.source === 'task' && card.projectKey && card.issueNumber !== undefined) {
+      if (card.source === 'approval' && action === 'complete') {
+        await client.http.json({
+          method: 'POST',
+          path: `/v1/auto/inbox/${encodeURIComponent(card.id)}/read`,
+          headers: { 'Idempotency-Key': gate.idempotencyKey },
+          body: { complete: true },
+        })
+      } else if (card.source === 'task' && card.projectKey && card.issueNumber !== undefined) {
         await client.http.json({
           method: 'PATCH',
           path: `/v1/task/projects/${encodeURIComponent(card.projectKey)}/issues/${card.issueNumber}`,
@@ -883,16 +1087,16 @@ export async function fetchApprovalsSource(
   signal?: AbortSignal,
 ): Promise<{ items: InboxCard[]; supported: boolean }> {
   try {
-    const raw = await client.http.json<unknown>({ path: '/v1/approvals', signal })
+    const raw = await client.http.json<unknown>({ path: '/v1/auto/inbox', signal })
     const envelope = obj(raw)
     const rows = Array.isArray(raw)
       ? raw
-      : Array.isArray(envelope.approvals)
-        ? envelope.approvals
+      : Array.isArray(envelope.data)
+        ? envelope.data
         : Array.isArray(envelope.items)
           ? envelope.items
-          : Array.isArray(envelope.data)
-            ? envelope.data
+          : Array.isArray(envelope.approvals)
+            ? envelope.approvals
             : []
     const items = rows.map((r) => normalizeApprovalCard(r, defaultOrg)).filter((c): c is InboxCard => c !== null)
     return { items, supported: true }
@@ -1010,12 +1214,15 @@ export interface PulseDataHook {
   busyIds: ReadonlySet<string>
   cardErrors: Readonly<Record<string, string>>
   act: (card: InboxCard, action: InboxAction, note?: string) => Promise<ActionResult>
+  revise?: (card: InboxCard, editedPayload: Record<string, unknown> | string) => Promise<ApprovalRevisionResult | null>
+  applyRevised?: (originalId: string, revision: ApprovalRevisionResult) => void
   reload: () => void
 }
 
 /**
  * React hook powering Home (Pulse), Inbox (including `/approvals`), Activity, and Briefing.
- * Aggregates live org-scoped reads with honest loading/error states and idempotent actions.
+ * Aggregates live org-scoped reads (`/v1/auto/inbox`, `/v1/mail/threads`, sessions, tasks,
+ * and automation runs) with honest loading/error states and idempotent actions.
  */
 export function usePulseData(): PulseDataHook {
   const { client } = useAi()
@@ -1034,6 +1241,8 @@ export function usePulseData(): PulseDataHook {
     supported: true,
     items: [],
   })
+  const [mailThreads, setMailThreads] = useState<MailThread[]>([])
+  const [createdRevisions, setCreatedRevisions] = useState<InboxCard[]>([])
   const [autoRunsState, setAutoRunsState] = useState<{
     loading: boolean
     error: unknown
@@ -1068,6 +1277,7 @@ export function usePulseData(): PulseDataHook {
   useEffect(() => {
     setAckReads(loadAcknowledgedReads(activeOrg))
     setOverrides({})
+    setCreatedRevisions([])
     setCardErrors({})
     guardRef.current = createActionGuard()
   }, [activeOrg])
@@ -1075,6 +1285,7 @@ export function usePulseData(): PulseDataHook {
   useEffect(() => {
     if (!signedIn || !client) {
       setApprovalsState({ loading: false, error: null, supported: true, items: [] })
+      setMailThreads([])
       setAutoRunsState({
         loading: false,
         error: null,
@@ -1098,6 +1309,14 @@ export function usePulseData(): PulseDataHook {
       })
       .catch((err) => {
         if (!stop.signal.aborted) setApprovalsState({ loading: false, error: err, supported: true, items: [] })
+      })
+
+    void fetchMailThreads({ folder: 'inbox' }, { orgId: activeOrg, signal: stop.signal })
+      .then((res) => {
+        if (!stop.signal.aborted) setMailThreads(res.threads)
+      })
+      .catch(() => {
+        if (!stop.signal.aborted) setMailThreads([])
       })
 
     void fetchAutoRunsSource(client, activeOrg, reads, stop.signal)
@@ -1137,6 +1356,11 @@ export function usePulseData(): PulseDataHook {
     [safeSessions, activeOrg, ackReads],
   )
 
+  const mailCards = useMemo(
+    () => normalizeMailThreadCards(mailThreads, activeOrg, ackReads),
+    [mailThreads, activeOrg, ackReads],
+  )
+
   const transportActivities = useMemo<ActivityEntry[]>(() => {
     if (!Array.isArray(transportChannels)) return []
     return transportChannels.slice(0, 20).map((ch) => {
@@ -1158,19 +1382,25 @@ export function usePulseData(): PulseDataHook {
   }, [transportChannels, activeOrg])
 
   const cards = useMemo(() => {
-    const merged: InboxCard[] = [
+    const seenIds = new Set<string>()
+    const merged: InboxCard[] = []
+    for (const card of [
+      ...createdRevisions,
       ...approvalsState.items,
       ...autoRunsState.summary.cards,
       ...sessionNormalized.cards,
       ...tasksState.cards,
-    ].map((card) => {
+      ...mailCards,
+    ]) {
+      if (seenIds.has(card.id)) continue
+      seenIds.add(card.id)
       const patch = overrides[card.id]
       const isRead = card.kind === 'read' && ackReads.has(card.id)
       const base = isRead ? { ...card, state: 'read' as const, bucket: 'answered' as const, unread: false } : card
-      return patch ? { ...base, ...patch } : base
-    })
+      merged.push(patch ? { ...base, ...patch } : base)
+    }
     return sortInboxCards(merged)
-  }, [approvalsState.items, autoRunsState.summary.cards, sessionNormalized.cards, tasksState.cards, overrides, ackReads])
+  }, [createdRevisions, approvalsState.items, autoRunsState.summary.cards, sessionNormalized.cards, tasksState.cards, mailCards, overrides, ackReads])
 
   const activities = useMemo(() => {
     const all: ActivityEntry[] = [
@@ -1247,6 +1477,85 @@ export function usePulseData(): PulseDataHook {
     [client, activeOrg],
   )
 
+  const applyRevised = useCallback(
+    (originalId: string, revision: ApprovalRevisionResult) => {
+      const original = cards.find((c) => c.id === originalId)
+      setOverrides((prev) => ({
+        ...prev,
+        [originalId]: {
+          state: 'superseded',
+          bucket: 'answered',
+          supersededById: revision.revision_id,
+        },
+      }))
+      const nowMs = toMs(revision.created_at) || Date.now()
+      const revisedCard: InboxCard = {
+        ...(original ?? {
+          id: revision.revision_id,
+          kind: 'decision',
+          bucket: 'needs_you',
+          state: 'pending',
+          title: `Revised proposal (${originalId})`,
+          origin: { name: 'You', kind: 'human' },
+          org: activeOrg || undefined,
+          createdAt: nowMs,
+          updatedAt: nowMs,
+          evidence: [],
+          source: 'approval',
+          category: 'approval',
+          priority: true,
+        }),
+        id: revision.revision_id,
+        kind: 'decision',
+        bucket: 'needs_you',
+        state: 'pending',
+        policyVersion: revision.policy_version ?? original?.policyVersion,
+        revision: revision.params_digest ?? undefined,
+        proposedPayload: revision.proposed_payload,
+        supersedesId: originalId,
+        supersededById: null,
+        decidedBy: undefined,
+        decidedAt: undefined,
+        createdAt: nowMs,
+        updatedAt: nowMs,
+      }
+      setCreatedRevisions((prev) => [revisedCard, ...prev.filter((c) => c.id !== revisedCard.id)])
+    },
+    [activeOrg, cards],
+  )
+
+  const revise = useCallback(
+    async (card: InboxCard, editedPayload: Record<string, unknown> | string): Promise<ApprovalRevisionResult | null> => {
+      setBusyIds((prev) => new Set(prev).add(card.id))
+      setCardErrors((prev) => {
+        if (!(card.id in prev)) return prev
+        const next = { ...prev }
+        delete next[card.id]
+        return next
+      })
+      try {
+        const res = await submitApprovalRevision(
+          toApprovalEvidence(card),
+          editedPayload,
+          {},
+          { orgId: activeOrg },
+        )
+        applyRevised(card.id, res)
+        return res
+      } catch (err) {
+        setCardErrors((prev) => ({ ...prev, [card.id]: errorMessage(err, 'Could not submit revised proposal.') }))
+        return null
+      } finally {
+        setBusyIds((prev) => {
+          const next = new Set(prev)
+          next.delete(card.id)
+          return next
+        })
+      }
+    },
+    [activeOrg, applyRevised],
+  )
+
   const loading = authLoading || approvalsState.loading || autoRunsState.loading || tasksState.loading || sessionsLoading
   const firstError = approvalsState.error ?? autoRunsState.error ?? tasksState.error ?? sessionsError
   const error = firstError ? errorMessage(firstError, 'Could not load workspace updates.') : null
@@ -1261,6 +1570,8 @@ export function usePulseData(): PulseDataHook {
     busyIds,
     cardErrors,
     act,
+    revise,
+    applyRevised,
     reload,
   }
 }

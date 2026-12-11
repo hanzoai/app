@@ -1,13 +1,14 @@
 /**
- * Unified Inbox (HIP-1452 Approvals + omnichannel inbox) and Hanzo Mail (HIP-1430)
- * API client, idempotency helpers, state transitions, agent mailbox presets, and
- * HTML sanitizer.
+ * Unified Inbox (authoritative HIP-1452 `/v1/auto/inbox` approvals & durable cards)
+ * and Hanzo Mail (HIP-1430 `/v1/mail`) API client, idempotency helpers, state
+ * transitions, agent mailbox presets, and HTML sanitizer.
  *
- * Canonical first-party API paths only (HIP-0119 / HIP-0128):
- *   - GET  /v1/inbox/items
- *   - GET  /v1/inbox/counts
- *   - POST /v1/inbox/approvals/{id}/decide
- *   - POST /v1/inbox/items/{id}/reply
+ * Canonical first-party API paths only (HIP-0119 / HIP-0128 / HIP-1452):
+ *   - GET  /v1/auto/inbox
+ *   - POST /v1/auto/inbox                  (create new policy-reviewed revision)
+ *   - POST /v1/auto/inbox/{id}/approve     (reviewed policy_version + params_digest + UUID Idempotency-Key)
+ *   - POST /v1/auto/inbox/{id}/deny        (reviewed policy_version + params_digest + UUID Idempotency-Key)
+ *   - POST /v1/auto/inbox/{id}/read
  *   - POST /v1/agent/{ref}/run
  *   - GET  /v1/mail/accounts
  *   - GET  /v1/mail/threads
@@ -158,8 +159,8 @@ export interface InboxFilterMeta {
 }
 
 export const INBOX_FILTERS: readonly InboxFilterMeta[] = [
-  { id: 'priority', label: 'Priority' },
   { id: 'all', label: 'All' },
+  { id: 'priority', label: 'Priority' },
   { id: 'unread', label: 'Unread' },
   { id: 'mail', label: 'Mail' },
   { id: 'approvals', label: 'Approvals' },
@@ -174,7 +175,9 @@ export type InboxItemStatus =
   | 'unread'
   | 'waiting_approval'
   | 'approved'
+  | 'denied'
   | 'rejected'
+  | 'superseded'
   | 'expired'
   | 'archived'
   | 'resolved'
@@ -188,10 +191,20 @@ export interface ApprovalEvidence {
   estimated_cost_micro_usd?: number | null
   expires_at?: string | number | null
   policy_name?: string | null
+  /** Authoritative policy version reviewed by the human approver (HIP-1452). */
+  policy_version?: number | null
+  /** SHA-256 digest of the exact reviewed payload/continuation bound to this approval. */
+  params_digest?: string | null
+  /** Exact non-wildcard action scope (e.g. `factory.build.sandbox`). */
+  scope?: string | null
+  /** Prior approval ID superseded when a user submits an edited payload for fresh review. */
+  supersedes_id?: string | null
+  /** New revision approval ID created when this approval was superseded by an edit. */
+  superseded_by_id?: string | null
   rationale?: string | null
   action_summary?: string | null
   proposed_payload?: Record<string, unknown> | string | null
-  status: 'waiting_approval' | 'approved' | 'rejected' | 'expired'
+  status: 'waiting_approval' | 'approved' | 'denied' | 'rejected' | 'expired' | 'superseded'
   decision_id?: string | null
   decided_at?: string | null
   decided_by?: string | null
@@ -239,31 +252,49 @@ export interface InboxCounts {
   team: number
 }
 
-export type ApprovalDecisionAction = 'approve' | 'reject' | 'edit_approve'
+/**
+ * Authoritative HIP-1452 approval actions.
+ * Editing a proposed payload is NEVER an in-place approval — edits must call
+ * `submitApprovalRevision()` to create a new policy-reviewed revision.
+ */
+export type ApprovalDecisionAction = 'approve' | 'deny'
 
 export interface ApprovalDecisionPayload {
   decision: ApprovalDecisionAction
+  /** Reviewed policy version bound to the approval card. */
+  policy_version: number
+  /** Reviewed SHA-256 digest of the bound parameters/continuation payload. */
+  params_digest: string
+  /** Optional exact action scope verified by the server. */
+  scope?: string | null
   reason?: string
-  edited_payload?: Record<string, unknown> | string
 }
 
 export interface ApprovalDecisionResult {
   approval_id: string
-  status: 'approved' | 'rejected'
+  status: 'approved' | 'denied'
   decision_id: string
   decided_at: string
   decided_by?: string | null
   idempotency_key: string
-  edited_payload?: Record<string, unknown> | string | null
+  policy_version: number
+  params_digest: string
 }
 
-export interface InboxReplyResult {
+export interface ApprovalRevisionResult {
+  revision_id: string
+  supersedes_id: string
+  status: 'waiting_approval'
+  policy_version?: number | null
+  params_digest?: string | null
+  proposed_payload: Record<string, unknown> | string
+  created_at: string
+  idempotency_key: string
+}
+
+export interface AutoInboxAckResult {
   id: string
-  item_id: string
-  status: 'sent' | 'pending_approval'
-  approval_id?: string | null
-  kai_decision_id?: string | null
-  created_at?: string | null
+  status: 'read' | 'completed'
   idempotency_key: string
 }
 
@@ -379,37 +410,50 @@ function normalizeApproval(raw: unknown, fallbackId: string, itemStatus?: string
     return { id: fallbackId, status: 'waiting_approval' }
   }
   const r = raw as Record<string, unknown>
-  const rawStatus = asString(r.status, itemStatus ?? 'waiting_approval').toLowerCase()
+  const rawStatus = asString(r.resolution ?? r.status, itemStatus ?? 'waiting_approval').toLowerCase()
   const status: ApprovalEvidence['status'] =
     rawStatus === 'approved'
       ? 'approved'
-      : rawStatus === 'rejected'
-        ? 'rejected'
-        : rawStatus === 'expired'
-          ? 'expired'
-          : 'waiting_approval'
+      : rawStatus === 'denied'
+        ? 'denied'
+        : rawStatus === 'rejected'
+          ? 'rejected'
+          : rawStatus === 'superseded'
+            ? 'superseded'
+            : rawStatus === 'expired'
+              ? 'expired'
+              : 'waiting_approval'
 
   const payload =
     r.proposed_payload !== undefined
       ? (r.proposed_payload as Record<string, unknown> | string | null)
-      : r.payload !== undefined
-        ? (r.payload as Record<string, unknown> | string | null)
-        : r.draft !== undefined
-          ? (r.draft as Record<string, unknown> | string | null)
-          : null
+      : r.proposedPayload !== undefined
+        ? (r.proposedPayload as Record<string, unknown> | string | null)
+        : r.continuation !== undefined
+          ? (r.continuation as Record<string, unknown> | string | null)
+          : r.payload !== undefined
+            ? (r.payload as Record<string, unknown> | string | null)
+            : r.draft !== undefined
+              ? (r.draft as Record<string, unknown> | string | null)
+              : null
 
   return {
-    id: asString(r.id ?? r.approval_id, fallbackId),
+    id: asString(r.id ?? r.approval_id ?? r.approvalId, fallbackId),
     kai_decision_id: asNullableString(r.kai_decision_id ?? r.kaiDecisionId),
-    risk_level: asNullableString(r.risk_level ?? r.riskLevel),
+    risk_level: asNullableString(r.risk_level ?? r.riskLevel ?? r.risk),
     estimated_cost_micro_usd: asNumber(r.estimated_cost_micro_usd ?? r.estimatedCostMicroUsd),
     expires_at: (r.expires_at ?? r.expiresAt ?? null) as string | number | null,
     policy_name: asNullableString(r.policy_name ?? r.policyName ?? r.policy),
-    rationale: asNullableString(r.rationale ?? r.reason ?? r.policy_reason),
-    action_summary: asNullableString(r.action_summary ?? r.actionSummary ?? r.action ?? r.summary),
+    policy_version: asNumber(r.policy_version ?? r.policyVersion),
+    params_digest: asNullableString(r.params_digest ?? r.paramsDigest ?? r.digest ?? r.revision),
+    scope: asNullableString(r.scope ?? r.target),
+    supersedes_id: asNullableString(r.supersedes_id ?? r.supersedesId ?? r.parent_approval_id ?? r.parentApprovalId),
+    superseded_by_id: asNullableString(r.superseded_by_id ?? r.supersededById),
+    rationale: asNullableString(r.rationale ?? r.why ?? r.reason ?? r.policy_reason),
+    action_summary: asNullableString(r.action_summary ?? r.actionSummary ?? r.action ?? r.summary ?? r.title),
     proposed_payload: payload,
     status,
-    decision_id: asNullableString(r.decision_id ?? r.decisionId),
+    decision_id: asNullableString(r.decision_id ?? r.decisionId ?? r.approvalId ?? r.approval_id),
     decided_at: asNullableString(r.decided_at ?? r.decidedAt),
     decided_by: asNullableString(r.decided_by ?? r.decidedBy),
     idempotency_key: asNullableString(r.idempotency_key ?? r.idempotencyKey),
@@ -423,58 +467,73 @@ export function normalizeInboxItem(raw: unknown): InboxItem | null {
   const id = asString(r.id ?? r.item_id)
   if (!id) return null
 
+  const rawType = asString(r.type ?? r.kind ?? r.category, '').toLowerCase()
+  const rawResolution = asString(r.resolution, '').toLowerCase()
   const rawStatus = asString(r.status, 'open').toLowerCase()
+  const effectiveRawStatus = rawResolution || rawStatus
   const status: InboxItemStatus =
-    rawStatus === 'waiting_approval' || rawStatus === 'pending_approval'
+    effectiveRawStatus === 'waiting_approval' ||
+    effectiveRawStatus === 'pending_approval' ||
+    (rawType === 'decision' && (rawStatus === 'needs_you' || rawStatus === 'pending'))
       ? 'waiting_approval'
-      : rawStatus === 'approved'
+      : effectiveRawStatus === 'approved'
         ? 'approved'
-        : rawStatus === 'rejected'
-          ? 'rejected'
-          : rawStatus === 'expired'
-            ? 'expired'
-            : rawStatus === 'archived'
-              ? 'archived'
-              : rawStatus === 'resolved'
-                ? 'resolved'
-                : rawStatus === 'unread'
-                  ? 'unread'
-                  : 'open'
+        : effectiveRawStatus === 'denied'
+          ? 'denied'
+          : effectiveRawStatus === 'rejected'
+            ? 'rejected'
+            : effectiveRawStatus === 'superseded'
+              ? 'superseded'
+              : effectiveRawStatus === 'expired'
+                ? 'expired'
+                : effectiveRawStatus === 'archived'
+                  ? 'archived'
+                  : effectiveRawStatus === 'resolved' || effectiveRawStatus === 'completed' || effectiveRawStatus === 'answered'
+                    ? 'resolved'
+                    : effectiveRawStatus === 'unread'
+                      ? 'unread'
+                      : 'open'
 
-  const rawKind = asString(r.kind ?? r.category ?? r.type, '').toLowerCase()
-  const source = asString(r.source ?? r.transport ?? r.channel_type, rawKind || 'inbox').toLowerCase()
+  const source = asString(r.source ?? r.transport ?? r.channel_type, rawType || 'auto').toLowerCase()
   const kind: InboxItemKind =
-    status === 'waiting_approval' || rawKind === 'approval' || Boolean(r.approval)
+    status === 'waiting_approval' || rawType === 'decision' || rawType === 'approval' || Boolean(r.approval) || Boolean(r.approvalId ?? r.approval_id)
       ? 'approval'
-      : rawKind === 'mail' || source === 'mail' || source === 'email' || source === 'gmail' || source === 'outlook'
+      : rawType === 'mail' || source === 'mail' || source === 'email' || source === 'gmail' || source === 'outlook'
         ? 'mail'
-        : rawKind === 'agent' || rawKind === 'agents' || Boolean(r.agent_ref ?? r.agentRef)
+        : rawType === 'agent' || rawType === 'agents' || Boolean(r.agent_ref ?? r.agentRef ?? r.agent)
           ? 'agent'
-          : rawKind === 'team' || source === 'team'
+          : rawType === 'team' || source === 'team'
             ? 'team'
             : 'transport'
 
   const approvalRaw =
     r.approval ??
-    (status === 'waiting_approval' || r.kai_decision_id || r.kaiDecisionId
+    (kind === 'approval' || status === 'waiting_approval' || r.kai_decision_id || r.kaiDecisionId || r.params_digest || r.paramsDigest
       ? {
-          id: r.approval_id ?? r.approvalId ?? id,
+          id: r.id ?? r.approval_id ?? r.approvalId ?? id,
+          approval_id: r.approval_id ?? r.approvalId,
           kai_decision_id: r.kai_decision_id ?? r.kaiDecisionId,
-          risk_level: r.risk_level ?? r.riskLevel,
+          risk_level: r.risk_level ?? r.riskLevel ?? r.risk,
           estimated_cost_micro_usd: r.estimated_cost_micro_usd ?? r.estimatedCostMicroUsd,
           expires_at: r.expires_at ?? r.expiresAt,
           policy_name: r.policy_name ?? r.policyName,
-          rationale: r.rationale ?? r.reason,
-          action_summary: r.action_summary ?? r.actionSummary,
-          proposed_payload: r.proposed_payload ?? r.payload,
+          policy_version: r.policy_version ?? r.policyVersion,
+          params_digest: r.params_digest ?? r.paramsDigest ?? r.digest ?? r.revision,
+          scope: r.scope ?? r.target,
+          supersedes_id: r.supersedes_id ?? r.supersedesId ?? r.parent_approval_id,
+          rationale: r.rationale ?? r.why ?? r.reason,
+          action_summary: r.action_summary ?? r.actionSummary ?? r.summary ?? r.title,
+          proposed_payload: r.proposed_payload ?? r.proposedPayload ?? r.continuation ?? r.payload,
+          decided_by: r.decided_by ?? r.decidedBy,
+          decided_at: r.decided_at ?? r.decidedAt,
           status,
         }
       : null)
 
-  const approval = normalizeApproval(approvalRaw, asString(r.approval_id ?? r.approvalId, id), status)
-  const sender = asString(r.sender ?? r.from ?? r.author ?? r.sender_name, source)
+  const approval = normalizeApproval(approvalRaw, id, status)
+  const sender = asString(r.sender ?? r.from ?? r.author ?? r.sender_name ?? r.agent, source)
   const title = asString(r.title ?? r.subject, sender || id)
-  const preview = asString(r.preview ?? r.snippet ?? r.body ?? r.text, '')
+  const preview = asString(r.preview ?? r.summary ?? r.snippet ?? r.body ?? r.text, '')
   const updatedAt = toUnixMs(r.updated_at ?? r.updatedAt ?? r.created_at ?? r.createdAt ?? r.last_at ?? r.lastAt)
 
   const rawMessages = Array.isArray(r.messages) ? r.messages : []
@@ -575,8 +634,9 @@ export function filterInboxItems(items: readonly InboxItem[], filter: InboxFilte
 
 /**
  * Pure state transition for HIP-1452 approval decisions.
- * Rejects transitions on terminal states (`approved`, `rejected`, `expired`) so a
- * retry or duplicate click can never double-approve or overwrite a finalized receipt.
+ * Rejects transitions on terminal states (`approved`, `denied`, `rejected`,
+ * `superseded`, `expired`) so a retry or duplicate click can never double-approve
+ * or overwrite a finalized receipt.
  */
 export function applyApprovalDecision(
   items: readonly InboxItem[],
@@ -592,8 +652,12 @@ export function applyApprovalDecision(
     if (!matches) return item
 
     const currentStatus = item.approval?.status ?? item.status
-    if (currentStatus === 'approved' || currentStatus === 'rejected') {
+    if (currentStatus === 'approved' || currentStatus === 'denied' || currentStatus === 'rejected') {
       reason = `Approval already ${currentStatus}`
+      return item
+    }
+    if (currentStatus === 'superseded') {
+      reason = 'Approval was superseded by a newer revision'
       return item
     }
     if (currentStatus === 'expired') {
@@ -623,7 +687,8 @@ export function applyApprovalDecision(
         decided_at: outcome.decided_at,
         decided_by: outcome.decided_by ?? null,
         idempotency_key: outcome.idempotency_key,
-        ...(outcome.edited_payload !== undefined ? { proposed_payload: outcome.edited_payload } : null),
+        policy_version: outcome.policy_version,
+        params_digest: outcome.params_digest,
       },
     }
   })
@@ -632,6 +697,96 @@ export function applyApprovalDecision(
     reason = 'Approval not found'
   }
   return { items: next, applied, reason }
+}
+
+/**
+ * Pure state transition when a user edits a proposed approval payload:
+ * marks the prior approval `superseded` (never approved!) and prepends the new
+ * policy-reviewed revision in `waiting_approval` state.
+ */
+export function applyApprovalRevision(
+  items: readonly InboxItem[],
+  originalApprovalId: string,
+  revision: ApprovalRevisionResult,
+): { items: InboxItem[]; applied: boolean } {
+  let sourceItem: InboxItem | null = null
+  const updated = items.map((item) => {
+    const matches = item.approval?.id === originalApprovalId || item.id === originalApprovalId
+    if (!matches) return item
+    sourceItem = item
+    return {
+      ...item,
+      unread: false,
+      status: 'superseded' as const,
+      approval: item.approval
+        ? {
+            ...item.approval,
+            status: 'superseded' as const,
+            superseded_by_id: revision.revision_id,
+          }
+        : item.approval,
+    }
+  })
+
+  if (!sourceItem) {
+    return { items: updated, applied: false }
+  }
+
+  const base = sourceItem as InboxItem
+  const revisedItem: InboxItem = {
+    ...base,
+    id: revision.revision_id,
+    status: 'waiting_approval',
+    unread: true,
+    priority: true,
+    updated_at: toUnixMs(revision.created_at) || Date.now(),
+    approval: {
+      ...(base.approval ?? { id: revision.revision_id }),
+      id: revision.revision_id,
+      status: 'waiting_approval',
+      supersedes_id: originalApprovalId,
+      superseded_by_id: null,
+      policy_version: revision.policy_version ?? base.approval?.policy_version ?? null,
+      params_digest: revision.params_digest ?? null,
+      proposed_payload: revision.proposed_payload,
+      decision_id: null,
+      decided_at: null,
+      decided_by: null,
+      idempotency_key: revision.idempotency_key,
+    },
+  }
+
+  return { items: [revisedItem, ...updated], applied: true }
+}
+
+/** Map `/v1/mail/threads` into Unified Inbox items so Mail merges seamlessly into `/inbox`. */
+export function mapMailThreadsToInboxItems(threads: readonly MailThread[]): InboxItem[] {
+  return threads.map((thread) => {
+    const sender = thread.participants[0] || thread.agent_address || thread.account_address || 'mail'
+    return {
+      id: `mail:${thread.id}`,
+      kind: 'mail',
+      source: 'mail',
+      thread_id: thread.id,
+      title: thread.subject,
+      sender,
+      sender_address: thread.agent_address ?? thread.account_address ?? null,
+      preview: thread.snippet,
+      unread: thread.unread,
+      priority: Boolean(thread.pending_approval_id || thread.unread),
+      status: thread.unread ? 'unread' : 'open',
+      updated_at: thread.updated_at,
+      agent_ref: thread.agent_address ? normalizeAgentHandle(thread.agent_address) : null,
+      messages: (thread.messages ?? []).map((m) => ({
+        id: m.id,
+        sender: m.from_name || m.from,
+        sender_address: m.from,
+        role: 'external' as const,
+        text: extractSafeMailBody(m).body,
+        created_at: m.created_at,
+      })),
+    }
+  })
 }
 
 /** Shape compatible with `useConversations()` from `./conversations`. */
@@ -715,27 +870,27 @@ export function parseCommandBarInput(raw: string): {
   }
 }
 
-// ── Unified Inbox API Calls ─────────────────────────────────────────────────
+// ── Unified Inbox API Calls (Authoritative /v1/auto/inbox) ──────────────────
 
 export async function fetchInboxItems(
   opts: { filter?: InboxFilter; limit?: number; cursor?: string } = {},
   ctx: RequestContext = {},
 ): Promise<{ items: InboxItem[]; nextCursor?: string | null; fallback: boolean }> {
   const params = new URLSearchParams()
-  if (opts.filter && opts.filter !== 'all') params.set('filter', opts.filter)
+  if (opts.filter === 'approvals') params.set('type', 'decision')
   if (opts.limit) params.set('limit', String(opts.limit))
   if (opts.cursor) params.set('cursor', opts.cursor)
   const qs = params.toString()
-  const path = qs ? `/v1/inbox/items?${qs}` : '/v1/inbox/items'
+  const path = qs ? `/v1/auto/inbox?${qs}` : '/v1/auto/inbox'
 
   try {
     const { data } = await requestJson<Record<string, unknown>>(path, { method: 'GET' }, ctx)
     const rawList = Array.isArray(data)
       ? data
-      : Array.isArray(data.items)
-        ? data.items
-        : Array.isArray(data.data)
-          ? data.data
+      : Array.isArray(data.data)
+        ? data.data
+        : Array.isArray(data.items)
+          ? data.items
           : []
     const items = rawList
       .map(normalizeInboxItem)
@@ -756,95 +911,168 @@ export async function fetchInboxItems(
 export async function fetchInboxCounts(
   ctx: RequestContext = {},
 ): Promise<{ counts: InboxCounts | null; fallback: boolean }> {
-  try {
-    const { data } = await requestJson<Record<string, unknown>>('/v1/inbox/counts', { method: 'GET' }, ctx)
-    const source = (data.counts && typeof data.counts === 'object' ? data.counts : data) as Record<string, unknown>
-    return {
-      counts: {
-        priority: asNumber(source.priority) ?? 0,
-        all: asNumber(source.all ?? source.total) ?? 0,
-        unread: asNumber(source.unread) ?? 0,
-        mail: asNumber(source.mail) ?? 0,
-        approvals: asNumber(source.approvals ?? source.waiting_approval) ?? 0,
-        agents: asNumber(source.agents) ?? 0,
-        team: asNumber(source.team) ?? 0,
-      },
-      fallback: false,
-    }
-  } catch (error) {
-    if (isEndpointUnavailable(error)) {
-      return { counts: null, fallback: true }
-    }
-    throw error
-  }
+  const res = await fetchInboxItems({}, ctx)
+  if (res.fallback) return { counts: null, fallback: true }
+  return { counts: computeInboxCounts(res.items), fallback: false }
 }
 
+/**
+ * Decide an authoritative HIP-1452 approval strictly against:
+ *   - `POST /v1/auto/inbox/{id}/approve`
+ *   - `POST /v1/auto/inbox/{id}/deny`
+ *
+ * Requires the reviewed `policy_version`, `params_digest`, and an RFC 4122 v4
+ * UUID `Idempotency-Key`. Never accepts in-place payload mutations; edited
+ * payloads MUST create a new policy-reviewed revision via `submitApprovalRevision`.
+ */
 export async function decideApproval(
   approvalId: string,
   payload: ApprovalDecisionPayload,
   opts: { idempotencyKey?: string } = {},
   ctx: RequestContext = {},
 ): Promise<ApprovalDecisionResult> {
-  const idempotencyKey = opts.idempotencyKey ?? createIdempotencyKey()
+  if (payload.decision !== 'approve' && payload.decision !== 'deny') {
+    throw new InboxMailApiError(
+      'Invalid approval decision: only "approve" or "deny" is permitted. Edits must create a new policy-reviewed revision.',
+      400,
+      'invalid_decision',
+    )
+  }
+  if ('edited_payload' in (payload as unknown as Record<string, unknown>)) {
+    throw new InboxMailApiError(
+      'In-place edited approval is forbidden; submit a new revision for policy review first.',
+      400,
+      'unreviewed_mutation_forbidden',
+    )
+  }
+  if (!Number.isInteger(payload.policy_version) || payload.policy_version <= 0) {
+    throw new InboxMailApiError(
+      'Approval decision requires a valid reviewed policy_version.',
+      400,
+      'missing_policy_version',
+    )
+  }
+  const digest = payload.params_digest.trim()
+  if (!digest) {
+    throw new InboxMailApiError(
+      'Approval decision requires the reviewed params_digest.',
+      400,
+      'missing_params_digest',
+    )
+  }
+
+  const idempotencyKey =
+    opts.idempotencyKey && isValidIdempotencyKey(opts.idempotencyKey)
+      ? opts.idempotencyKey
+      : createIdempotencyKey()
+  const actionSegment = payload.decision === 'approve' ? 'approve' : 'deny'
   const { data } = await requestJson<Record<string, unknown>>(
-    `/v1/inbox/approvals/${encodeURIComponent(approvalId)}/decide`,
+    `/v1/auto/inbox/${encodeURIComponent(approvalId)}/${actionSegment}`,
     {
       method: 'POST',
       idempotencyKey,
       body: {
-        decision: payload.decision,
-        ...(payload.reason?.trim() ? { reason: payload.reason.trim() } : null),
-        ...(payload.edited_payload !== undefined ? { edited_payload: payload.edited_payload } : null),
+        policy_version: payload.policy_version,
+        params_digest: digest,
+        paramsDigest: digest,
+        ...(payload.scope?.trim() ? { scope: payload.scope.trim() } : null),
+        ...(payload.reason?.trim() ? { note: payload.reason.trim() } : null),
       },
     },
     ctx,
   )
 
-  const resolvedStatus =
-    asString(data.status, '').toLowerCase() === 'rejected' || payload.decision === 'reject'
-      ? 'rejected'
+  const resolvedDecision = asString(data.decision ?? data.status, '').toLowerCase()
+  const resolvedStatus: 'approved' | 'denied' =
+    resolvedDecision === 'denied' || resolvedDecision === 'rejected' || payload.decision === 'deny'
+      ? 'denied'
       : 'approved'
 
   return {
-    approval_id: asString(data.approval_id ?? data.id, approvalId),
+    approval_id: asString(data.approvalId ?? data.approval_id ?? data.id, approvalId),
     status: resolvedStatus,
-    decision_id: asString(data.decision_id ?? data.decisionId ?? data.id, idempotencyKey),
+    decision_id: asString(data.decision_id ?? data.decisionId ?? data.approvalId ?? data.id, idempotencyKey),
     decided_at: asString(data.decided_at ?? data.decidedAt, new Date().toISOString()),
     decided_by: asNullableString(data.decided_by ?? data.decidedBy),
     idempotency_key: idempotencyKey,
-    edited_payload: payload.edited_payload ?? null,
+    policy_version: payload.policy_version,
+    params_digest: digest,
   }
 }
 
-export async function replyToInboxItem(
-  itemId: string,
-  body: { text: string; channel_id?: string | null },
-  opts: { idempotencyKey?: string } = {},
+/**
+ * Submit an edited approval payload as a NEW policy-reviewed revision via
+ * `POST /v1/auto/inbox` (NEVER approving an unseen mutation in place).
+ * The original approval is superseded and the new revision enters `waiting_approval`
+ * for fresh policy evaluation and human sign-off.
+ */
+export async function submitApprovalRevision(
+  approval: Pick<ApprovalEvidence, 'id' | 'action_summary' | 'rationale' | 'scope' | 'policy_version' | 'params_digest'>,
+  editedPayload: Record<string, unknown> | string,
+  opts: { idempotencyKey?: string; title?: string; summary?: string } = {},
   ctx: RequestContext = {},
-): Promise<InboxReplyResult> {
-  const idempotencyKey = opts.idempotencyKey ?? createIdempotencyKey()
-  const { status, data } = await requestJson<Record<string, unknown>>(
-    `/v1/inbox/items/${encodeURIComponent(itemId)}/reply`,
+): Promise<ApprovalRevisionResult> {
+  const idempotencyKey =
+    opts.idempotencyKey && isValidIdempotencyKey(opts.idempotencyKey)
+      ? opts.idempotencyKey
+      : createIdempotencyKey()
+
+  const { data } = await requestJson<Record<string, unknown>>(
+    '/v1/auto/inbox',
     {
       method: 'POST',
       idempotencyKey,
       body: {
-        text: body.text,
-        body: body.text,
-        ...(body.channel_id ? { channel_id: body.channel_id } : null),
+        type: 'decision',
+        title: opts.title?.trim() || approval.action_summary || `Revised proposal (${approval.id})`,
+        summary: opts.summary?.trim() || approval.rationale || 'Revised payload submitted for fresh policy review',
+        ...(approval.scope?.trim() ? { scope: approval.scope.trim() } : null),
+        supersedes_id: approval.id,
+        parent_approval_id: approval.id,
+        ...(approval.policy_version != null ? { prior_policy_version: approval.policy_version } : null),
+        ...(approval.params_digest ? { prior_params_digest: approval.params_digest } : null),
+        proposed_payload: editedPayload,
+        requires_fresh_review: true,
       },
     },
     ctx,
   )
 
-  const pending = status === 202 || asString(data.status, '').toLowerCase() === 'pending_approval'
+  const card = (data.card && typeof data.card === 'object' ? data.card : data) as Record<string, unknown>
   return {
-    id: asString(data.id ?? data.message_id, idempotencyKey),
-    item_id: itemId,
-    status: pending ? 'pending_approval' : 'sent',
-    approval_id: asNullableString(data.approval_id ?? data.approvalId),
-    kai_decision_id: asNullableString(data.kai_decision_id ?? data.kaiDecisionId),
-    created_at: asNullableString(data.created_at ?? data.createdAt),
+    revision_id: asString(card.id ?? data.revision_id ?? data.approvalId ?? data.id, idempotencyKey),
+    supersedes_id: approval.id,
+    status: 'waiting_approval',
+    policy_version: asNumber(card.policyVersion ?? card.policy_version ?? data.policyVersion ?? data.policy_version),
+    params_digest: asNullableString(card.paramsDigest ?? card.params_digest ?? data.paramsDigest ?? data.params_digest),
+    proposed_payload: editedPayload,
+    created_at: asString(card.createdAt ?? card.created_at ?? data.created_at, new Date().toISOString()),
+    idempotency_key: idempotencyKey,
+  }
+}
+
+/** Mark an authoritative `/v1/auto/inbox` Read card read or complete a To-do card (never approves Decisions). */
+export async function acknowledgeAutoInboxItem(
+  itemId: string,
+  opts: { complete?: boolean; idempotencyKey?: string } = {},
+  ctx: RequestContext = {},
+): Promise<AutoInboxAckResult> {
+  const idempotencyKey =
+    opts.idempotencyKey && isValidIdempotencyKey(opts.idempotencyKey)
+      ? opts.idempotencyKey
+      : createIdempotencyKey()
+  await requestJson<Record<string, unknown>>(
+    `/v1/auto/inbox/${encodeURIComponent(itemId)}/read`,
+    {
+      method: 'POST',
+      idempotencyKey,
+      body: opts.complete ? { complete: true } : {},
+    },
+    ctx,
+  )
+  return {
+    id: itemId,
+    status: opts.complete ? 'completed' : 'read',
     idempotency_key: idempotencyKey,
   }
 }

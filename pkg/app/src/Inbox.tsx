@@ -35,7 +35,7 @@ import { ChannelHeader } from '@hanzo/ui/agents'
 import { Composer } from '@hanzo/ui/chat'
 import { Box, Skeleton, Text, XStack, YStack } from '@hanzo/ui'
 import { useIam } from '@hanzo/iam/react'
-import { ArrowLeft, Inbox as InboxIcon, MessageSquare, Plus, RefreshCw, User } from 'lucide-react'
+import { ArrowLeft, Inbox as InboxIcon, Mail as MailIcon, MessageSquare, Plus, RefreshCw, User } from 'lucide-react'
 import { useAi } from './lib/ai'
 import { useOpen } from './open'
 import { plainly } from './failure'
@@ -48,8 +48,9 @@ import {
 } from './conversations'
 import { Directory } from './Directory'
 import { StateCard } from './StateCard'
-import type { InboxFocus } from './lib/host'
-import { usePulseData, type InboxBucket, type InboxCardKind } from './lib/pulse'
+import { MAIL, type InboxFocus } from './lib/host'
+import { INBOX_FILTERS, type InboxFilter } from './lib/inboxMail'
+import { matchesInboxFilter, usePulseData, type InboxBucket, type InboxCardKind } from './lib/pulse'
 import { InboxCardView } from './pulse/InboxCardView'
 
 /** Unix SECONDS, which is what the platform sends. Milliseconds here read as 1970. */
@@ -552,6 +553,15 @@ function focusToKind(focus?: InboxFocus): 'all' | InboxCardKind {
   return 'all'
 }
 
+function initialSourceFilter(focus?: InboxFocus): InboxFilter {
+  if (focus === 'decisions') return 'approvals'
+  if (typeof window !== 'undefined') {
+    const raw = new URLSearchParams(window.location.search).get('filter')?.trim().toLowerCase()
+    if (raw && INBOX_FILTERS.some((f) => f.id === raw)) return raw as InboxFilter
+  }
+  return 'all'
+}
+
 export interface InboxProps {
   /** Scoped card-kind view (`/approvals` -> `'decisions'`, `/inbox` -> `'all'`). */
   focus?: InboxFocus
@@ -570,6 +580,7 @@ function ReadingInbox({ focus, itemId, onNavigate }: InboxProps) {
   // Default to `needs_you` on both mobile and desktop (hanzo-inc/app issue 650).
   const [bucket, setBucket] = useState<InboxBucket>('needs_you')
   const [kindFilter, setKindFilter] = useState<'all' | InboxCardKind>(() => focusToKind(focus))
+  const [sourceFilter, setSourceFilter] = useState<InboxFilter>(() => initialSourceFilter(focus))
   const [viewMode, setViewMode] = useState<'attention' | 'messages'>('attention')
   const [listSpan, setListSpan] = useState<number>(() => {
     if (typeof window === 'undefined') return 320
@@ -584,8 +595,11 @@ function ReadingInbox({ focus, itemId, onNavigate }: InboxProps) {
   useEffect(() => {
     setKindFilter(focusToKind(focus))
     if (focus === 'decisions') {
+      setSourceFilter('approvals')
       setBucket('needs_you')
       setViewMode('attention')
+    } else {
+      setSourceFilter(initialSourceFilter(focus))
     }
   }, [focus])
 
@@ -593,23 +607,44 @@ function ReadingInbox({ focus, itemId, onNavigate }: InboxProps) {
   const open = useMemo(() => conversationOf(conversations, channel), [conversations, channel])
   const showMessages = viewMode === 'messages' || Boolean(open)
 
+  const filterCounts = useMemo(() => {
+    const counts: Record<InboxFilter, number> = {
+      all: 0,
+      priority: 0,
+      unread: 0,
+      mail: 0,
+      approvals: 0,
+      agents: 0,
+      team: 0,
+    }
+    for (const c of pulse.cards) {
+      if (c.bucket !== bucket) continue
+      for (const f of INBOX_FILTERS) {
+        if (matchesInboxFilter(c, f.id)) counts[f.id] += 1
+      }
+    }
+    return counts
+  }, [pulse.cards, bucket])
+
   const bucketCounts = useMemo(() => {
     const counts: Record<InboxBucket, number> = { needs_you: 0, held: 0, answered: 0 }
     for (const c of pulse.cards) {
       if (kindFilter !== 'all' && c.kind !== kindFilter) continue
+      if (!matchesInboxFilter(c, sourceFilter)) continue
       counts[c.bucket] += 1
     }
     return counts
-  }, [pulse.cards, kindFilter])
+  }, [pulse.cards, kindFilter, sourceFilter])
 
   const visibleCards = useMemo(() => {
     return pulse.cards.filter((c) => {
       if (itemId && c.id === itemId) return true
       if (c.bucket !== bucket) return false
       if (kindFilter !== 'all' && c.kind !== kindFilter) return false
+      if (!matchesInboxFilter(c, sourceFilter)) return false
       return true
     })
-  }, [pulse.cards, bucket, kindFilter, itemId])
+  }, [pulse.cards, bucket, kindFilter, sourceFilter, itemId])
 
   const bucketTabs: { id: InboxBucket; label: string }[] = [
     { id: 'needs_you', label: t('Needs you') },
@@ -724,6 +759,30 @@ function ReadingInbox({ focus, itemId, onNavigate }: InboxProps) {
           </YStack>
 
           <XStack items="center" gap="$2" flexWrap="wrap">
+            {onNavigate ? (
+              <Box
+                render={<button type="button" />}
+                data-slot="inbox-open-mail"
+                onClick={() => onNavigate(MAIL)}
+                display="inline-flex"
+                items="center"
+                gap="$1.5"
+                minH={34}
+                px="$3"
+                py="$1.5"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="$edge"
+                bg="transparent"
+                cursor="pointer"
+                hoverStyle={{ bg: '$hover', borderColor: 'var(--border-strong)' }}
+              >
+                <MailIcon size={13} color="var(--foreground)" aria-hidden />
+                <Text fontSize="$2" fontWeight="500" color="$ink">
+                  {t('Mail')}
+                </Text>
+              </Box>
+            ) : null}
             {conversations.length > 0 ? (
               <Box
                 render={<button type="button" />}
@@ -773,6 +832,56 @@ function ReadingInbox({ focus, itemId, onNavigate }: InboxProps) {
               <RefreshCw size={14} color="var(--foreground)" aria-hidden />
             </Box>
           </XStack>
+        </XStack>
+
+        {/* Unified source filter bar: All · Priority · Unread · Mail · Approvals · Agents · Team */}
+        <XStack
+          role="group"
+          aria-label={t('Filter inbox by category')}
+          data-slot="inbox-source-filters"
+          gap="$1.5"
+          flexWrap="wrap"
+        >
+          {INBOX_FILTERS.map((f) => {
+            const active = sourceFilter === f.id
+            return (
+              <Box
+                key={f.id}
+                render={<button type="button" />}
+                aria-pressed={active}
+                data-slot={`inbox-filter-${f.id}`}
+                onClick={() => {
+                  setSourceFilter(f.id)
+                  if (f.id === 'approvals') setKindFilter('decision')
+                  else if (kindFilter === 'decision') setKindFilter('all')
+                }}
+                display="inline-flex"
+                items="center"
+                gap="$1.5"
+                minH={32}
+                $max-sm={{ minH: 38 }}
+                px="$3"
+                py="$1"
+                rounded="$10"
+                borderWidth={1}
+                borderColor={active ? 'var(--border-strong)' : '$edge'}
+                bg={active ? '$raised' : 'transparent'}
+                cursor="pointer"
+                transition="quickest"
+                hoverStyle={{ bg: active ? '$raised' : '$hover' }}
+                focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' }}
+              >
+                <Text fontSize="$2" fontWeight={active ? '600' : '500'} color={active ? '$ink' : '$soft'}>
+                  {t(f.label)}
+                </Text>
+                {pulse.signedIn && !pulse.loading && !pulse.error && filterCounts[f.id] > 0 ? (
+                  <Text data-i18n-ltr fontSize="$1" color="$soft">
+                    {filterCounts[f.id]}
+                  </Text>
+                ) : null}
+              </Box>
+            )
+          })}
         </XStack>
 
         {/* Primary bucket filter tabs: Needs you / Held / Answered */}
@@ -924,6 +1033,8 @@ function ReadingInbox({ focus, itemId, onNavigate }: InboxProps) {
                 error={pulse.cardErrors[card.id]}
                 highlighted={Boolean(itemId && card.id === itemId)}
                 onAction={pulse.act}
+                onRevised={pulse.applyRevised}
+                onDecided={() => pulse.reload()}
                 onNavigate={onNavigate}
               />
             ))}

@@ -1291,7 +1291,18 @@ export function Sidebar({
         ? t('New chat')
         : mode === 'dev' ? t('New run') : mode === 'design' ? t('New design') : mode === 'studio' ? t('New creation') : mode === 'flow' ? t('New flow') : mode === 'inbox' ? t('New message') : mode === 'mail' ? t('Compose') : mode === 'tabs' ? t('New terminal') : mode === 'research' ? t('New hypothesis') : mode === 'cyber' ? t('New engagement') : t('New chat')
 
-  const showPrimaryNew = !at && (drawer || (mode !== 'beta' && mode !== 'hosted' && mode !== 'research'))
+  const showPrimaryNew =
+    !at &&
+    (drawer ||
+      (mode !== 'beta' &&
+        mode !== 'hosted' &&
+        mode !== 'research' &&
+        mode !== 'home' &&
+        mode !== 'inbox' &&
+        mode !== 'activity' &&
+        mode !== 'briefing' &&
+        mode !== 'schedule' &&
+        mode !== 'mail'))
   const showRecents = !(mode === 'home' || mode === 'inbox' || mode === 'mail' || mode === 'activity' || mode === 'briefing' || mode === 'schedule' || mode === 'hosted' || mode === 'beta' || mode === 'research' || mode === 'cyber' || mode === 'learn' || mode === 'tabs' || mode === 'flow' || anon || at)
 
   return (
