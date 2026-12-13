@@ -13,16 +13,23 @@ import {
   type BenchmarkRecord,
   type CloudLeaseInfo,
   type ComparisonResult,
+  type EnqueueResearchJobInput,
   type EvidenceRecord,
   type ExperimentMeta,
   type ExperimentRecord,
   type ExperimentVersionRecord,
   type GpuDeviceSpec,
+  type GpuWeavingState,
   type HanzodWorkerState,
   type LinkedMachine,
   type MeasurePoint,
   type OpportunityAxis,
   type OpportunityItem,
+  type ResearchExecutionMode,
+  type ResearchProgramSummary,
+  type ResearchQueueItem,
+  type ResearchQueuePriority,
+  type ResearchQueueStatus,
   type ResearchSummaryData,
   type RunRecord,
   type ScheduleRecentAction,
@@ -209,9 +216,99 @@ export async function requestScienceJson<T>(
         (typeof errObj.detail === 'string' && errObj.detail) ||
         (typeof errObj.message === 'string' && errObj.message) ||
         `HTTP ${res.status} (${method} ${pathOrUrl})`
-      throw new Error(msg)
+      const err = new Error(msg) as Error & { status?: number }
+      err.status = res.status
+      throw err
     }
     return parsed as T
+  }
+}
+
+function isUnsupportedEndpointError(err: unknown): boolean {
+  if (err && typeof err === 'object' && 'status' in err) {
+    const st = (err as { status?: number }).status
+    return st === 404 || st === 501
+  }
+  const msg = err instanceof Error ? err.message : String(err)
+  return /\bHTTP (404|501)\b/.test(msg)
+}
+
+const VALID_GPU_WEAVING = new Set<GpuWeavingState>([
+  'idle',
+  'serving_consumers',
+  'weaving_research',
+  'yielding_to_consumers',
+  'storage_blocked',
+])
+
+export function normalizeGpuWeavingState(raw: unknown): GpuWeavingState | undefined {
+  const s = asStr(raw).trim().toLowerCase()
+  if (VALID_GPU_WEAVING.has(s as GpuWeavingState)) {
+    return s as GpuWeavingState
+  }
+  return undefined
+}
+
+function bytesToGib(bytes: number): number {
+  return Math.round((bytes / 1024 ** 3) * 100) / 100
+}
+
+function parseDeviceWeavingFields(source: Record<string, unknown>, memBytesFallback = 0): {
+  gpu_weaving?: GpuWeavingState
+  active_models?: string[]
+  inflight_consumer_requests?: number
+  memory_available_gib?: number | null
+  memory_total_gib?: number | null
+} {
+  const rawWeaving = normalizeGpuWeavingState(
+    source.gpu_weaving ?? source.gpuWeaving ?? source.weaving_state ?? source.weavingState,
+  )
+  const modelsSet = new Set<string>()
+  for (const m of asArr(source.active_models ?? source.activeModels ?? source.loaded_models ?? source.models)) {
+    const name = typeof m === 'string' ? m.trim() : asStr(asObj(m).id || asObj(m).name).trim()
+    if (name) modelsSet.add(name)
+  }
+  for (const p of asArr(source.providers)) {
+    for (const m of asArr(asObj(p).models)) {
+      const name = String(m).trim()
+      if (name) modelsSet.add(name)
+    }
+  }
+  const inflightRaw =
+    source.inflight_consumer_requests ?? source.inflightConsumerRequests ?? source.inflight_requests
+  const inflight = typeof inflightRaw === 'number' && Number.isFinite(inflightRaw)
+    ? Math.max(0, Math.floor(inflightRaw))
+    : undefined
+
+  let memAvailGib: number | null = null
+  const rawAvailGib = source.memory_available_gib ?? source.memoryAvailableGib ?? source.memory_free_gib
+  if (typeof rawAvailGib === 'number' && Number.isFinite(rawAvailGib)) {
+    memAvailGib = Math.round(rawAvailGib * 100) / 100
+  } else {
+    const rawAvailBytes = parseMemBytes(source.memory_available_bytes ?? source.memoryAvailableBytes ?? source.memory_available)
+    if (rawAvailBytes > 0) memAvailGib = bytesToGib(rawAvailBytes)
+  }
+
+  let memTotalGib: number | null = null
+  const rawTotalGib = source.memory_total_gib ?? source.memoryTotalGib ?? source.memory_gb
+  if (typeof rawTotalGib === 'number' && Number.isFinite(rawTotalGib) && rawTotalGib > 0) {
+    memTotalGib = Math.round(rawTotalGib * 100) / 100
+  } else {
+    const rawTotalBytes = parseMemBytes(source.memory_total_bytes ?? source.memoryTotalBytes ?? source.memory_bytes) || memBytesFallback
+    if (rawTotalBytes > 0) memTotalGib = bytesToGib(rawTotalBytes)
+  }
+
+  const activeModels = modelsSet.size > 0 ? [...modelsSet] : undefined
+  const inferredWeaving =
+    rawWeaving ??
+    (inflight && inflight > 0 ? 'serving_consumers' : undefined)
+
+  return {
+    gpu_weaving: inferredWeaving,
+    active_models: activeModels,
+    inflight_consumer_requests: inflight,
+    memory_available_gib: memAvailGib,
+    memory_total_gib: memTotalGib,
   }
 }
 
@@ -274,6 +371,7 @@ export async function probeHanzodState(
   const manifest = manifestRes.data ?? {}
   const research = researchRes.data ?? {}
   const w = workerRes.data
+  const workerWeaving = w ? parseDeviceWeavingFields(w, asNum(w.memory, 0)) : null
 
   const worker: HanzodWorkerState | null = w
     ? {
@@ -305,6 +403,11 @@ export async function probeHanzodState(
         busy: Boolean(w.busy),
         busy_reason: typeof w.busy_reason === 'string' ? w.busy_reason : null,
         gpu_util_pct: typeof w.gpu_util_pct === 'number' ? w.gpu_util_pct : null,
+        gpu_weaving: workerWeaving?.gpu_weaving,
+        active_models: workerWeaving?.active_models,
+        inflight_consumer_requests: workerWeaving?.inflight_consumer_requests,
+        memory_available_gib: workerWeaving?.memory_available_gib,
+        memory_total_gib: workerWeaving?.memory_total_gib,
         when_idle_only: Boolean(w.when_idle_only ?? true),
         targeted_only: Boolean(w.targeted_only),
         max_gpu_util_pct: asNum(w.max_gpu_util_pct, 25),
@@ -1187,161 +1290,11 @@ export async function listActiveCloudLeases(
   return leases
 }
 
-export async function listLinkedMachines(options: {
-  localWorker?: HanzodWorkerState | null
-  leases?: readonly CloudLeaseInfo[]
-  signal?: AbortSignal
-} = {}): Promise<LinkedMachine[]> {
-  const [fleetResp, targetsResp] = await Promise.all([
-    requestScienceJson<unknown>('/v1/compute/fleet/workers', { signal: options.signal }).catch(() => ({ workers: [] })),
-    requestScienceJson<unknown>('/v1/agent/targets', { signal: options.signal }).catch(() => ({ targets: [] })),
-  ])
-
-  const fleetObj = asObj(fleetResp)
-  const fleetRows = Array.isArray(fleetResp) ? fleetResp : asArr(fleetObj.workers ?? fleetObj.data)
-
-  const targetObj = asObj(targetsResp)
-  const targetRows = Array.isArray(targetsResp) ? targetsResp : asArr(targetObj.targets ?? targetObj.data)
-
-  const byKey = new Map<string, LinkedMachine>()
-  const aliasToKey = new Map<string, string>()
-
-  for (const raw of fleetRows) {
-    const item = asObj(raw)
-    const mid = asStr(item.id || item.hostname).trim()
-    if (!mid) continue
-    const hostname = asStr(item.hostname, mid).trim()
-    const status = asStr(item.status, 'online').trim()
-    const online = ONLINE_STATES.has(status.toLowerCase())
-    const { busy, reason } = extractBusy(item)
-    const gpus: GpuDeviceSpec[] = asArr(item.gpus).map((g) => {
-      const go = asObj(g)
-      return {
-        name: asStr(go.name),
-        arch: asStr(go.arch) || undefined,
-        vendor: asStr(go.vendor) || undefined,
-        memoryTotal: asStr(go.memoryTotal) || undefined,
-        unified: Boolean(go.unified),
-      }
-    })
-    let memBytes = parseMemBytes(item.memory)
-    if (memBytes === 0 && gpus.length > 0) {
-      memBytes = Math.max(...gpus.map((g) => parseMemBytes(g.memoryTotal)))
-    }
-    const memGb = memBytes > 0 ? Math.round((memBytes / 1024 ** 3) * 100) / 100 : 0
-    const caps = asArr(item.capabilities).map(String).filter(Boolean)
-    const backends = inferMachineBackends({
-      os: asStr(item.os),
-      capabilities: caps,
-      backends: asArr(item.backends).map(String),
-      capacity: asStr(item.capacity),
-      label: asStr(item.label),
-      cpuModel: asStr(item.cpuModel),
-      gpus,
-    })
-    const queue = asStr(item.jobQueue || item.taskQueue).trim() || resolveTaskQueue(mid)
-
-    const machine: LinkedMachine = {
-      id: mid,
-      hostname,
-      status,
-      online,
-      os: asStr(item.os),
-      arch: asStr(item.arch),
-      cpus: asNum(item.cpus, 0),
-      memory_bytes: memBytes,
-      memory_gb: memGb,
-      capacity: asStr(item.capacity),
-      gpus,
-      capabilities: caps.length > 0 ? caps : ['research.bench', 'research.tick', 'hanzod.run'],
-      backends,
-      task_queue: queue,
-      busy,
-      busy_reason: reason,
-      gpu_util_pct: typeof item.gpu_util_pct === 'number' ? item.gpu_util_pct : null,
-    }
-    const key = mid.toLowerCase()
-    byKey.set(key, machine)
-    aliasToKey.set(key, key)
-    aliasToKey.set(hostname.toLowerCase(), key)
-    if (key.endsWith('-hanzod')) {
-      aliasToKey.set(key.slice(0, -'-hanzod'.length), key)
-    }
-  }
-
-  for (const raw of targetRows) {
-    const item = asObj(raw)
-    const label = asStr(item.label).trim()
-    const host = asStr(item.host || item.hostname).trim()
-    const rawId = asStr(item.id).trim()
-    const handle = label && /^[a-zA-Z0-9._-]+$/.test(label) ? label : host || rawId || label
-    if (!handle) continue
-
-    const existingKey =
-      aliasToKey.get(handle.toLowerCase()) ||
-      (host ? aliasToKey.get(host.toLowerCase()) : undefined) ||
-      (rawId ? aliasToKey.get(rawId.toLowerCase()) : undefined)
-
-    const spec = asObj(item.spec)
-    const gpus: GpuDeviceSpec[] = asArr(spec.gpus ?? item.gpus).map((g) => {
-      const go = asObj(g)
-      return {
-        name: asStr(go.name),
-        arch: asStr(go.arch) || undefined,
-        vendor: asStr(go.vendor) || undefined,
-        memoryTotal: asStr(go.memoryTotal) || undefined,
-      }
-    })
-    const { busy, reason } = extractBusy(item)
-    const backends = inferMachineBackends({
-      os: asStr(spec.os || item.os),
-      capabilities: asArr(item.capabilities).map(String),
-      backends: asArr(item.backends).map(String),
-      capacity: asStr(item.capacity),
-      label,
-      gpus,
-    })
-
-    if (existingKey && byKey.has(existingKey)) {
-      const existing = byKey.get(existingKey)!
-      if (!existing.gpus.length && gpus.length) existing.gpus = gpus
-      if (!existing.busy && busy) {
-        existing.busy = true
-        existing.busy_reason = reason
-      }
-      for (const b of backends) {
-        if (!existing.backends.includes(b)) existing.backends.push(b)
-      }
-      continue
-    }
-
-    const status = asStr(item.status, 'offline').trim()
-    const memBytes = parseMemBytes(spec.memory ?? item.memory)
-    const key = handle.toLowerCase()
-    byKey.set(key, {
-      id: handle,
-      hostname: host || handle,
-      status,
-      online: ONLINE_STATES.has(status.toLowerCase()),
-      os: asStr(spec.os || item.os),
-      arch: asStr(spec.arch || item.arch),
-      cpus: asNum(spec.cpus ?? item.cpus, 0),
-      memory_bytes: memBytes,
-      memory_gb: memBytes > 0 ? Math.round((memBytes / 1024 ** 3) * 100) / 100 : 0,
-      capacity: asStr(item.capacity),
-      gpus,
-      capabilities: asArr(item.capabilities).map(String).filter(Boolean).length
-        ? asArr(item.capabilities).map(String).filter(Boolean)
-        : ['research.bench', 'research.tick', 'hanzod.run'],
-      backends,
-      task_queue: resolveTaskQueue(handle),
-      busy,
-      busy_reason: reason,
-    })
-    aliasToKey.set(key, key)
-  }
-
-  // Merge Desktop / local `hanzod` worker state directly
+function mergeLocalWorkerAndLeases(
+  byKey: Map<string, LinkedMachine>,
+  aliasToKey: Map<string, string>,
+  options: { localWorker?: HanzodWorkerState | null; leases?: readonly CloudLeaseInfo[] },
+): LinkedMachine[] {
   const lw = options.localWorker
   if (lw) {
     const wid = (lw.worker_id || lw.hostname || 'local-hanzod').trim()
@@ -1365,6 +1318,17 @@ export async function listLinkedMachines(options: {
       m.when_idle_only = lw.when_idle_only
       m.targeted_only = lw.targeted_only
       m.max_gpu_util_pct = lw.max_gpu_util_pct
+      if (!m.gpu_weaving && lw.gpu_weaving) m.gpu_weaving = lw.gpu_weaving
+      if (!m.active_models?.length && lw.active_models?.length) m.active_models = lw.active_models
+      if (m.inflight_consumer_requests === undefined && lw.inflight_consumer_requests !== undefined) {
+        m.inflight_consumer_requests = lw.inflight_consumer_requests
+      }
+      if (m.memory_available_gib == null && lw.memory_available_gib != null) {
+        m.memory_available_gib = lw.memory_available_gib
+      }
+      if (m.memory_total_gib == null && lw.memory_total_gib != null) {
+        m.memory_total_gib = lw.memory_total_gib
+      }
       if (!m.gpus.length && lw.gpus.length) m.gpus = lw.gpus
       if (!m.os && lw.os) m.os = lw.os
       if (!m.arch && lw.arch) m.arch = lw.arch
@@ -1387,6 +1351,11 @@ export async function listLinkedMachines(options: {
         busy: lw.busy,
         busy_reason: lw.busy_reason ?? '',
         gpu_util_pct: lw.gpu_util_pct ?? null,
+        gpu_weaving: lw.gpu_weaving,
+        active_models: lw.active_models,
+        inflight_consumer_requests: lw.inflight_consumer_requests,
+        memory_available_gib: lw.memory_available_gib ?? null,
+        memory_total_gib: lw.memory_total_gib ?? (memGb > 0 ? memGb : null),
         is_local_hanzod: true,
         when_idle_only: lw.when_idle_only,
         targeted_only: lw.targeted_only,
@@ -1410,6 +1379,239 @@ export async function listLinkedMachines(options: {
   }
 
   return [...byKey.values()].sort((a, b) => Number(b.online) - Number(a.online) || a.id.localeCompare(b.id))
+}
+
+function parseDeviceRow(raw: unknown): LinkedMachine | null {
+  const item = asObj(raw)
+  const spec = asObj(item.spec)
+  const label = asStr(item.label || item.name).trim()
+  const host = asStr(item.host || item.hostname).trim()
+  const rawId = asStr(item.id || item.device_id || item.deviceId || item.worker_id).trim()
+  const mid = rawId || (label && /^[a-zA-Z0-9._-]+$/.test(label) ? label : host || label)
+  if (!mid) return null
+
+  const hostname = host || label || mid
+  const status = asStr(item.status || item.state, 'online').trim()
+  const online = typeof item.online === 'boolean' ? item.online : ONLINE_STATES.has(status.toLowerCase())
+  const { busy, reason } = extractBusy(item)
+  const gpus: GpuDeviceSpec[] = asArr(spec.gpus ?? item.gpus).map((g) => {
+    const go = asObj(g)
+    return {
+      name: asStr(go.name),
+      arch: asStr(go.arch) || undefined,
+      vendor: asStr(go.vendor) || undefined,
+      memoryTotal: asStr(go.memoryTotal || go.memory_total) || undefined,
+      unified: Boolean(go.unified),
+    }
+  })
+
+  let memBytes = parseMemBytes(spec.memory ?? item.memory)
+  if (memBytes === 0 && typeof item.memory_total_gib === 'number' && item.memory_total_gib > 0) {
+    memBytes = Math.floor(item.memory_total_gib * 1024 ** 3)
+  }
+  if (memBytes === 0 && gpus.length > 0) {
+    memBytes = Math.max(...gpus.map((g) => parseMemBytes(g.memoryTotal)))
+  }
+  const memGb = memBytes > 0 ? bytesToGib(memBytes) : 0
+  const caps = asArr(item.capabilities).map(String).filter(Boolean)
+  const backends = inferMachineBackends({
+    os: asStr(spec.os || item.os),
+    capabilities: caps,
+    backends: asArr(item.backends).map(String),
+    capacity: asStr(item.capacity),
+    label,
+    cpuModel: asStr(item.cpuModel || item.cpu_model),
+    gpus,
+  })
+  const weaving = parseDeviceWeavingFields(item, memBytes)
+  const queue = asStr(item.jobQueue || item.taskQueue || item.task_queue).trim() || resolveTaskQueue(mid)
+
+  return {
+    id: mid,
+    hostname,
+    status,
+    online,
+    os: asStr(spec.os || item.os),
+    arch: asStr(spec.arch || item.arch),
+    cpus: asNum(spec.cpus ?? item.cpus, 0),
+    memory_bytes: memBytes,
+    memory_gb: memGb,
+    capacity: asStr(item.capacity),
+    gpus,
+    capabilities: caps.length > 0 ? caps : ['research.bench', 'research.tick', 'hanzod.run'],
+    backends,
+    task_queue: queue,
+    busy,
+    busy_reason: reason,
+    gpu_util_pct: typeof item.gpu_util_pct === 'number' ? item.gpu_util_pct : null,
+    gpu_weaving: weaving.gpu_weaving,
+    active_models: weaving.active_models,
+    inflight_consumer_requests: weaving.inflight_consumer_requests,
+    memory_available_gib: weaving.memory_available_gib,
+    memory_total_gib: weaving.memory_total_gib,
+  }
+}
+
+export async function listLinkedMachines(options: {
+  localWorker?: HanzodWorkerState | null
+  leases?: readonly CloudLeaseInfo[]
+  signal?: AbortSignal
+} = {}): Promise<LinkedMachine[]> {
+  const [fleetResp, targetsResp] = await Promise.all([
+    requestScienceJson<unknown>('/v1/compute/fleet/workers', { signal: options.signal }).catch(() => ({ workers: [] })),
+    requestScienceJson<unknown>('/v1/agent/targets', { signal: options.signal }).catch(() => ({ targets: [] })),
+  ])
+
+  const fleetObj = asObj(fleetResp)
+  const fleetRows = Array.isArray(fleetResp) ? fleetResp : asArr(fleetObj.workers ?? fleetObj.data)
+
+  const targetObj = asObj(targetsResp)
+  const targetRows = Array.isArray(targetsResp) ? targetsResp : asArr(targetObj.targets ?? targetObj.data)
+
+  const byKey = new Map<string, LinkedMachine>()
+  const aliasToKey = new Map<string, string>()
+
+  for (const raw of fleetRows) {
+    const machine = parseDeviceRow(raw)
+    if (!machine) continue
+    const key = machine.id.toLowerCase()
+    byKey.set(key, machine)
+    aliasToKey.set(key, key)
+    aliasToKey.set(machine.hostname.toLowerCase(), key)
+    if (key.endsWith('-hanzod')) {
+      aliasToKey.set(key.slice(0, -'-hanzod'.length), key)
+    }
+  }
+
+  for (const raw of targetRows) {
+    const item = asObj(raw)
+    const label = asStr(item.label).trim()
+    const host = asStr(item.host || item.hostname).trim()
+    const rawId = asStr(item.id).trim()
+    const handle = label && /^[a-zA-Z0-9._-]+$/.test(label) ? label : host || rawId || label
+    if (!handle) continue
+
+    const existingKey =
+      aliasToKey.get(handle.toLowerCase()) ||
+      (host ? aliasToKey.get(host.toLowerCase()) : undefined) ||
+      (rawId ? aliasToKey.get(rawId.toLowerCase()) : undefined)
+
+    const parsedTarget = parseDeviceRow({ ...item, id: handle, hostname: host || handle })
+    if (!parsedTarget) continue
+
+    if (existingKey && byKey.has(existingKey)) {
+      const existing = byKey.get(existingKey)!
+      if (!existing.gpus.length && parsedTarget.gpus.length) existing.gpus = parsedTarget.gpus
+      if (!existing.busy && parsedTarget.busy) {
+        existing.busy = true
+        existing.busy_reason = parsedTarget.busy_reason
+      }
+      if (!existing.gpu_weaving && parsedTarget.gpu_weaving) existing.gpu_weaving = parsedTarget.gpu_weaving
+      if (!existing.active_models?.length && parsedTarget.active_models?.length) {
+        existing.active_models = parsedTarget.active_models
+      }
+      for (const b of parsedTarget.backends) {
+        if (!existing.backends.includes(b)) existing.backends.push(b)
+      }
+      continue
+    }
+
+    const status = asStr(item.status, 'offline').trim()
+    parsedTarget.status = status
+    parsedTarget.online = ONLINE_STATES.has(status.toLowerCase())
+    const key = handle.toLowerCase()
+    byKey.set(key, parsedTarget)
+    aliasToKey.set(key, key)
+  }
+
+  return mergeLocalWorkerAndLeases(byKey, aliasToKey, options)
+}
+
+/**
+ * Fetch linked GPU fleet & weaving status via `GET /v1/research/devices`, falling back
+ * gracefully to `GET /v1/devices` + `GET /v1/compute/fleet/workers` (+ local `hanzod`)
+ * when Cloud returns 404/501 (or unimplemented catch-all).
+ */
+export async function listResearchDevices(options: {
+  localWorker?: HanzodWorkerState | null
+  leases?: readonly CloudLeaseInfo[]
+  signal?: AbortSignal
+} = {}): Promise<LinkedMachine[]> {
+  try {
+    const resp = await requestScienceJson<unknown>('/v1/research/devices', { signal: options.signal })
+    const obj = asObj(resp)
+    const hasDevicesField = Array.isArray(resp) || Array.isArray(obj.devices) || Array.isArray(obj.workers)
+    const rows = Array.isArray(resp) ? resp : asArr(obj.devices ?? obj.workers ?? obj.data)
+
+    if (hasDevicesField || rows.length > 0) {
+      const byKey = new Map<string, LinkedMachine>()
+      const aliasToKey = new Map<string, string>()
+      for (const raw of rows) {
+        const machine = parseDeviceRow(raw)
+        if (!machine) continue
+        const key = machine.id.toLowerCase()
+        byKey.set(key, machine)
+        aliasToKey.set(key, key)
+        aliasToKey.set(machine.hostname.toLowerCase(), key)
+        if (key.endsWith('-hanzod')) {
+          aliasToKey.set(key.slice(0, -'-hanzod'.length), key)
+        }
+      }
+      return mergeLocalWorkerAndLeases(byKey, aliasToKey, options)
+    }
+  } catch (err) {
+    if (!isUnsupportedEndpointError(err)) {
+      // Non-404/501 transient error still degrades cleanly to legacy fleet + /v1/devices.
+    }
+  }
+
+  const [devicesResp, fleetMachines] = await Promise.all([
+    requestScienceJson<unknown>('/v1/devices', { signal: options.signal }).catch(() => null),
+    listLinkedMachines(options),
+  ])
+
+  const devObj = asObj(devicesResp)
+  const devRows = Array.isArray(devicesResp) ? devicesResp : asArr(devObj.devices ?? devObj.data)
+  if (devRows.length === 0) return fleetMachines
+
+  const byKey = new Map<string, LinkedMachine>()
+  const aliasToKey = new Map<string, string>()
+  for (const m of fleetMachines) {
+    const key = m.id.toLowerCase()
+    byKey.set(key, m)
+    aliasToKey.set(key, key)
+    aliasToKey.set(m.hostname.toLowerCase(), key)
+    if (key.endsWith('-hanzod')) {
+      aliasToKey.set(key.slice(0, -'-hanzod'.length), key)
+    }
+  }
+
+  for (const raw of devRows) {
+    const dev = parseDeviceRow(raw)
+    if (!dev) continue
+    const existingKey = aliasToKey.get(dev.id.toLowerCase()) || aliasToKey.get(dev.hostname.toLowerCase())
+    if (existingKey && byKey.has(existingKey)) {
+      const existing = byKey.get(existingKey)!
+      if (!existing.gpu_weaving && dev.gpu_weaving) existing.gpu_weaving = dev.gpu_weaving
+      if (!existing.active_models?.length && dev.active_models?.length) existing.active_models = dev.active_models
+      if (existing.inflight_consumer_requests === undefined && dev.inflight_consumer_requests !== undefined) {
+        existing.inflight_consumer_requests = dev.inflight_consumer_requests
+      }
+      if (existing.memory_available_gib == null && dev.memory_available_gib != null) {
+        existing.memory_available_gib = dev.memory_available_gib
+      }
+      if (existing.memory_total_gib == null && dev.memory_total_gib != null) {
+        existing.memory_total_gib = dev.memory_total_gib
+      }
+      if (!existing.gpus.length && dev.gpus.length) existing.gpus = dev.gpus
+    } else {
+      const key = dev.id.toLowerCase()
+      byKey.set(key, dev)
+      aliasToKey.set(key, key)
+    }
+  }
+
+  return mergeLocalWorkerAndLeases(byKey, aliasToKey, options)
 }
 
 // ── hanzoai/tasks Workflow Activities & Live SSE Events ──────────────────────
@@ -1979,6 +2181,479 @@ export async function deleteSchedule(
   })
 }
 
+// ── Orderly Research Queue & Programs Rollup (/v1/research/queue, /programs) ──
+
+function normalizeQueuePriority(raw: unknown): ResearchQueuePriority {
+  const s = asStr(raw).trim().toLowerCase()
+  if (s === 'high' || s === 'urgent' || s === 'p0' || s === '1') return 'high'
+  if (s === 'low' || s === 'p2' || s === '3') return 'low'
+  return 'normal'
+}
+
+function normalizeQueueStatus(raw: unknown, deferCount = 0): ResearchQueueStatus {
+  const s = asStr(raw).trim().toLowerCase().replace(/^activity_task_state_/, '')
+  if (s === 'running' || s === 'started' || s === 'in_progress') return 'running'
+  if (s === 'deferred' || s === 'waiting_idle') return 'deferred'
+  if (s === 'completed' || s === 'complete' || s === 'succeeded' || s === 'done') return 'completed'
+  if (s === 'failed' || s === 'error' || s === 'timed_out') return 'failed'
+  if (s === 'canceled' || s === 'cancelled' || s === 'terminated') return 'canceled'
+  if (deferCount > 0 && (s === 'scheduled' || s === 'queued' || s === 'pending')) return 'deferred'
+  return 'queued'
+}
+
+function normalizeExecutionMode(raw: unknown, whenIdleOnly?: unknown): ResearchExecutionMode {
+  const s = asStr(raw).trim().toLowerCase()
+  if (s === 'dedicated' || s === 'exclusive' || s === 'headroom') return 'dedicated'
+  if (s === 'weave' || s === 'shared' || s === 'opportunistic') return 'weave'
+  return whenIdleOnly === false ? 'dedicated' : 'weave'
+}
+
+function parseResearchQueueItem(
+  raw: unknown,
+  sourcePlane: 'research_queue' | 'workflow_fallback' = 'research_queue',
+): ResearchQueueItem {
+  const q = asObj(raw)
+  const inp = asObj(q.input)
+  const id = asStr(q.id || q.job_id || q.jobId || q.activityId, '')
+  const deferCount = asNum(q.defer_count ?? q.deferCount, 0)
+  const targetFromQueue = asStr(q.taskQueue || q.task_queue).startsWith('gpu:')
+    ? asStr(q.taskQueue || q.task_queue).slice(4)
+    : ''
+  const targetDevice =
+    asStr(q.target_device || q.targetDevice || inp.target_device || inp.target_machine || targetFromQueue, 'any').trim() ||
+    'any'
+
+  return {
+    id,
+    run_id: asStr(q.run_id || q.runId) || undefined,
+    project: asStr(q.project || inp.project, activeProject()),
+    program: asStr(q.program || inp.program) || undefined,
+    study: asStr(q.study || inp.study) || undefined,
+    benchmark: asStr(q.benchmark || inp.benchmark || q.activityType || 'custom'),
+    command: asStr(q.command || inp.command) || undefined,
+    dataset: asStr(q.dataset || inp.dataset || q.dataset_uri, 'default'),
+    split: asStr(q.split || inp.split) || undefined,
+    max_samples:
+      typeof (q.max_samples ?? inp.max_samples) === 'number'
+        ? (q.max_samples ?? inp.max_samples) as number
+        : null,
+    params:
+      q.params && typeof q.params === 'object'
+        ? (q.params as Record<string, unknown>)
+        : inp.params && typeof inp.params === 'object'
+          ? (inp.params as Record<string, unknown>)
+          : undefined,
+    model: asStr(q.model || inp.model || q.checkpoint, 'zen7'),
+    priority: normalizeQueuePriority(q.priority ?? inp.priority),
+    execution_mode: normalizeExecutionMode(q.execution_mode ?? q.mode ?? inp.execution_mode, q.when_idle_only ?? inp.when_idle_only),
+    target_device: targetDevice,
+    status: normalizeQueueStatus(q.status ?? q.state, deferCount),
+    defer_count: deferCount || undefined,
+    defer_reason: asStr(q.defer_reason || q.lastBusyReason || q.busy_reason) || undefined,
+    worker_identity: asStr(q.worker_identity || q.workerIdentity) || undefined,
+    created_at: asStr(q.created_at || q.scheduledTime) || undefined,
+    started_at: asStr(q.started_at || q.startedTime) || undefined,
+    completed_at: asStr(q.completed_at || q.closedTime) || undefined,
+    error: asStr(q.error || q.failure) || undefined,
+    result: q.result,
+    source_plane: sourcePlane,
+  }
+}
+
+function workflowActivityToQueueItem(act: WorkflowActivity): ResearchQueueItem {
+  const inp = asObj(act.input)
+  const targetFromQueue = act.taskQueue.startsWith('gpu:') ? act.taskQueue.slice(4) : 'any'
+  return {
+    id: act.activityId || act.id,
+    run_id: act.runId || act.activityId,
+    project: asStr(inp.project, activeProject()),
+    program: asStr(inp.program) || undefined,
+    study: asStr(inp.study) || undefined,
+    benchmark: asStr(inp.benchmark, act.activityType || 'research.bench'),
+    command: asStr(inp.command) || undefined,
+    dataset: asStr(inp.dataset, 'default'),
+    split: asStr(inp.split) || undefined,
+    max_samples: typeof inp.max_samples === 'number' ? inp.max_samples : null,
+    params: inp.params && typeof inp.params === 'object' ? (inp.params as Record<string, unknown>) : undefined,
+    model: asStr(inp.model, 'zen7'),
+    priority: normalizeQueuePriority(inp.priority),
+    execution_mode: normalizeExecutionMode(inp.execution_mode, inp.when_idle_only),
+    target_device: asStr(inp.target_device || inp.target_machine, targetFromQueue) || 'any',
+    status: normalizeQueueStatus(act.status, act.deferCount),
+    defer_count: act.deferCount || undefined,
+    defer_reason: act.lastBusyReason || undefined,
+    worker_identity: act.workerIdentity || undefined,
+    created_at: act.scheduledTime,
+    started_at: act.startedTime,
+    completed_at: act.closedTime,
+    error: act.failure,
+    result: act.result,
+    source_plane: 'workflow_fallback',
+  }
+}
+
+export async function listResearchQueue(options: {
+  project?: string
+  status?: string
+  signal?: AbortSignal
+} = {}): Promise<ResearchQueueItem[]> {
+  try {
+    const out = await requestScienceJson<unknown>('/v1/research/queue', {
+      query: { project: options.project, status: options.status },
+      signal: options.signal,
+    })
+    const obj = asObj(out)
+    const rows = Array.isArray(out) ? out : asArr(obj.items ?? obj.queue ?? obj.jobs ?? obj.data)
+    return rows.map((row) => parseResearchQueueItem(row, 'research_queue')).filter((item) => Boolean(item.id))
+  } catch (err) {
+    if (!isUnsupportedEndpointError(err)) throw err
+    const activities = await listWorkflowActivities(GPU_JOBS_NAMESPACE, 50, options.signal).catch(
+      () => [] as WorkflowActivity[],
+    )
+    return activities.map(workflowActivityToQueueItem)
+  }
+}
+
+export async function enqueueResearchJob(input: EnqueueResearchJobInput): Promise<ResearchQueueItem> {
+  const benchmark = input.benchmark.trim() || 'custom'
+  const dataset = input.dataset.trim()
+  const model = input.model.trim() || 'zen7'
+  if (!dataset) {
+    throw new Error('Dataset URI, HuggingFace ID, S3 path, or local path is required')
+  }
+  const mode: ResearchExecutionMode = input.execution_mode ?? 'weave'
+  const priority: ResearchQueuePriority = input.priority ?? 'normal'
+  const targetDevice = (input.target_device ?? 'any').trim() || 'any'
+  const split = input.split?.trim() || 'test'
+
+  const body: Record<string, unknown> = {
+    project: input.project?.trim() || activeProject(),
+    benchmark,
+    dataset,
+    split,
+    model,
+    priority,
+    execution_mode: mode,
+    when_idle_only: mode === 'weave',
+    target_device: targetDevice,
+  }
+  if (input.program?.trim()) body.program = input.program.trim()
+  if (input.study?.trim()) body.study = input.study.trim()
+  if (input.command?.trim()) body.command = input.command.trim()
+  if (typeof input.max_samples === 'number' && Number.isFinite(input.max_samples) && input.max_samples > 0) {
+    body.max_samples = Math.floor(input.max_samples)
+  }
+  if (input.params && Object.keys(input.params).length > 0) body.params = input.params
+  if (input.max_compute_seconds && input.max_compute_seconds > 0) {
+    body.max_compute_seconds = Math.floor(input.max_compute_seconds)
+  }
+  if (input.required_backend?.trim() && input.required_backend !== 'any') {
+    body.required_backend = input.required_backend.trim().toUpperCase()
+  }
+
+  try {
+    const out = await requestScienceJson<unknown>('/v1/research/queue', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    })
+    const obj = asObj(out)
+    const rawItem = obj.item ?? obj.job ?? obj.data ?? out
+    const parsed = parseResearchQueueItem(rawItem, 'research_queue')
+    if (!parsed.id) parsed.id = asStr(obj.id, `rq-${Date.now()}`)
+    return parsed
+  } catch (err) {
+    if (!isUnsupportedEndpointError(err)) throw err
+    const cmd =
+      input.command?.trim() ||
+      `hanzo-research bench --benchmark ${benchmark} --dataset ${dataset} --split ${split} --model ${model}`
+    const dispatched = await dispatchResearchActivities({
+      targets: targetDevice,
+      activityType: 'research.bench',
+      benchmark,
+      study: input.study,
+      command: cmd,
+      whenIdleOnly: mode === 'weave',
+      requiredBackend: input.required_backend,
+      maxComputeSeconds: input.max_compute_seconds,
+      extraInput: {
+        project: body.project,
+        program: body.program,
+        dataset,
+        split,
+        max_samples: body.max_samples,
+        params: body.params,
+        model,
+        priority,
+        execution_mode: mode,
+        target_device: targetDevice,
+      },
+    })
+    const first = dispatched[0]
+    if (!first) throw new Error('Failed to enqueue job via workflow fallback')
+    return workflowActivityToQueueItem(first)
+  }
+}
+
+export async function cancelResearchJob(
+  id: string,
+  options: { runId?: string; reason?: string } = {},
+): Promise<ResearchQueueItem> {
+  const cleanId = id.trim()
+  const reason = options.reason ?? 'Canceled from Hanzo Science'
+  try {
+    const out = await requestScienceJson<unknown>(
+      `/v1/research/queue/${encodeURIComponent(cleanId)}/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      },
+    )
+    const obj = asObj(out)
+    const rawItem = obj.item ?? obj.job ?? obj.data ?? out
+    const parsed = parseResearchQueueItem({ ...asObj(rawItem), id: asStr(asObj(rawItem).id, cleanId) }, 'research_queue')
+    if (parsed.status === 'queued') parsed.status = 'canceled'
+    return parsed
+  } catch (err) {
+    if (!isUnsupportedEndpointError(err)) throw err
+    try {
+      const act = await cancelWorkflowActivity(cleanId, options.runId, reason)
+      return { ...workflowActivityToQueueItem(act), status: 'canceled' }
+    } catch (wfErr) {
+      if (!isUnsupportedEndpointError(wfErr)) throw wfErr
+      const ns = encodeURIComponent(GPU_JOBS_NAMESPACE)
+      const aid = encodeURIComponent(cleanId)
+      const rid = encodeURIComponent((options.runId || cleanId).trim())
+      const terminated = await requestScienceJson<unknown>(
+        `/v1/workflow/namespaces/${ns}/activities/${aid}/${rid}/terminate`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        },
+      )
+      return {
+        ...workflowActivityToQueueItem(parseWorkflowActivity(terminated, cleanId)),
+        status: 'canceled',
+      }
+    }
+  }
+}
+
+export async function reprioritizeResearchJob(
+  id: string,
+  priority: ResearchQueuePriority,
+): Promise<ResearchQueueItem> {
+  const cleanId = id.trim()
+  const out = await requestScienceJson<unknown>(
+    `/v1/research/queue/${encodeURIComponent(cleanId)}/reprioritize`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ priority }),
+    },
+  )
+  const obj = asObj(out)
+  const rawItem = obj.item ?? obj.job ?? obj.data ?? out
+  return parseResearchQueueItem(
+    { ...asObj(rawItem), id: asStr(asObj(rawItem).id, cleanId), priority: asStr(asObj(rawItem).priority, priority) },
+    'research_queue',
+  )
+}
+
+function synthesizeResearchPrograms(params: {
+  projects: readonly Record<string, unknown>[]
+  studies: readonly StudyRecord[]
+  benchmarks: readonly BenchmarkRecord[]
+  runs: readonly RunRecord[]
+  queue: readonly ResearchQueueItem[]
+}): ResearchProgramSummary[] {
+  interface MutableProg {
+    id: string
+    project: string
+    title: string
+    description?: string
+    benchmarks: Set<string>
+    datasets: Set<string>
+    models: Set<string>
+    completed_runs: number
+    running_runs: number
+    queued_runs: number
+    failed_runs: number
+    latest_run_at?: string
+  }
+
+  const byId = new Map<string, MutableProg>()
+  const ensureProg = (idRaw: string, projectRaw?: string, titleRaw?: string, descRaw?: string): MutableProg => {
+    const id = idRaw.trim() || 'default'
+    const existing = byId.get(id)
+    if (existing) {
+      if (!existing.description && descRaw) existing.description = descRaw
+      return existing
+    }
+    const created: MutableProg = {
+      id,
+      project: (projectRaw ?? id).trim() || id,
+      title: (titleRaw ?? id).trim() || id,
+      description: descRaw,
+      benchmarks: new Set<string>(),
+      datasets: new Set<string>(),
+      models: new Set<string>(),
+      completed_runs: 0,
+      running_runs: 0,
+      queued_runs: 0,
+      failed_runs: 0,
+    }
+    byId.set(id, created)
+    return created
+  }
+
+  for (const p of params.projects) {
+    const pid = asStr(p.id || p.slug || p.project || p.name).trim()
+    if (!pid) continue
+    ensureProg(pid, asStr(p.project, pid), asStr(p.title || p.name, pid), asStr(p.description) || undefined)
+  }
+
+  for (const st of params.studies) {
+    const prog = ensureProg(st.project || st.id || 'default', st.project || 'default')
+    if (st.question && !prog.description) prog.description = st.question
+  }
+
+  for (const bm of params.benchmarks) {
+    const prog = ensureProg(bm.project || 'default', bm.project || 'default')
+    if (bm.id) prog.benchmarks.add(bm.id)
+    if (bm.dataset) prog.datasets.add(bm.dataset)
+  }
+
+  for (const r of params.runs) {
+    const prog = ensureProg(r.project || 'default', r.project || 'default')
+    if (r.benchmark) prog.benchmarks.add(r.benchmark)
+    if (r.system) prog.models.add(r.system)
+    const comp = (r.completion ?? '').toLowerCase()
+    if (comp === 'complete' || comp === 'completed') prog.completed_runs += 1
+    else if (comp === 'partial' || comp === 'running') prog.running_runs += 1
+    else if (comp === 'failed' || comp === 'error') prog.failed_runs += 1
+    else prog.completed_runs += 1
+    const ts = r.ended || r.when
+    if (ts && (!prog.latest_run_at || ts > prog.latest_run_at)) prog.latest_run_at = ts
+  }
+
+  for (const q of params.queue) {
+    const pid = (q.program || q.project || 'default').trim()
+    const prog = ensureProg(pid, q.project || pid)
+    if (q.benchmark) prog.benchmarks.add(q.benchmark)
+    if (q.dataset) prog.datasets.add(q.dataset)
+    if (q.model) prog.models.add(q.model)
+    if (q.status === 'running') prog.running_runs += 1
+    else if (q.status === 'queued' || q.status === 'deferred') prog.queued_runs += 1
+    else if (q.status === 'completed') prog.completed_runs += 1
+    else if (q.status === 'failed') prog.failed_runs += 1
+  }
+
+  return [...byId.values()]
+    .map((p): ResearchProgramSummary => {
+      const total = p.completed_runs + p.running_runs + p.queued_runs + p.failed_runs
+      const progressPct = total > 0 ? Math.round((p.completed_runs / total) * 100) : 0
+      return {
+        id: p.id,
+        project: p.project,
+        title: p.title,
+        description: p.description,
+        benchmarks: [...p.benchmarks].sort(),
+        datasets: [...p.datasets].sort(),
+        models: [...p.models].sort(),
+        completed_runs: p.completed_runs,
+        running_runs: p.running_runs,
+        queued_runs: p.queued_runs,
+        failed_runs: p.failed_runs,
+        total_runs: total,
+        progress_pct: progressPct,
+        latest_run_at: p.latest_run_at,
+      }
+    })
+    .sort((a, b) => b.total_runs - a.total_runs || a.id.localeCompare(b.id))
+}
+
+export async function listResearchPrograms(options: {
+  project?: string
+  studies?: readonly StudyRecord[]
+  benchmarks?: readonly BenchmarkRecord[]
+  runs?: readonly RunRecord[]
+  queue?: readonly ResearchQueueItem[]
+  signal?: AbortSignal
+} = {}): Promise<ResearchProgramSummary[]> {
+  try {
+    const out = await requestScienceJson<unknown>('/v1/research/programs', {
+      query: { project: options.project },
+      signal: options.signal,
+    })
+    const obj = asObj(out)
+    const hasProgramsField = Array.isArray(out) || Array.isArray(obj.programs)
+    const rows = Array.isArray(out) ? out : asArr(obj.programs ?? obj.data)
+
+    if (hasProgramsField || rows.length > 0) {
+      return rows
+        .map((raw): ResearchProgramSummary => {
+          const p = asObj(raw)
+          const completed = asNum(p.completed_runs ?? p.completedRuns, 0)
+          const running = asNum(p.running_runs ?? p.runningRuns, 0)
+          const queued = asNum(p.queued_runs ?? p.queuedRuns, 0)
+          const failed = asNum(p.failed_runs ?? p.failedRuns, 0)
+          const total = asNum(p.total_runs ?? p.totalRuns, completed + running + queued + failed)
+          const progress =
+            typeof p.progress_pct === 'number'
+              ? p.progress_pct
+              : total > 0
+                ? Math.round((completed / total) * 100)
+                : 0
+          return {
+            id: asStr(p.id || p.program || p.project, 'default'),
+            project: asStr(p.project || p.id, 'default'),
+            title: asStr(p.title || p.name || p.id, 'default'),
+            description: asStr(p.description) || undefined,
+            benchmarks: asArr(p.benchmarks).map(String).filter(Boolean),
+            datasets: asArr(p.datasets).map(String).filter(Boolean),
+            models: asArr(p.models).map(String).filter(Boolean),
+            completed_runs: completed,
+            running_runs: running,
+            queued_runs: queued,
+            failed_runs: failed,
+            total_runs: total,
+            progress_pct: progress,
+            latest_run_at: asStr(p.latest_run_at || p.latestRunAt) || undefined,
+          }
+        })
+        .filter((p) => Boolean(p.id))
+    }
+  } catch (err) {
+    if (!isUnsupportedEndpointError(err)) throw err
+  }
+
+  const [projectsResp, studies, benchmarks, runs, queue] = await Promise.all([
+    requestScienceJson<{ projects?: unknown[]; data?: unknown[] }>('/v1/research/projects', {
+      signal: options.signal,
+    }).catch(() => ({ projects: [] as unknown[], data: [] as unknown[] })),
+    options.studies
+      ? Promise.resolve(options.studies)
+      : listStudies(options.project, options.signal).catch(() => [] as StudyRecord[]),
+    options.benchmarks
+      ? Promise.resolve(options.benchmarks)
+      : listBenchmarks(options.project, options.signal).catch(() => [] as BenchmarkRecord[]),
+    options.runs
+      ? Promise.resolve(options.runs)
+      : listRuns({ project: options.project, signal: options.signal }).catch(() => [] as RunRecord[]),
+    options.queue
+      ? Promise.resolve(options.queue)
+      : listResearchQueue({ project: options.project, signal: options.signal }).catch(() => [] as ResearchQueueItem[]),
+  ])
+
+  const projRows = asArr(projectsResp.projects ?? projectsResp.data).map((r) => asObj(r))
+  return synthesizeResearchPrograms({
+    projects: projRows,
+    studies,
+    benchmarks,
+    runs,
+    queue,
+  })
+}
+
 // ── Live Overview Summary Aggregation ────────────────────────────────────────
 
 export async function buildResearchSummary(params: {
@@ -1988,6 +2663,7 @@ export async function buildResearchSummary(params: {
   experiments: readonly ExperimentRecord[]
   machines: readonly LinkedMachine[]
   activities: readonly WorkflowActivity[]
+  queue?: readonly ResearchQueueItem[]
   localRunningRuns?: number
   signal?: AbortSignal
 }): Promise<ResearchSummaryData> {
@@ -2030,10 +2706,14 @@ export async function buildResearchSummary(params: {
       a.status === 'STARTED',
   ).length
 
+  const runningQueue = (params.queue ?? []).filter(
+    (q) => q.source_plane !== 'workflow_fallback' && (q.status === 'running' || q.status === 'queued'),
+  ).length
+
   const partialRuns = params.runs.filter((r) => r.completion === 'partial').length
   const activeRuns =
     asNum(summaryResp?.active_runs, 0) ||
-    runningExps + runningActivities + (params.localRunningRuns ?? 0) + partialRuns
+    runningExps + runningActivities + runningQueue + (params.localRunningRuns ?? 0) + partialRuns
 
   const totalExperiments = Math.max(
     params.experiments.length,

@@ -1,8 +1,18 @@
 // @vitest-environment happy-dom
-import { createElement } from 'react'
+import { act, createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { mount, tap, type Mounted } from '../../vitest.real'
 import { sha256HexBytes } from './types'
+
+function setInputValue(el: Element | null, value: string) {
+  const input = el?.matches('input, textarea')
+    ? (el as HTMLInputElement)
+    : (el?.querySelector('input, textarea') as HTMLInputElement | null)
+  if (!input) throw new Error('Input element not found')
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+  setter?.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
 
 const state = vi.hoisted(() => ({
   path: '/science',
@@ -438,5 +448,222 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     const gates = document.querySelector('[data-slot="briefing-release-gates"]')
     expect(gates?.textContent).toContain('0/2 qualified')
     expect(gates?.textContent).toContain('Held-out factual recall')
+  })
+
+  test('renders Research Programs & Progress, queues custom dataset jobs from Overview, displays GPU Weaving badges & co-resident models on Machines, and reprioritizes/cancels queue items', async () => {
+    const queueRequests: { method: string; url: string; body?: unknown }[] = []
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const body = typeof init?.body === 'string' && init.body ? JSON.parse(init.body) : undefined
+
+      if (url.includes('/v1/research/programs')) {
+        return new Response(
+          JSON.stringify({
+            programs: [
+              {
+                id: 'zen7-foundation',
+                project: 'zen7-foundation',
+                title: 'Zen7 Foundation Eval',
+                description: 'Core reasoning, coding, and cyber safety suite',
+                benchmarks: ['swe-bench', 'mmlu-pro'],
+                datasets: ['hf://princeton-nlp/SWE-bench_Verified'],
+                models: ['zen7', 'zen7-coder'],
+                completed_runs: 4,
+                running_runs: 1,
+                queued_runs: 1,
+                failed_runs: 0,
+                total_runs: 6,
+                progress_pct: 67,
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/v1/research/devices')) {
+        return new Response(
+          JSON.stringify({
+            devices: [
+              {
+                id: 'dgx-gb10',
+                hostname: 'dgx-gb10',
+                status: 'online',
+                os: 'linux',
+                arch: 'aarch64',
+                cpus: 20,
+                gpus: [{ name: 'NVIDIA GB10', arch: 'sm_121', memoryTotal: '128 GiB', unified: true }],
+                gpu_util_pct: 55,
+                gpu_weaving: 'weaving_research',
+                active_models: ['zen7', 'zen7-coder'],
+                inflight_consumer_requests: 0,
+                memory_available_gib: 72,
+                memory_total_gib: 128,
+              },
+              {
+                id: 'evo-strix',
+                hostname: 'evo-strix',
+                status: 'online',
+                os: 'linux',
+                arch: 'x86_64',
+                cpus: 32,
+                gpus: [{ name: 'AMD Ryzen AI Max+ 395', arch: 'gfx1151', memoryTotal: '128 GiB', unified: true }],
+                gpu_util_pct: 91,
+                gpu_weaving: 'serving_consumers',
+                active_models: ['zen7-mini', 'zen7-cyber'],
+                inflight_consumer_requests: 2,
+                memory_available_gib: 24,
+                memory_total_gib: 128,
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.endsWith('/v1/research/queue') && method === 'GET') {
+        return new Response(
+          JSON.stringify({
+            items: [
+              {
+                id: 'rq-existing-1',
+                project: 'zen7-foundation',
+                program: 'zen7-foundation',
+                benchmark: 'swe-bench',
+                dataset: 'hf://princeton-nlp/SWE-bench_Verified',
+                split: 'test',
+                model: 'zen7',
+                priority: 'normal',
+                execution_mode: 'weave',
+                target_device: 'dgx-gb10',
+                status: 'queued',
+              },
+              {
+                id: 'rq-deferred-2',
+                project: 'zen7-foundation',
+                benchmark: 'mmlu-pro',
+                dataset: 'hf://TIGER-Lab/MMLU-Pro',
+                model: 'zen7-mini',
+                priority: 'low',
+                execution_mode: 'weave',
+                target_device: 'evo-strix',
+                status: 'deferred',
+                defer_reason: 'yielding_to_consumers',
+              },
+            ],
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.endsWith('/v1/research/queue') && method === 'POST') {
+        queueRequests.push({ method, url, body })
+        const b = body as Record<string, unknown>
+        return new Response(
+          JSON.stringify({
+            item: {
+              id: 'rq-custom-99',
+              ...b,
+              status: 'queued',
+            },
+          }),
+          { status: 201 },
+        )
+      }
+      if (url.includes('/v1/research/queue/rq-existing-1/reprioritize') && method === 'POST') {
+        queueRequests.push({ method, url, body })
+        return new Response(
+          JSON.stringify({
+            item: {
+              id: 'rq-existing-1',
+              project: 'zen7-foundation',
+              benchmark: 'swe-bench',
+              dataset: 'hf://princeton-nlp/SWE-bench_Verified',
+              model: 'zen7',
+              priority: (body as { priority: string }).priority,
+              execution_mode: 'weave',
+              target_device: 'dgx-gb10',
+              status: 'queued',
+            },
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/v1/research/queue/rq-existing-1/cancel') && method === 'POST') {
+        queueRequests.push({ method, url, body })
+        return new Response(
+          JSON.stringify({
+            item: {
+              id: 'rq-existing-1',
+              project: 'zen7-foundation',
+              benchmark: 'swe-bench',
+              dataset: 'hf://princeton-nlp/SWE-bench_Verified',
+              model: 'zen7',
+              priority: 'high',
+              execution_mode: 'weave',
+              target_device: 'dgx-gb10',
+              status: 'canceled',
+            },
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(JSON.stringify({ data: [], activities: [], schedules: [] }), { status: 200 })
+    }) as typeof fetch
+
+    at = await mount()
+    const onNavigate = (to: string) => {
+      state.path = to
+      state.pushed.push(to)
+    }
+
+    // 1. Overview: verify Research Programs & Progress + open QueueBenchmarkPanel and enqueue custom dataset
+    await at.draw(createElement(Science, { desktopHint: false, onNavigate }))
+    await new Promise((r) => setTimeout(r, 150))
+
+    const progCard = document.querySelector('[data-slot="program-card-zen7-foundation"]')
+    expect(progCard?.textContent).toContain('Zen7 Foundation Eval')
+    expect(progCard?.textContent).toContain('67% complete')
+    expect(progCard?.textContent).toContain('4 completed · 1 running · 1 queued')
+
+    await tap(document.querySelector('[data-slot="overview-queue-toggle"]')!)
+    expect(document.querySelector('[data-slot="queue-benchmark-panel"]')).not.toBeNull()
+
+    await act(async () => {
+      setInputValue(document.querySelector('[data-slot="queue-dataset-input"]'), 's3://hanzo-evals/custom-eval.jsonl')
+    })
+    await tap(document.querySelector('[data-slot="queue-model-preset-zen7-coder"]')!)
+    await tap(document.querySelector('[data-slot="queue-priority-high"]')!)
+    await tap(document.querySelector('[data-slot="queue-submit-btn"]')!)
+    await new Promise((r) => setTimeout(r, 120))
+
+    expect(queueRequests[0]?.method).toBe('POST')
+    expect(queueRequests[0]?.body).toMatchObject({
+      dataset: 's3://hanzo-evals/custom-eval.jsonl',
+      model: 'zen7-coder',
+      priority: 'high',
+      execution_mode: 'weave',
+    })
+    expect(document.querySelector('[data-slot="queue-panel-notice"]')?.textContent).toContain('rq-custom-99')
+
+    // 2. Machines: verify GPU Weaving badges, unified RAM headroom, active models, and queue reprioritize/cancel
+    await tap(document.querySelector('[data-slot="science-tab-machines"]')!)
+    await at.draw(createElement(Science, { desktopHint: false, onNavigate }))
+
+    expect(document.querySelector('[data-slot="weaving-badge-dgx-gb10"]')?.textContent).toContain('Weaving Research')
+    expect(document.querySelector('[data-slot="weaving-badge-evo-strix"]')?.textContent).toContain('Serving Consumers (2 req)')
+    expect(document.querySelector('[data-slot="machine-card-dgx-gb10"]')?.textContent).toContain('RAM 72/128 GiB free')
+    expect(document.querySelector('[data-slot="active-models-dgx-gb10"]')?.textContent).toContain('zen7-coder')
+    expect(document.querySelector('[data-slot="active-models-evo-strix"]')?.textContent).toContain('zen7-cyber')
+
+    expect(document.querySelector('[data-slot="queue-item-rq-custom-99"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="queue-item-rq-deferred-2"]')?.textContent).toContain('yielding_to_consumers')
+
+    await tap(document.querySelector('[data-slot="reprioritize-rq-existing-1-high"]')!)
+    await new Promise((r) => setTimeout(r, 120))
+    expect(document.querySelector('[data-slot="queue-priority-badge-rq-existing-1"]')?.textContent).toBe('high')
+
+    await tap(document.querySelector('[data-slot="cancel-queue-rq-existing-1"]')!)
+    await new Promise((r) => setTimeout(r, 120))
+    expect(document.querySelector('[data-slot="queue-status-badge-rq-existing-1"]')?.textContent).toBe('canceled')
   })
 })

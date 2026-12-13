@@ -3,6 +3,7 @@ import { page, place, resume, SCIENCE, science } from '../lib/host'
 import { wordmark } from '../where'
 import {
   buildResearchSummary,
+  cancelResearchJob,
   cancelWorkflowActivity,
   compareRuns,
   configureHanzodWorker,
@@ -10,14 +11,19 @@ import {
   deleteSchedule,
   describeSchedule,
   dispatchResearchActivities,
+  enqueueResearchJob,
   fetchAndVerifyArtifact,
   filePreregistration,
   listExperiments,
   listLinkedMachines,
   listOpportunities,
+  listResearchDevices,
+  listResearchPrograms,
+  listResearchQueue,
   listSchedules,
   pauseSchedule,
   probeHanzodState,
+  reprioritizeResearchJob,
   resumeSchedule,
   subscribeWorkflowEvents,
   triggerSchedule,
@@ -618,5 +624,355 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
       },
     })
     expect(receivedEvents).toEqual(['activity.completed:job-sse-1'])
+  })
+
+  test('supports /v1/research/{queue,programs,devices} with GPU weaving parsing and graceful 404/501 fallbacks', async () => {
+    const calls: { method: string; url: string; body?: unknown }[] = []
+    let fallbackMode = false
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? 'GET').toUpperCase()
+      const body = typeof init?.body === 'string' && init.body ? JSON.parse(init.body) : undefined
+      calls.push({ method, url, body })
+
+      if (!fallbackMode) {
+        if (url.startsWith('https://api.hanzo.ai/v1/research/devices')) {
+          return new Response(
+            JSON.stringify({
+              devices: [
+                {
+                  id: 'dgx-spark',
+                  hostname: 'dgx-spark',
+                  status: 'online',
+                  os: 'linux',
+                  arch: 'aarch64',
+                  gpus: [{ name: 'NVIDIA GB10', arch: 'sm_121', memoryTotal: '128 GiB', unified: true }],
+                  gpu_util_pct: 42,
+                  gpu_weaving: 'weaving_research',
+                  active_models: ['zen7', 'zen7-coder'],
+                  inflight_consumer_requests: 0,
+                  memory_available_gib: 64.5,
+                  memory_total_gib: 128,
+                },
+                {
+                  id: 'evo-rocm',
+                  hostname: 'evo-rocm',
+                  status: 'online',
+                  os: 'linux',
+                  arch: 'x86_64',
+                  gpus: [{ name: 'AMD Ryzen AI Max+ 395', arch: 'gfx1151', memoryTotal: '128 GiB', unified: true }],
+                  gpu_util_pct: 88,
+                  gpu_weaving: 'serving_consumers',
+                  active_models: ['zen7-mini', 'zen7-cyber'],
+                  inflight_consumer_requests: 3,
+                  memory_available_gib: 32,
+                  memory_total_gib: 128,
+                },
+              ],
+            }),
+            { status: 200 },
+          )
+        }
+        if (url.startsWith('https://api.hanzo.ai/v1/research/queue') && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              items: [
+                {
+                  id: 'rq-101',
+                  project: 'zen7-eval',
+                  program: 'zen7-eval',
+                  benchmark: 'swe-bench',
+                  dataset: 'hf://princeton-nlp/SWE-bench_Verified',
+                  split: 'test',
+                  model: 'zen7-coder',
+                  priority: 'normal',
+                  execution_mode: 'weave',
+                  target_device: 'dgx-spark',
+                  status: 'queued',
+                },
+              ],
+            }),
+            { status: 200 },
+          )
+        }
+        if (url === 'https://api.hanzo.ai/v1/research/queue' && method === 'POST') {
+          const b = body as Record<string, unknown>
+          return new Response(
+            JSON.stringify({
+              item: {
+                id: 'rq-102',
+                ...b,
+                status: 'queued',
+              },
+            }),
+            { status: 201 },
+          )
+        }
+        if (url === 'https://api.hanzo.ai/v1/research/queue/rq-102/reprioritize' && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              item: {
+                id: 'rq-102',
+                project: 'zen7-eval',
+                benchmark: 'custom-eval',
+                dataset: 's3://hanzo-evals/custom.jsonl',
+                model: 'zen7-cyber',
+                priority: (body as { priority: string }).priority,
+                execution_mode: 'dedicated',
+                target_device: 'any',
+                status: 'queued',
+              },
+            }),
+            { status: 200 },
+          )
+        }
+        if (url === 'https://api.hanzo.ai/v1/research/queue/rq-102/cancel' && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              item: {
+                id: 'rq-102',
+                project: 'zen7-eval',
+                benchmark: 'custom-eval',
+                dataset: 's3://hanzo-evals/custom.jsonl',
+                model: 'zen7-cyber',
+                priority: 'high',
+                execution_mode: 'dedicated',
+                target_device: 'any',
+                status: 'canceled',
+              },
+            }),
+            { status: 200 },
+          )
+        }
+        if (url.startsWith('https://api.hanzo.ai/v1/research/programs')) {
+          return new Response(
+            JSON.stringify({
+              programs: [
+                {
+                  id: 'zen7-eval',
+                  project: 'zen7-eval',
+                  title: 'Zen7 Core Evaluation',
+                  benchmarks: ['swe-bench', 'mmlu-pro'],
+                  datasets: ['hf://princeton-nlp/SWE-bench_Verified'],
+                  models: ['zen7', 'zen7-coder'],
+                  completed_runs: 3,
+                  running_runs: 1,
+                  queued_runs: 1,
+                  failed_runs: 0,
+                  total_runs: 5,
+                  progress_pct: 60,
+                },
+              ],
+            }),
+            { status: 200 },
+          )
+        }
+      } else {
+        // Fallback mode: new endpoints return 404 / 501
+        if (
+          url.includes('/v1/research/devices') ||
+          url.includes('/v1/research/queue') ||
+          url.includes('/v1/research/programs')
+        ) {
+          return new Response(JSON.stringify({ error: 'Not implemented' }), { status: 501 })
+        }
+        if (url === 'https://api.hanzo.ai/v1/devices') {
+          return new Response(
+            JSON.stringify({
+              devices: [
+                {
+                  id: 'dev-mac',
+                  name: 'mac-studio',
+                  state: 'online',
+                  os: 'darwin',
+                  arch: 'arm64',
+                  gpu_weaving: 'yielding_to_consumers',
+                  inflight_consumer_requests: 2,
+                  memory_available_gib: 48,
+                  memory_total_gib: 192,
+                  providers: [{ provider: 'local', instance: 'mlx', models: ['zen7-mini'] }],
+                },
+              ],
+            }),
+            { status: 200 },
+          )
+        }
+        if (url === 'https://api.hanzo.ai/v1/compute/fleet/workers') {
+          return new Response(
+            JSON.stringify({
+              workers: [
+                {
+                  id: 'evo',
+                  hostname: 'evo',
+                  status: 'online',
+                  gpus: [{ name: 'AMD Strix Halo', arch: 'gfx1151' }],
+                },
+              ],
+            }),
+            { status: 200 },
+          )
+        }
+        if (url === 'https://api.hanzo.ai/v1/agent/targets') {
+          return new Response(JSON.stringify({ targets: [] }), { status: 200 })
+        }
+        if (url.startsWith('https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/activities') && method === 'GET') {
+          return new Response(
+            JSON.stringify({
+              activities: [
+                {
+                  activityId: 'wf-act-1',
+                  runId: 'wf-act-1',
+                  activityType: { name: 'research.bench' },
+                  taskQueue: 'gpu:evo',
+                  status: 'ACTIVITY_TASK_STATE_STARTED',
+                  input: {
+                    project: 'zen7-legacy',
+                    benchmark: 'kernel-bench',
+                    dataset: 'hf://ScalingIntelligence/KernelBench',
+                    model: 'zen7',
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          )
+        }
+        if (url === 'https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/activities' && method === 'POST') {
+          const b = body as Record<string, unknown>
+          return new Response(
+            JSON.stringify({
+              activityId: b.activityId,
+              runId: b.runId,
+              activityType: b.activityType,
+              taskQueue: b.taskQueue,
+              status: 'ACTIVITY_TASK_STATE_SCHEDULED',
+              input: b.input,
+            }),
+            { status: 200 },
+          )
+        }
+        if (url.endsWith('/cancel') && method === 'POST') {
+          return new Response(JSON.stringify({ error: 'cancel not supported' }), { status: 404 })
+        }
+        if (url.endsWith('/terminate') && method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              activityId: 'wf-act-1',
+              runId: 'wf-act-1',
+              status: 'ACTIVITY_TASK_STATE_TERMINATED',
+            }),
+            { status: 200 },
+          )
+        }
+        if (url === 'https://api.hanzo.ai/v1/research/projects') {
+          return new Response(JSON.stringify({ projects: [{ id: 'zen7-legacy', title: 'Zen7 Legacy' }] }), {
+            status: 200,
+          })
+        }
+        if (url.startsWith('https://api.hanzo.ai/v1/research/studies')) {
+          return new Response(JSON.stringify({ data: [] }), { status: 200 })
+        }
+        if (url.startsWith('https://api.hanzo.ai/v1/research/benchmarks')) {
+          return new Response(
+            JSON.stringify({
+              data: [{ id: 'kernel-bench', project: 'zen7-legacy', dataset: 'hf://ScalingIntelligence/KernelBench' }],
+            }),
+            { status: 200 },
+          )
+        }
+        if (url.startsWith('https://api.hanzo.ai/v1/research/runs')) {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: 'r-1',
+                  project: 'zen7-legacy',
+                  benchmark: 'kernel-bench',
+                  system: 'zen7',
+                  completion: 'complete',
+                },
+              ],
+            }),
+            { status: 200 },
+          )
+        }
+      }
+      return new Response(JSON.stringify({}), { status: 404 })
+    }) as typeof fetch
+
+    // 1. Primary Cloud endpoints
+    const devices = await listResearchDevices()
+    expect(devices).toHaveLength(2)
+    expect(devices[0]?.gpu_weaving).toBe('weaving_research')
+    expect(devices[0]?.active_models).toEqual(['zen7', 'zen7-coder'])
+    expect(devices[0]?.memory_available_gib).toBe(64.5)
+    expect(devices[1]?.gpu_weaving).toBe('serving_consumers')
+    expect(devices[1]?.inflight_consumer_requests).toBe(3)
+
+    const queue = await listResearchQueue()
+    expect(queue).toHaveLength(1)
+    expect(queue[0]?.model).toBe('zen7-coder')
+
+    const enqueued = await enqueueResearchJob({
+      project: 'zen7-eval',
+      program: 'zen7-eval',
+      benchmark: 'custom-eval',
+      dataset: 's3://hanzo-evals/custom.jsonl',
+      split: 'validation',
+      max_samples: 250,
+      params: { temperature: 0 },
+      model: 'zen7-cyber',
+      priority: 'low',
+      execution_mode: 'dedicated',
+      target_device: 'any',
+    })
+    expect(enqueued.id).toBe('rq-102')
+    expect(enqueued.dataset).toBe('s3://hanzo-evals/custom.jsonl')
+    expect(enqueued.max_samples).toBe(250)
+
+    const repri = await reprioritizeResearchJob('rq-102', 'high')
+    expect(repri.priority).toBe('high')
+
+    const canceled = await cancelResearchJob('rq-102')
+    expect(canceled.status).toBe('canceled')
+
+    const programs = await listResearchPrograms()
+    expect(programs[0]?.progress_pct).toBe(60)
+    expect(programs[0]?.benchmarks).toEqual(['swe-bench', 'mmlu-pro'])
+
+    // 2. 404/501 Fallback compatibility
+    fallbackMode = true
+    const fbDevices = await listResearchDevices()
+    expect(fbDevices.map((d) => d.id)).toEqual(['dev-mac', 'evo'])
+    expect(fbDevices.find((d) => d.id === 'dev-mac')?.gpu_weaving).toBe('yielding_to_consumers')
+    expect(fbDevices.find((d) => d.id === 'dev-mac')?.active_models).toEqual(['zen7-mini'])
+
+    const fbQueue = await listResearchQueue()
+    expect(fbQueue).toHaveLength(1)
+    expect(fbQueue[0]?.source_plane).toBe('workflow_fallback')
+    expect(fbQueue[0]?.status).toBe('running')
+
+    const fbEnqueued = await enqueueResearchJob({
+      project: 'zen7-legacy',
+      benchmark: 'kernel-bench',
+      dataset: 'hf://ScalingIntelligence/KernelBench',
+      model: 'zen7',
+      target_device: 'evo',
+      execution_mode: 'weave',
+    })
+    expect(fbEnqueued.source_plane).toBe('workflow_fallback')
+    expect(fbEnqueued.target_device).toBe('evo')
+
+    const fbCanceled = await cancelResearchJob('wf-act-1', { runId: 'wf-act-1' })
+    expect(fbCanceled.status).toBe('canceled')
+    expect(calls.some((c) => c.url.endsWith('/terminate') && c.method === 'POST')).toBe(true)
+
+    const fbPrograms = await listResearchPrograms()
+    expect(fbPrograms).toHaveLength(1)
+    expect(fbPrograms[0]?.id).toBe('zen7-legacy')
+    expect(fbPrograms[0]?.completed_runs).toBe(1)
+    expect(fbPrograms[0]?.running_runs).toBe(1)
+    expect(fbPrograms[0]?.progress_pct).toBe(50)
   })
 })

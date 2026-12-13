@@ -29,8 +29,10 @@ import {
   listActiveCloudLeases,
   listBenchmarks,
   listExperiments,
-  listLinkedMachines,
   listOpportunities,
+  listResearchDevices,
+  listResearchPrograms,
+  listResearchQueue,
   listRuns,
   listSchedules,
   listStudies,
@@ -57,6 +59,8 @@ import {
   type HanzodWorkerState,
   type LinkedMachine,
   type OpportunityItem,
+  type ResearchProgramSummary,
+  type ResearchQueueItem,
   type ResearchSummaryData,
   type RunRecord,
   type ScheduleRecord,
@@ -149,6 +153,8 @@ export function Science({
   const [leases, setLeases] = useState<CloudLeaseInfo[]>([])
   const [machines, setMachines] = useState<LinkedMachine[]>([])
   const [activities, setActivities] = useState<WorkflowActivity[]>([])
+  const [queue, setQueue] = useState<ResearchQueueItem[]>([])
+  const [programs, setPrograms] = useState<ResearchProgramSummary[]>([])
   const [schedules, setSchedules] = useState<ScheduleRecord[]>([])
   const [summary, setSummary] = useState<ResearchSummaryData>(EMPTY_SUMMARY)
 
@@ -218,13 +224,14 @@ export function Science({
       const ctl = new AbortController()
       try {
         const localWorker = await checkHanzodOnly(ctl.signal)
-        const [stRows, bmRows, expRows, actRows, schRows, leaseRows] = await Promise.all([
+        const [stRows, bmRows, expRows, actRows, queueRows, schRows, leaseRows] = await Promise.all([
           listStudies(undefined, ctl.signal).catch(() => [] as StudyRecord[]),
           listBenchmarks(undefined, ctl.signal).catch(() => [] as BenchmarkRecord[]),
           listExperiments({ includeHistoricalRetracted: true, signal: ctl.signal }).catch(
             () => [] as ExperimentRecord[],
           ),
           listWorkflowActivities('gpu-jobs', 50, ctl.signal).catch(() => [] as WorkflowActivity[]),
+          listResearchQueue({ signal: ctl.signal }).catch(() => [] as ResearchQueueItem[]),
           listSchedules('gpu-jobs', ctl.signal).catch(() => [] as ScheduleRecord[]),
           listActiveCloudLeases(['default'], ctl.signal).catch(() => [] as CloudLeaseInfo[]),
         ])
@@ -235,14 +242,21 @@ export function Science({
             localOrigin: resolveLocalHanzodOrigin(),
             signal: ctl.signal,
           }).catch(() => [] as RunRecord[]),
-          listLinkedMachines({
+          listResearchDevices({
             localWorker,
             leases: leaseRows,
             signal: ctl.signal,
           }).catch(() => [] as LinkedMachine[]),
         ])
 
-        const [opRows, summaryData] = await Promise.all([
+        const [programRows, opRows, summaryData] = await Promise.all([
+          listResearchPrograms({
+            studies: stRows,
+            benchmarks: bmRows,
+            runs: runRows,
+            queue: queueRows,
+            signal: ctl.signal,
+          }).catch(() => [] as ResearchProgramSummary[]),
           listOpportunities({
             studies: stRows,
             experiments: expRows,
@@ -256,6 +270,7 @@ export function Science({
             experiments: expRows,
             machines: machineRows,
             activities: actRows,
+            queue: queueRows,
             localRunningRuns: localWorker?.active_research_runs ?? 0,
             signal: ctl.signal,
           }),
@@ -268,6 +283,8 @@ export function Science({
         setLeases(leaseRows)
         setMachines(machineRows)
         setActivities(actRows)
+        setQueue(queueRows)
+        setPrograms(programRows)
         setSchedules(schRows)
         setOpportunities(opRows)
         setSummary(summaryData)
@@ -314,6 +331,23 @@ export function Science({
       }
       return [act, ...prev]
     })
+  }, [])
+
+  const upsertQueueItem = useCallback((item: ResearchQueueItem) => {
+    setQueue((prev) => {
+      const idx = prev.findIndex((x) => x.id === item.id)
+      if (idx >= 0) {
+        const copy = [...prev]
+        copy[idx] = item
+        return copy
+      }
+      return [item, ...prev]
+    })
+  }, [])
+
+  const reloadQueue = useCallback(async () => {
+    const rows = await listResearchQueue()
+    setQueue(rows)
   }, [])
 
   const reloadSchedules = useCallback(async () => {
@@ -620,6 +654,10 @@ export function Science({
           experiments={experiments}
           opportunities={opportunities}
           machines={machines}
+          programs={programs}
+          studies={studies}
+          benchmarks={benchmarks}
+          queue={queue}
           onNavigateTab={navigateTab}
           onInspectExperiment={(exp) => {
             setInspectExp(exp)
@@ -629,6 +667,7 @@ export function Science({
             setPrefillOp(op)
             navigateTab('autonomy')
           }}
+          onQueueEnqueued={upsertQueueItem}
         />
       ) : null}
 
@@ -662,8 +701,14 @@ export function Science({
           leases={leases}
           localWorker={hanzod.worker}
           activities={activities}
+          queue={queue}
+          programs={programs}
+          studies={studies}
+          benchmarks={benchmarks}
           onWorkerUpdated={handleWorkerUpdated}
           onActivityUpdated={upsertActivity}
+          onQueueUpdated={upsertQueueItem}
+          onReloadQueue={reloadQueue}
         />
       ) : null}
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Text } from '@hanzo/ui'
@@ -11,21 +12,28 @@ import {
   CalendarClock,
   Cpu,
   FlaskConical,
+  Layers,
   Lightbulb,
+  Plus,
   Server,
   ShieldAlert,
   Sparkles,
 } from 'lucide-react'
 import { CatalogAppIcon } from '../CatalogAppIcon'
+import { QueueBenchmarkPanel } from './QueueBenchmarkPanel'
 import { ResearchBriefingPanels } from './ResearchBriefingPanels'
 import {
   classifyVerdict,
   verdictLabel,
+  type BenchmarkRecord,
   type ExperimentRecord,
   type LinkedMachine,
   type OpportunityItem,
+  type ResearchProgramSummary,
+  type ResearchQueueItem,
   type ResearchSummaryData,
   type ScienceTab,
+  type StudyRecord,
 } from './types'
 
 export function OverviewTab({
@@ -33,19 +41,31 @@ export function OverviewTab({
   experiments,
   opportunities,
   machines,
+  programs = [],
+  studies = [],
+  benchmarks = [],
+  queue = [],
   onNavigateTab,
   onInspectExperiment,
   onLaunchOpportunity,
+  onQueueEnqueued,
 }: {
   summary: ResearchSummaryData
   experiments: readonly ExperimentRecord[]
   opportunities: readonly OpportunityItem[]
   machines: readonly LinkedMachine[]
+  programs?: readonly ResearchProgramSummary[]
+  studies?: readonly StudyRecord[]
+  benchmarks?: readonly BenchmarkRecord[]
+  queue?: readonly ResearchQueueItem[]
   onNavigateTab: (tab: ScienceTab) => void
   onInspectExperiment: (exp: ExperimentRecord) => void
   onLaunchOpportunity: (op: OpportunityItem) => void
+  onQueueEnqueued?: (item: ResearchQueueItem) => void
 }) {
   const { t } = useI18n()
+  const [queuePanelOpen, setQueuePanelOpen] = useState(false)
+  const [selectedProgramForQueue, setSelectedProgramForQueue] = useState<string | undefined>(undefined)
 
   const qualifiedDiscoveries = experiments.filter((e) => classifyVerdict(e) === 'proven').slice(0, 5)
   const promisingLeads = experiments.filter((e) => classifyVerdict(e) === 'promising_inconclusive').slice(0, 5)
@@ -190,6 +210,147 @@ export function OverviewTab({
         onNavigateTab={onNavigateTab}
         onInspectExperiment={onInspectExperiment}
       />
+
+      {/* Research Programs & Progress */}
+      <YStack
+        data-slot="overview-research-programs"
+        p="$4"
+        rounded="$4"
+        borderWidth={1}
+        borderColor="$edge"
+        gap="$3"
+      >
+        <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
+          <XStack items="center" gap="$2">
+            <Layers size={16} aria-hidden />
+            <YStack gap={2}>
+              <Text fontSize="$3" fontWeight="600" color="$ink">
+                {t('Research Programs & Progress')} ({programs.length})
+              </Text>
+              <Text fontSize="$1" color="$quiet">
+                {t('Active programs, benchmarks, datasets, and run completion across the research queue')}
+                {queue.length > 0 ? ` · ${queue.filter((q) => q.status === 'queued' || q.status === 'running' || q.status === 'deferred').length} active in queue` : ''}
+              </Text>
+            </YStack>
+          </XStack>
+          <Button
+            size="sm"
+            data-slot="overview-queue-toggle"
+            onPress={() => {
+              setSelectedProgramForQueue(undefined)
+              setQueuePanelOpen((prev) => !prev)
+            }}
+          >
+            <Plus size={14} aria-hidden />
+            {queuePanelOpen ? t('Hide Queue Composer') : t('Queue Next Test / Benchmark')}
+          </Button>
+        </XStack>
+
+        {queuePanelOpen ? (
+          <QueueBenchmarkPanel
+            programs={programs}
+            studies={studies}
+            benchmarks={benchmarks}
+            machines={machines}
+            defaultProgram={selectedProgramForQueue}
+            onEnqueued={(item) => {
+              onQueueEnqueued?.(item)
+            }}
+            onClose={() => setQueuePanelOpen(false)}
+          />
+        ) : null}
+
+        {programs.length === 0 ? (
+          <Text fontSize="$2" color="$quiet">
+            {t('No research programs recorded yet. Queue a benchmark or run a study to initialize program tracking.')}
+          </Text>
+        ) : (
+          <XStack gap="$3" flexWrap="wrap">
+            {programs.map((prog) => (
+              <YStack
+                key={prog.id}
+                data-slot={`program-card-${prog.id}`}
+                flex={1}
+                flexBasis={280}
+                minW={260}
+                p="$3.5"
+                rounded="$3"
+                borderWidth={1}
+                borderColor="$edge"
+                gap="$2"
+              >
+                <XStack items="center" justify="space-between" gap="$2">
+                  <YStack flex={1} minW={0}>
+                    <Text fontSize="$2" fontWeight="600" color="$ink" numberOfLines={1}>
+                      {prog.title}
+                    </Text>
+                    <Text fontSize="$1" color="$quiet" fontFamily="$mono">
+                      project={prog.project} · {prog.progress_pct}% complete
+                    </Text>
+                  </YStack>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-slot={`program-queue-${prog.id}`}
+                    onPress={() => {
+                      setSelectedProgramForQueue(prog.project || prog.id)
+                      setQueuePanelOpen(true)
+                    }}
+                  >
+                    {t('Queue Test')}
+                  </Button>
+                </XStack>
+
+                {prog.description ? (
+                  <Text fontSize="$1" color="$soft" numberOfLines={2}>
+                    {prog.description}
+                  </Text>
+                ) : null}
+
+                {/* Progress Bar */}
+                <YStack
+                  data-slot={`program-progress-${prog.id}`}
+                  width="100%"
+                  height={6}
+                  rounded="$2"
+                  bg="$hover"
+                  overflow="hidden"
+                >
+                  <YStack
+                    height={6}
+                    bg="$ink"
+                    width={`${Math.max(0, Math.min(100, prog.progress_pct))}%`}
+                  />
+                </YStack>
+
+                <Text fontSize="$1" color="$soft" fontFamily="$mono">
+                  {prog.completed_runs} completed · {prog.running_runs} running · {prog.queued_runs} queued
+                  {prog.failed_runs > 0 ? ` · ${prog.failed_runs} failed` : ''}
+                </Text>
+
+                {prog.benchmarks.length > 0 || prog.datasets.length > 0 ? (
+                  <XStack gap="$1.5" flexWrap="wrap">
+                    {prog.benchmarks.slice(0, 4).map((b) => (
+                      <XStack key={`bm-${b}`} px="$1.5" py={1} rounded="$2" bg="$hover">
+                        <Text fontSize="$1" fontFamily="$mono" color="$ink">
+                          bench:{b}
+                        </Text>
+                      </XStack>
+                    ))}
+                    {prog.datasets.slice(0, 3).map((d) => (
+                      <XStack key={`ds-${d}`} px="$1.5" py={1} rounded="$2" bg="$hover">
+                        <Text fontSize="$1" fontFamily="$mono" color="$soft" numberOfLines={1}>
+                          data:{d}
+                        </Text>
+                      </XStack>
+                    ))}
+                  </XStack>
+                ) : null}
+              </YStack>
+            ))}
+          </XStack>
+        )}
+      </YStack>
 
       {/* Quick-Jump Actions */}
       <XStack

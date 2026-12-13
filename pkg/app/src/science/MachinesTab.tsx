@@ -5,10 +5,13 @@ import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Input, Switch, Text } from '@hanzo/ui'
 import {
+  Activity,
   CheckCircle2,
   Cpu,
+  Layers,
   Lock,
   Play,
+  Plus,
   RefreshCw,
   Server,
   ShieldAlert,
@@ -17,20 +20,52 @@ import {
   Terminal,
 } from 'lucide-react'
 import {
+  cancelResearchJob,
   cancelWorkflowActivity,
   configureHanzodWorker,
   describeWorkflowActivity,
   dispatchResearchActivities,
+  reprioritizeResearchJob,
 } from './api'
-import type {
-  CloudLeaseInfo,
-  HanzodWorkerState,
-  LinkedMachine,
-  WorkflowActivity,
+import { QueueBenchmarkPanel } from './QueueBenchmarkPanel'
+import {
+  gpuWeavingLabel,
+  type BenchmarkRecord,
+  type CloudLeaseInfo,
+  type HanzodWorkerState,
+  type LinkedMachine,
+  type ResearchProgramSummary,
+  type ResearchQueueItem,
+  type ResearchQueuePriority,
+  type StudyRecord,
+  type WorkflowActivity,
 } from './types'
 
 function shortStatus(raw: string): string {
   return raw.replace(/^ACTIVITY_TASK_STATE_/, '') || 'SCHEDULED'
+}
+
+const PRIORITY_RANK: Readonly<Record<ResearchQueuePriority, number>> = {
+  high: 0,
+  normal: 1,
+  low: 2,
+}
+
+function queueStatusRank(status: ResearchQueueItem['status']): number {
+  switch (status) {
+    case 'running':
+      return 0
+    case 'queued':
+      return 1
+    case 'deferred':
+      return 2
+    case 'completed':
+      return 3
+    case 'failed':
+      return 4
+    case 'canceled':
+      return 5
+  }
 }
 
 export function MachinesTab({
@@ -38,17 +73,30 @@ export function MachinesTab({
   leases,
   localWorker,
   activities,
+  queue = [],
+  programs = [],
+  studies = [],
+  benchmarks = [],
   onWorkerUpdated,
   onActivityUpdated,
+  onQueueUpdated,
+  onReloadQueue,
 }: {
   machines: readonly LinkedMachine[]
   leases: readonly CloudLeaseInfo[]
   localWorker: HanzodWorkerState | null
   activities: readonly WorkflowActivity[]
+  queue?: readonly ResearchQueueItem[]
+  programs?: readonly ResearchProgramSummary[]
+  studies?: readonly StudyRecord[]
+  benchmarks?: readonly BenchmarkRecord[]
   onWorkerUpdated: (w: HanzodWorkerState) => void
   onActivityUpdated: (act: WorkflowActivity) => void
+  onQueueUpdated?: (item: ResearchQueueItem) => void
+  onReloadQueue?: () => Promise<void>
 }) {
   const { t } = useI18n()
+  const [queueComposerOpen, setQueueComposerOpen] = useState(true)
 
   // Local hanzod worker configuration controls
   const [workerIdleOnly, setWorkerIdleOnly] = useState(localWorker?.when_idle_only ?? true)
@@ -171,6 +219,46 @@ export function MachinesTab({
     }
   }
 
+  const handleReprioritizeQueueItem = async (item: ResearchQueueItem, nextPriority: ResearchQueuePriority) => {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const updated = await reprioritizeResearchJob(item.id, nextPriority)
+      onQueueUpdated?.(updated)
+      setNotice(`Reprioritized ${item.id} to ${updated.priority}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleCancelQueueItem = async (item: ResearchQueueItem) => {
+    setBusy(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const canceled = await cancelResearchJob(item.id, {
+        runId: item.run_id,
+        reason: 'Canceled from Science Machines',
+      })
+      onQueueUpdated?.(canceled)
+      setNotice(`Canceled queued job ${item.id}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const orderedQueue = [...queue].sort(
+    (a, b) =>
+      queueStatusRank(a.status) - queueStatusRank(b.status) ||
+      PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] ||
+      a.id.localeCompare(b.id),
+  )
+
   const inspectedJob = activities.find((a) => a.activityId === inspectedJobId) ?? activities[0] ?? null
 
   return (
@@ -278,17 +366,17 @@ export function MachinesTab({
         </YStack>
       ) : null}
 
-      {/* Linked Fleet & Compute Workers */}
+      {/* Linked GPU Fleet & Weaving */}
       <YStack gap="$3">
         <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
           <XStack items="center" gap="$2">
             <Server size={16} aria-hidden />
             <Text fontSize="$3" fontWeight="600" color="$ink">
-              {t('Linked Fleet & Compute Nodes')} ({machines.length})
+              {t('Linked GPU Fleet & Weaving')} ({machines.length})
             </Text>
           </XStack>
           <Text fontSize="$1" color="$quiet" fontFamily="$mono">
-            GET /v1/compute/fleet/workers + /v1/node/worker
+            GET /v1/research/devices + /v1/node/worker
           </Text>
         </XStack>
 
@@ -302,6 +390,10 @@ export function MachinesTab({
           <XStack gap="$3" flexWrap="wrap">
             {machines.map((m) => {
               const isSelected = selectedTargets.includes(m.id)
+              const weavingState = m.gpu_weaving ?? (m.busy ? 'serving_consumers' : 'idle')
+              const weavingText = gpuWeavingLabel(weavingState)
+              const totalGib = m.memory_total_gib ?? (m.memory_gb > 0 ? m.memory_gb : null)
+              const availGib = m.memory_available_gib ?? null
               return (
                 <YStack
                   key={m.id}
@@ -315,7 +407,7 @@ export function MachinesTab({
                   bg={isSelected ? '$raised' : 'transparent'}
                   gap="$2.5"
                 >
-                  <XStack items="center" justify="space-between" gap="$2">
+                  <XStack items="center" justify="space-between" gap="$2" flexWrap="wrap">
                     <XStack items="center" gap="$2">
                       <Cpu size={15} aria-hidden />
                       <Text fontSize="$3" fontWeight="600" color="$ink">
@@ -329,17 +421,41 @@ export function MachinesTab({
                         </XStack>
                       ) : null}
                     </XStack>
-                    <XStack px="$2" py={2} rounded="$2" bg={m.online ? '$raised' : '$hover'}>
-                      <Text fontSize="$1" fontWeight="600" color={m.online ? '$ink' : '$quiet'} fontFamily="$mono">
-                        {m.online ? (m.busy ? 'ONLINE · BUSY' : 'ONLINE · IDLE') : 'OFFLINE'}
-                      </Text>
+                    <XStack gap="$1.5" items="center" flexWrap="wrap">
+                      <XStack
+                        px="$2"
+                        py={2}
+                        rounded="$2"
+                        bg={weavingState === 'weaving_research' || weavingState === 'serving_consumers' ? '$raised' : '$hover'}
+                        borderWidth={1}
+                        borderColor={weavingState === 'yielding_to_consumers' || weavingState === 'storage_blocked' ? 'var(--border-strong)' : '$edge'}
+                        data-slot={`weaving-badge-${m.id}`}
+                        data-weaving={weavingState}
+                      >
+                        <Text fontSize="$1" fontWeight="600" color="$ink" fontFamily="$mono">
+                          {weavingText}
+                          {m.inflight_consumer_requests && m.inflight_consumer_requests > 0
+                            ? ` (${m.inflight_consumer_requests} req)`
+                            : ''}
+                        </Text>
+                      </XStack>
+                      <XStack px="$2" py={2} rounded="$2" bg={m.online ? '$raised' : '$hover'}>
+                        <Text fontSize="$1" fontWeight="600" color={m.online ? '$ink' : '$quiet'} fontFamily="$mono">
+                          {m.online ? (m.busy ? 'ONLINE · BUSY' : 'ONLINE · IDLE') : 'OFFLINE'}
+                        </Text>
+                      </XStack>
                     </XStack>
                   </XStack>
 
                   <Text fontSize="$1" color="$soft" fontFamily="$mono">
                     host={m.hostname} · {m.os || 'linux'}/{m.arch || 'x86_64'}
                     {m.cpus > 0 ? ` · ${m.cpus} CPU` : ''}
-                    {m.memory_gb > 0 ? ` · ${m.memory_gb} GB` : ''}
+                    {m.gpu_util_pct != null ? ` · gpu_util=${m.gpu_util_pct.toFixed(0)}%` : ''}
+                    {availGib != null && totalGib != null
+                      ? ` · RAM ${availGib}/${totalGib} GiB free`
+                      : totalGib != null
+                        ? ` · ${totalGib} GiB`
+                        : ''}
                   </Text>
 
                   {m.gpus.length > 0 ? (
@@ -357,6 +473,21 @@ export function MachinesTab({
                       {m.capacity || 'CPU / Unified execution node'}
                     </Text>
                   )}
+
+                  {m.active_models && m.active_models.length > 0 ? (
+                    <XStack gap="$1.5" flexWrap="wrap" items="center" data-slot={`active-models-${m.id}`}>
+                      <Text fontSize="$1" color="$quiet">
+                        {t('Co-resident models:')}
+                      </Text>
+                      {m.active_models.map((mod) => (
+                        <XStack key={mod} px="$1.5" py={1} rounded="$2" bg="$raised" borderWidth={1} borderColor="$edge">
+                          <Text fontSize="$1" fontFamily="$mono" color="$ink">
+                            {mod}
+                          </Text>
+                        </XStack>
+                      ))}
+                    </XStack>
+                  ) : null}
 
                   <XStack gap="$1.5" flexWrap="wrap">
                     {m.backends.map((b) => (
@@ -434,6 +565,164 @@ export function MachinesTab({
           ))}
         </YStack>
       ) : null}
+
+      {/* Orderly Research Queue & Embedded Benchmark Composer */}
+      <YStack
+        data-slot="research-queue-panel"
+        p="$4"
+        rounded="$4"
+        borderWidth={1}
+        borderColor="$edge"
+        gap="$3.5"
+      >
+        <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
+          <XStack items="center" gap="$2">
+            <Layers size={16} aria-hidden />
+            <YStack>
+              <Text fontSize="$3" fontWeight="600" color="$ink">
+                {t('Orderly Research Queue')} ({orderedQueue.length})
+              </Text>
+              <Text fontSize="$1" color="$quiet">
+                {t('Priority-ordered benchmark & evaluation runs woven into live GPU headroom')}
+              </Text>
+            </YStack>
+          </XStack>
+          <XStack gap="$2" items="center" flexWrap="wrap">
+            {onReloadQueue ? (
+              <Button size="sm" variant="ghost" data-slot="machines-queue-refresh" onPress={() => void onReloadQueue()}>
+                <RefreshCw size={13} aria-hidden />
+                {t('Refresh Queue')}
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="outline"
+              data-slot="machines-queue-toggle"
+              onPress={() => setQueueComposerOpen((prev) => !prev)}
+            >
+              <Plus size={14} aria-hidden />
+              {queueComposerOpen ? t('Hide Composer') : t('Queue Next Test / Benchmark')}
+            </Button>
+          </XStack>
+        </XStack>
+
+        {queueComposerOpen ? (
+          <QueueBenchmarkPanel
+            programs={programs}
+            studies={studies}
+            benchmarks={benchmarks}
+            machines={machines}
+            onEnqueued={(item) => {
+              onQueueUpdated?.(item)
+            }}
+            onClose={() => setQueueComposerOpen(false)}
+          />
+        ) : null}
+
+        {orderedQueue.length === 0 ? (
+          <Text fontSize="$2" color="$quiet">
+            {t('No jobs in the research queue yet. Use the composer above to queue a benchmark on Zen7 or any custom dataset.')}
+          </Text>
+        ) : (
+          <YStack gap="$2">
+            {orderedQueue.map((item) => {
+              const isTerminal = item.status === 'completed' || item.status === 'failed' || item.status === 'canceled'
+              return (
+                <YStack
+                  key={item.id}
+                  data-slot={`queue-item-${item.id}`}
+                  p="$3"
+                  rounded="$3"
+                  borderWidth={1}
+                  borderColor="$edge"
+                  gap="$2"
+                >
+                  <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
+                    <XStack items="center" gap="$2" flexWrap="wrap">
+                      <Activity size={13} aria-hidden />
+                      <Text fontSize="$2" fontWeight="600" color="$ink" fontFamily="$mono">
+                        {item.id}
+                      </Text>
+                      <XStack px="$2" py={1} rounded="$2" bg="$raised" data-slot={`queue-priority-badge-${item.id}`}>
+                        <Text fontSize="$1" fontWeight="600" color="$ink" fontFamily="$mono">
+                          {item.priority}
+                        </Text>
+                      </XStack>
+                      <XStack px="$2" py={1} rounded="$2" bg="$hover" data-slot={`queue-status-badge-${item.id}`}>
+                        <Text fontSize="$1" fontWeight="600" color="$ink" fontFamily="$mono">
+                          {item.status}
+                        </Text>
+                      </XStack>
+                      <XStack px="$1.5" py={1} rounded="$2" bg="$hover">
+                        <Text fontSize="$1" fontFamily="$mono" color="$soft">
+                          {item.execution_mode === 'dedicated' ? 'Dedicated' : 'Weave'}
+                        </Text>
+                      </XStack>
+                    </XStack>
+
+                    <Text fontSize="$1" color="$quiet" fontFamily="$mono">
+                      model={item.model} · target={item.target_device}
+                    </Text>
+                  </XStack>
+
+                  <Text fontSize="$1" color="$soft" fontFamily="$mono">
+                    benchmark={item.benchmark} · dataset={item.dataset}
+                    {item.split ? ` (${item.split})` : ''}
+                    {item.max_samples ? ` · max_samples=${item.max_samples}` : ''}
+                    {item.program ? ` · program=${item.program}` : ''}
+                    {item.study ? ` · study=${item.study}` : ''}
+                  </Text>
+
+                  {item.defer_reason ? (
+                    <Text fontSize="$1" color="$quiet" fontFamily="$mono">
+                      deferred: {item.defer_reason}
+                    </Text>
+                  ) : null}
+
+                  {item.error ? (
+                    <Text fontSize="$1" color="$ink" fontFamily="$mono">
+                      error: {item.error}
+                    </Text>
+                  ) : null}
+
+                  {!isTerminal ? (
+                    <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2" pt="$1">
+                      <XStack gap="$1" items="center" flexWrap="wrap">
+                        <Text fontSize="$1" color="$quiet">
+                          {t('Reprioritize:')}
+                        </Text>
+                        {(['high', 'normal', 'low'] as const).map((p) => (
+                          <Button
+                            key={p}
+                            size="sm"
+                            variant={item.priority === p ? 'outline' : 'ghost'}
+                            bg={item.priority === p ? '$raised' : 'transparent'}
+                            disabled={busy || item.priority === p}
+                            data-slot={`reprioritize-${item.id}-${p}`}
+                            onPress={() => void handleReprioritizeQueueItem(item, p)}
+                          >
+                            {p}
+                          </Button>
+                        ))}
+                      </XStack>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        data-slot={`cancel-queue-${item.id}`}
+                        onPress={() => void handleCancelQueueItem(item)}
+                      >
+                        <Square size={12} aria-hidden />
+                        {t('Cancel')}
+                      </Button>
+                    </XStack>
+                  ) : null}
+                </YStack>
+              )
+            })}
+          </YStack>
+        )}
+      </YStack>
 
       {/* Multi-Machine Dispatch Control */}
       <YStack

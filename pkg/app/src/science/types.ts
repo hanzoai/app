@@ -354,6 +354,29 @@ export interface OpportunityItem {
   evidence_version?: number
 }
 
+export type GpuWeavingState =
+  | 'idle'
+  | 'serving_consumers'
+  | 'weaving_research'
+  | 'yielding_to_consumers'
+  | 'storage_blocked'
+
+export function gpuWeavingLabel(state?: GpuWeavingState | string | null): string {
+  switch (String(state ?? '').trim().toLowerCase()) {
+    case 'serving_consumers':
+      return 'Serving Consumers'
+    case 'weaving_research':
+      return 'Weaving Research'
+    case 'yielding_to_consumers':
+      return 'Yielding to Consumers'
+    case 'storage_blocked':
+      return 'Storage Blocked'
+    case 'idle':
+    default:
+      return 'Idle'
+  }
+}
+
 export interface GpuDeviceSpec {
   name: string
   arch?: string
@@ -393,11 +416,93 @@ export interface LinkedMachine {
   busy: boolean
   busy_reason: string
   gpu_util_pct?: number | null
+  gpu_weaving?: GpuWeavingState
+  active_models?: string[]
+  inflight_consumer_requests?: number
+  memory_available_gib?: number | null
+  memory_total_gib?: number | null
   is_local_hanzod?: boolean
   when_idle_only?: boolean
   targeted_only?: boolean
   max_gpu_util_pct?: number
   active_lease?: CloudLeaseInfo | null
+}
+
+export type ResearchDevice = LinkedMachine
+
+export const RESEARCH_MODEL_PRESETS = ['zen7', 'zen7-mini', 'zen7-coder', 'zen7-cyber'] as const
+
+export type ResearchQueuePriority = 'high' | 'normal' | 'low'
+export type ResearchExecutionMode = 'weave' | 'dedicated'
+export type ResearchQueueStatus =
+  | 'queued'
+  | 'running'
+  | 'deferred'
+  | 'completed'
+  | 'failed'
+  | 'canceled'
+
+export interface ResearchQueueItem {
+  id: string
+  run_id?: string
+  project: string
+  program?: string
+  study?: string
+  benchmark: string
+  command?: string
+  dataset: string
+  split?: string
+  max_samples?: number | null
+  params?: Record<string, unknown>
+  model: string
+  priority: ResearchQueuePriority
+  execution_mode: ResearchExecutionMode
+  target_device: string
+  status: ResearchQueueStatus
+  defer_count?: number
+  defer_reason?: string
+  worker_identity?: string
+  created_at?: string
+  started_at?: string
+  completed_at?: string
+  error?: string
+  result?: unknown
+  source_plane?: 'research_queue' | 'workflow_fallback'
+}
+
+export interface EnqueueResearchJobInput {
+  project?: string
+  program?: string
+  study?: string
+  benchmark: string
+  command?: string
+  dataset: string
+  split?: string
+  max_samples?: number | null
+  params?: Record<string, unknown>
+  model: string
+  priority?: ResearchQueuePriority
+  execution_mode?: ResearchExecutionMode
+  target_device?: string
+  max_compute_seconds?: number
+  required_backend?: string
+}
+
+export interface ResearchProgramSummary {
+  id: string
+  project: string
+  title: string
+  description?: string
+  benchmarks: string[]
+  datasets: string[]
+  models: string[]
+  completed_runs: number
+  running_runs: number
+  queued_runs: number
+  failed_runs: number
+  total_runs: number
+  progress_pct: number
+  latest_run_at?: string
 }
 
 export interface HanzodWorkerMetrics {
@@ -431,6 +536,11 @@ export interface HanzodWorkerState {
   busy: boolean
   busy_reason?: string | null
   gpu_util_pct?: number | null
+  gpu_weaving?: GpuWeavingState
+  active_models?: string[]
+  inflight_consumer_requests?: number
+  memory_available_gib?: number | null
+  memory_total_gib?: number | null
   when_idle_only: boolean
   targeted_only: boolean
   max_gpu_util_pct: number
