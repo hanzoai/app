@@ -393,13 +393,13 @@ export async function fetchTeamAiSnapshot(opts: {
 
   const run = (async (): Promise<TeamAiSnapshot> => {
     const [devicesRes, connectionsRes, accountsRes, billingRes] = await Promise.all([
-      readJsonOrNull<{ devices?: TeamDevice[]; machines?: TeamDevice[] }>(fetcher, `${base}/v1/devices?scope=team`, headers, opts.signal),
+      readJsonOrNull<{ devices?: TeamDevice[] }>(fetcher, `${base}/v1/devices?scope=team`, headers, opts.signal),
       readJsonOrNull<unknown>(fetcher, `${base}/v1/ai/connections`, headers, opts.signal),
       readJsonOrNull<unknown>(fetcher, `${base}/v1/devices/accounts?scope=team`, headers, opts.signal),
       readJsonOrNull<BillingLinkInfo>(fetcher, `${base}/v1/billing/link`, headers, opts.signal),
     ])
 
-    const rawDevices = devicesRes?.devices ?? devicesRes?.machines ?? []
+    const rawDevices = devicesRes?.devices ?? []
     const devices = Array.isArray(rawDevices) ? rawDevices.map(normalizeDevice) : []
     const deviceNames = new Map<string, string>()
     for (const d of devices) {

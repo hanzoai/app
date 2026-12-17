@@ -10,10 +10,10 @@ const ahead = (ms: number) => new Date(Date.now() + ms).toISOString()
 const row = (key: string, inputTokens: number, outputTokens: number, cacheTokens: number, costUsd: number) => ({ key, inputTokens, outputTokens, cacheTokens, costUsd })
 
 export const MACHINES = [
-  { id: 'src_mac', kind: 'desktop', origin: 'linked', name: "Zed's MacBook Pro", os: 'darwin', arch: 'arm64', version: '1.8.4', state: 'online', last_seen: ago(20_000), linked_at: ago(9 * 86_400_000), providers: [] },
-  { id: 'src_studio', kind: 'desktop', origin: 'linked', name: 'Studio Mac', os: 'darwin', arch: 'arm64', version: '1.8.4', state: 'offline', last_seen: ago(3 * 3_600_000), linked_at: ago(12 * 86_400_000), providers: [] },
-  { id: 'src_chrome', kind: 'browser', origin: 'linked', name: 'Chrome on Studio', os: 'Chrome 142', version: '1.8.4', state: 'online', last_seen: ago(40_000), linked_at: ago(20 * 86_400_000), providers: [] },
-  { id: 'src_old', kind: 'desktop', origin: 'linked', name: 'Old Laptop', os: 'linux', version: '1.7.0', state: 'revoked', last_seen: ago(30 * 86_400_000), linked_at: ago(60 * 86_400_000), providers: [] },
+  { id: 'src_mac', kind: 'desktop', name: "Zed's MacBook Pro", os: 'darwin', arch: 'arm64', version: '1.8.4', state: 'online', last_seen: ago(20_000), linked_at: ago(9 * 86_400_000), providers: [] },
+  { id: 'src_studio', kind: 'desktop', name: 'Studio Mac', os: 'darwin', arch: 'arm64', version: '1.8.4', state: 'offline', last_seen: ago(3 * 3_600_000), linked_at: ago(12 * 86_400_000), providers: [] },
+  { id: 'src_chrome', kind: 'browser', name: 'Chrome on Studio', os: 'Chrome 142', version: '1.8.4', state: 'online', last_seen: ago(40_000), linked_at: ago(20 * 86_400_000), providers: [] },
+  { id: 'src_old', kind: 'desktop', name: 'Old Laptop', os: 'linux', version: '1.7.0', state: 'revoked', last_seen: ago(30 * 86_400_000), linked_at: ago(60 * 86_400_000), providers: [] },
 ]
 
 export const ACCOUNTS = [

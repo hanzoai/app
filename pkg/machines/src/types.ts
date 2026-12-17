@@ -3,7 +3,8 @@
  * model (`@hanzodev/usage` schema.ts) plus the machine registry's own fields.
  */
 
-export type MachineKind = 'desktop' | 'browser' | 'node' | 'cloud_compute' | 'gpu' | 'byo' | 'bot'
+/** The kinds `/v1/devices` links: a person's endpoints, and `node`, the org's fleet. */
+export type MachineKind = 'desktop' | 'mobile' | 'tablet' | 'browser' | 'cli' | 'node'
 export type MachineState = 'online' | 'offline' | 'revoked'
 export type AccountKind = 'login' | 'key' | 'local_ai'
 export type ShareScope = 'private' | 'devices' | 'team' | 'org'
@@ -29,7 +30,6 @@ export interface ProviderState {
 export interface Machine {
   id: string
   kind: MachineKind
-  origin?: 'linked' | 'cloud' | 'byo'
   name: string
   os: string
   arch?: string
@@ -42,9 +42,10 @@ export interface Machine {
   share_scope?: ShareScope
   owned?: boolean
   owner_label?: string
+  /** Linked by the org's application identity: an org admin revokes it, never a member. */
+  fleet?: boolean
+  accelerator?: string
   providers: ProviderState[]
-  gpu?: string
-  region?: string
 }
 
 /** A login a machine detected, a local AI runtime, or a key held in Hanzo KMS: `GET /v1/devices/accounts`. */
