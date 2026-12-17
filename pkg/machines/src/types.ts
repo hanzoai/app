@@ -1,9 +1,9 @@
 /**
- * The shapes of `/v1/machines` and provider usage. Usage is Hanzo Dev's usage
+ * The shapes of `/v1/devices` and provider usage. Usage is Hanzo Dev's usage
  * model (`@hanzodev/usage` schema.ts) plus the machine registry's own fields.
  */
 
-export type MachineKind = 'desktop' | 'browser' | 'cloud_compute' | 'gpu' | 'byo' | 'bot'
+export type MachineKind = 'desktop' | 'browser' | 'node' | 'cloud_compute' | 'gpu' | 'byo' | 'bot'
 export type MachineState = 'online' | 'offline' | 'revoked'
 export type AccountKind = 'login' | 'key' | 'local_ai'
 export type ShareScope = 'private' | 'devices' | 'team' | 'org'
@@ -47,7 +47,7 @@ export interface Machine {
   region?: string
 }
 
-/** A login a machine detected, a local AI runtime, or a key held in Hanzo KMS: `GET /v1/machines/accounts`. */
+/** A login a machine detected, a local AI runtime, or a key held in Hanzo KMS: `GET /v1/devices/accounts`. */
 export interface Account {
   id: string
   provider: string

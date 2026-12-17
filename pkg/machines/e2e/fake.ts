@@ -1,4 +1,4 @@
-// A fake /v1/machines for the browser tests: nothing reaches Hanzo.
+// A fake /v1/devices for the browser tests: nothing reaches Hanzo.
 import type { Page } from '@playwright/test'
 
 export const SHOTS = process.env.E2E_SHOTS ?? 'test-results/shots'
@@ -55,10 +55,10 @@ export interface Fake {
 
 export const fresh = (over: Partial<Fake> = {}): Fake => ({ calls: [], machines: MACHINES, accounts: ACCOUNTS, fail: false, ...over })
 
-/** Holds an IAM token in the page and answers /v1/machines* from `fake`. */
+/** Holds an IAM token in the page and answers /v1/devices* from `fake`. */
 export async function arrange(page: Page, fake: Fake, token = 'iam-token') {
   await page.addInitScript((t) => t && localStorage.setItem('token', t), token)
-  await page.route('**/v1/machines**', async (route) => {
+  await page.route('**/v1/devices**', async (route) => {
     const req = route.request()
     const url = new URL(req.url())
     fake.calls.push({ method: req.method(), url })
@@ -68,12 +68,12 @@ export async function arrange(page: Page, fake: Fake, token = 'iam-token') {
       fake.machines = fake.machines.map((m) => ((m as { id: string }).id === id ? { ...(m as object), state: 'revoked' } : m))
       return route.fulfill({ status: 204 })
     }
-    if (url.pathname === '/v1/machines/usage') {
+    if (url.pathname === '/v1/devices/usage') {
       const populated = fake.machines.length > 0
       return route.fulfill({ json: populated ? USAGE[url.searchParams.get('by')!] : { rows: [], snapshots: [] } })
     }
-    if (url.pathname === '/v1/machines/accounts') return route.fulfill({ json: { accounts: fake.accounts } })
-    return route.fulfill({ json: { machines: fake.machines } })
+    if (url.pathname === '/v1/devices/accounts') return route.fulfill({ json: { accounts: fake.accounts } })
+    return route.fulfill({ json: { devices: fake.machines } })
   })
 }
 

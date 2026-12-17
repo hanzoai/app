@@ -306,7 +306,7 @@ function kindLabel(kind: Machine['kind'], t: ReturnType<typeof useI18n>['t']): s
   if (kind === 'browser') return t('Browser')
   if (kind === 'gpu') return t('GPU')
   if (kind === 'cloud_compute') return t('Cloud VM')
-  if (kind === 'byo') return t('Fleet node')
+  if (kind === 'node' || kind === 'byo') return t('Fleet node')
   return t('Machine')
 }
 
@@ -371,7 +371,7 @@ function MachineRow({ client, machine: m, used, now, onRevoked }: { client: Clie
     [client, m.id, onRevoked, shareScope],
   )
 
-  const revocable = m.state !== 'revoked' && m.origin !== 'cloud' && m.origin !== 'byo'
+  const revocable = m.state !== 'revoked' && m.owned !== false && m.origin !== 'cloud' && m.origin !== 'byo'
   const shareable = revocable && m.kind !== 'browser' && m.owned !== false
   const localModels = advertisedModels(m)
   const seen = m.state === 'online' ? t('online now') : m.last_seen ? t('last seen {when} ago', { when: ago(m.last_seen, now, t) }) : t('never seen')
