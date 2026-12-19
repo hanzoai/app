@@ -372,6 +372,7 @@ export function Science({
   return (
     <YStack
       data-slot="science-workbench"
+      minW={0}
       flex={1}
       minH={0}
       overflowY="auto"
@@ -384,7 +385,7 @@ export function Science({
       {/* Product Header & Active Transport Hierarchy */}
       <YStack gap="$2.5">
         <XStack items="flex-start" justify="space-between" flexWrap="wrap" gap="$3">
-          <XStack items="center" gap="$3" flex={1} minW={0}>
+          <XStack items="center" gap="$3" grow={1} shrink={1} flexBasis={320} minW={0}>
             <CatalogAppIcon id="science" size={40} framed decorative />
             <YStack gap={2} flex={1} minW={0}>
               <Text render="h1" fontSize="$6" fontWeight="600" color="$ink" data-slot="science-title">
@@ -396,7 +397,7 @@ export function Science({
             </YStack>
           </XStack>
 
-          <XStack items="center" gap="$2" flexWrap="wrap">
+          <XStack items="center" gap="$2" flexWrap="wrap" maxW="100%" minW={0}>
             <Button
               size="sm"
               variant="ghost"
@@ -441,7 +442,7 @@ export function Science({
           borderWidth={1}
           borderColor="$edge"
         >
-          <XStack items="center" gap="$2" flexWrap="wrap">
+          <XStack items="center" gap="$2" flexWrap="wrap" maxW="100%" minW={0}>
             <Text fontSize="$1" fontWeight="600" color="$ink">
               {t('Research workspace')}
             </Text>
@@ -450,10 +451,10 @@ export function Science({
             </Text>
           </XStack>
 
-          <XStack items="center" gap="$2" flexWrap="wrap">
-            <XStack px="$2" py={2} rounded="$2" bg="$hover" items="center" gap="$1">
+          <XStack items="center" gap="$2" flexWrap="wrap" maxW="100%" minW={0}>
+            <XStack px="$2" py={2} rounded="$2" bg="$hover" items="center" gap="$1" maxW="100%">
               <Cloud size={11} aria-hidden />
-              <Text fontSize="$1" fontFamily="$mono" color="$ink">
+              <Text fontSize="$1" fontFamily="$mono" color="$ink" minW={0} shrink={1}>
                 Cloud /v1/research ({activeOrgName}/{projectName})
               </Text>
             </XStack>
@@ -464,10 +465,11 @@ export function Science({
               bg={hanzod.mode === 'connected' ? '$raised' : '$hover'}
               items="center"
               gap="$1"
+              maxW="100%"
               data-slot="hanzod-transport-pill"
             >
               <Cpu size={11} aria-hidden />
-              <Text fontSize="$1" fontFamily="$mono" color="$ink">
+              <Text fontSize="$1" fontFamily="$mono" color="$ink" minW={0} shrink={1}>
                 {hanzod.mode === 'connected'
                   ? `hanzod (${hanzod.worker?.worker_id || hanzod.sandbox || 'local'})`
                   : hanzod.mode === 'reconnecting'
@@ -475,9 +477,9 @@ export function Science({
                     : 'hanzod (linked fleet)'}
               </Text>
             </XStack>
-            <XStack px="$2" py={2} rounded="$2" bg="$hover" items="center" gap="$1">
+            <XStack px="$2" py={2} rounded="$2" bg="$hover" items="center" gap="$1" maxW="100%">
               <Activity size={11} aria-hidden />
-              <Text fontSize="$1" fontFamily="$mono" color="$ink">
+              <Text fontSize="$1" fontFamily="$mono" color="$ink" minW={0} shrink={1}>
                 hanzoai/tasks (gpu-jobs)
               </Text>
             </XStack>
