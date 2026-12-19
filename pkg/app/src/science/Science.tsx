@@ -10,6 +10,7 @@ import {
   Cpu,
   FlaskConical,
   Globe,
+  Radio,
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react'
@@ -28,11 +29,13 @@ import {
   canProbeLocalHanzod,
   listActiveCloudLeases,
   listBenchmarks,
+  listExpectedRuns,
   listExperiments,
   listLinkedMachines,
   listOpportunities,
   listRuns,
   listSchedules,
+  listSciencePrograms,
   listStudies,
   listWorkflowActivities,
   probeHanzodState,
@@ -54,6 +57,7 @@ import {
   servingPoints,
   type BenchmarkRecord,
   type CloudLeaseInfo,
+  type ExpectedRunsSummary,
   type ExperimentRecord,
   type HanzodConnectionSnapshot,
   type HanzodWorkerState,
@@ -62,6 +66,7 @@ import {
   type ResearchSummaryData,
   type RunRecord,
   type ScheduleRecord,
+  type ScienceProgramsState,
   type ScienceTab,
   type StudyRecord,
   type WorkflowActivity,
@@ -78,6 +83,21 @@ const COMPLETE_READS: Record<ScienceTab, readonly ScienceRead[]> = {
   schedules: ['Schedules', 'Machines'],
   evolution: ['Studies', 'Benchmarks', 'Experiments', 'Runs'],
 }
+
+const EMPTY_EXPECTED_RUNS: ExpectedRunsSummary = {
+  total: 0,
+  complete: 0,
+  missing: 0,
+  unresolved: 0,
+  data: [],
+}
+
+const EMPTY_PROGRAMS: ScienceProgramsState = {
+  available: false,
+  programs: [],
+}
+
+const LIVE_WATCH_INTERVAL_MS = 10_000
 
 const EMPTY_SUMMARY: ResearchSummaryData = {
   activeRuns: 0,
@@ -160,6 +180,9 @@ export function Science({
   const [studies, setStudies] = useState<StudyRecord[]>([])
   const [benchmarks, setBenchmarks] = useState<BenchmarkRecord[]>([])
   const [runs, setRuns] = useState<RunRecord[]>([])
+  const [expectedRuns, setExpectedRuns] = useState<ExpectedRunsSummary>(EMPTY_EXPECTED_RUNS)
+  const [sciencePrograms, setSciencePrograms] = useState<ScienceProgramsState>(EMPTY_PROGRAMS)
+  const [liveWatch, setLiveWatch] = useState(true)
   const [experiments, setExperiments] = useState<ExperimentRecord[]>([])
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>([])
   const [leases, setLeases] = useState<CloudLeaseInfo[]>([])
@@ -243,13 +266,15 @@ export function Science({
         })
       try {
         const localWorker = await checkHanzodOnly(ctl.signal)
-        const [stRows, bmRows, expRows, actRows, schRows, leaseRows] = await Promise.all([
+        const [stRows, bmRows, expRows, actRows, schRows, leaseRows, expectedSummary, programsState] = await Promise.all([
           load('Studies', listStudies(undefined, ctl.signal)),
           load('Benchmarks', listBenchmarks(undefined, ctl.signal)),
           load('Experiments', listExperiments({ includeHistoricalRetracted: true, signal: ctl.signal })),
           load('Activity', listWorkflowActivities('gpu-jobs', 50, ctl.signal)),
           load('Schedules', listSchedules('gpu-jobs', ctl.signal)),
           load('Leases', listActiveCloudLeases(['default'], ctl.signal)),
+          listExpectedRuns(undefined, ctl.signal).catch(() => EMPTY_EXPECTED_RUNS),
+          listSciencePrograms(ctl.signal).catch(() => EMPTY_PROGRAMS),
         ])
 
         const [runRows, machineRows] = await Promise.all([
@@ -257,6 +282,7 @@ export function Science({
             includeLocalHanzod: Boolean(localWorker),
             requireCloud: !isDesktop,
             localOrigin: resolveLocalHanzodOrigin(),
+            maxPages: 10,
             signal: ctl.signal,
           })),
           load('Machines', listLinkedMachines({
@@ -293,6 +319,8 @@ export function Science({
         setBenchmarks(bmRows)
         setExperiments(expRows)
         setRuns(runRows)
+        setExpectedRuns(expectedSummary)
+        setSciencePrograms(programsState)
         setLeases(leaseRows)
         setMachines(machineRows)
         setActivities(actRows)
@@ -321,6 +349,15 @@ export function Science({
       pending?.abort()
     }
   }, [refreshAll])
+
+  // Optional 10s Live Watch background refresh (silent so tables never flash)
+  useEffect(() => {
+    if (!liveWatch) return
+    const timer = setInterval(() => {
+      void refreshAll(true)
+    }, LIVE_WATCH_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [liveWatch, refreshAll])
 
   // Automatic Desktop `hanzod` reconnect loop when `hanzod` restarts (preserves session & active view state)
   useEffect(() => {
@@ -450,6 +487,15 @@ export function Science({
             >
               <Globe size={14} aria-hidden />
               {t('Publish')}
+            </Button>
+            <Button
+              size="sm"
+              variant={liveWatch ? 'outline' : 'ghost'}
+              data-slot="science-live-watch-toggle"
+              onPress={() => setLiveWatch((v) => !v)}
+            >
+              <Radio size={14} aria-hidden />
+              {liveWatch ? t('Live Watch: 10s') : t('Live Watch: Off')}
             </Button>
             <Button
               size="sm"
@@ -685,6 +731,10 @@ export function Science({
           serving={serving}
           opportunities={opportunities}
           machines={machines}
+          runs={runs}
+          studies={studies}
+          expectedRuns={expectedRuns}
+          sciencePrograms={sciencePrograms}
           onNavigateTab={navigateTab}
           onInspectExperiment={(exp) => {
             setInspectExp(exp)
