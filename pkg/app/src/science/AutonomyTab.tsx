@@ -21,7 +21,6 @@ import {
   describeWorkflowActivity,
   dispatchResearchActivities,
   filePreregistration,
-  subscribeWorkflowEvents,
 } from './api'
 import {
   classifyVerdict,
@@ -47,7 +46,11 @@ export function AutonomyTab({
   onClearPrefill,
   onActivityUpdated,
   onPreregistered,
+  events,
+  sseState,
 }: {
+  events: readonly WorkflowSseEvent[]
+  sseState: import('./updates').StreamState
   opportunities: readonly OpportunityItem[]
   experiments: readonly ExperimentRecord[]
   machines: readonly LinkedMachine[]
@@ -87,10 +90,6 @@ export function AutonomyTab({
   const [notice, setNotice] = useState<string | null>(null)
   const [filedRecords, setFiledRecords] = useState<EvidenceRecord[]>([])
 
-  // Live SSE Event Stream state (`/v1/workflow/events`)
-  const [sseState, setSseState] = useState<'connected' | 'reconnecting' | 'unsupported'>('reconnecting')
-  const [events, setEvents] = useState<WorkflowSseEvent[]>([])
-
   useEffect(() => {
     if (prefillOpportunity) {
       setStudy(prefillOpportunity.domain || 'general')
@@ -101,23 +100,6 @@ export function AutonomyTab({
       onClearPrefill?.()
     }
   }, [prefillOpportunity, onClearPrefill])
-
-  useEffect(() => {
-    const ctl = new AbortController()
-    void subscribeWorkflowEvents({
-      signal: ctl.signal,
-      onConnectionChange: (st) => setSseState(st),
-      onEvent: (ev) => {
-        setEvents((prev) => [ev, ...prev].slice(0, 25))
-        if (ev.activityId) {
-          void describeWorkflowActivity(ev.activityId, ev.runId)
-            .then((snap) => onActivityUpdated(snap))
-            .catch(() => {})
-        }
-      },
-    })
-    return () => ctl.abort()
-  }, [onActivityUpdated])
 
   const loadOpportunity = (op: OpportunityItem) => {
     setStudy(op.domain || 'general')
@@ -582,7 +564,9 @@ export function AutonomyTab({
                 {sseState === 'connected'
                   ? 'SSE /v1/workflow/events live'
                   : sseState === 'unsupported'
-                    ? 'Activity poll mode'
+                    ? 'Refresh manually'
+                    : sseState === 'paused'
+                      ? 'Watch off'
                     : 'SSE reconnecting…'}
               </Text>
             </XStack>

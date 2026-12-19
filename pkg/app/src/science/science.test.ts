@@ -731,10 +731,15 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
       if (url === 'https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/schedules/sweep-evo' && method === 'DELETE') {
         return new Response(JSON.stringify({ status: 'deleted' }), { status: 200 })
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/events') {
+      if (url === 'https://api.hanzo.ai/v1/workflow/events?namespace=gpu-jobs&view=signals') {
         const ssePayload = [
+          ': keep-alive',
+          '',
           'event: activity.completed',
-          'data: {"kind":"activity.completed","namespace":"gpu-jobs","activityId":"job-sse-1","runId":"job-sse-1"}',
+          'data: {"kind":"activity.completed","namespace":"other","activityId":"foreign","runId":"other"}',
+          '',
+          'event: activity.completed',
+          'data: {"kind":"activity.completed","namespace":"gpu-jobs","workflow_id":"job-sse-1","run_id":"job-sse-1"}',
           '',
           '',
         ].join('\n')

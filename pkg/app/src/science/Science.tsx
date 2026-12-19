@@ -42,10 +42,12 @@ import {
   listSciencePrograms,
   listStudies,
   listWorkflowActivities,
+  subscribeWorkflowEvents,
   probeHanzodState,
   resolveLocalHanzodOrigin,
 } from './api'
 import { AutonomyTab } from './AutonomyTab'
+import { scienceUpdates, type StreamState } from './updates'
 import { EvolutionTab } from './EvolutionTab'
 import { MachinesTab } from './MachinesTab'
 import { BenchmarkPanel } from './BenchmarkPanel'
@@ -84,6 +86,7 @@ import {
   type ScienceTab,
   type StudyRecord,
   type WorkflowActivity,
+  type WorkflowSseEvent,
 } from './types'
 
 const EMPTY_EXPECTED_RUNS: ExpectedRunsSummary = {
@@ -98,8 +101,6 @@ const EMPTY_PROGRAMS: ScienceProgramsState = {
   available: false,
   programs: [],
 }
-
-const LIVE_WATCH_INTERVAL_MS = 10_000
 
 const EMPTY_SUMMARY: ResearchSummaryData = {
   activeRuns: 0,
@@ -259,6 +260,11 @@ export function Science({
   const [queueTime, setQueueTime] = useState<number | null>(null)
   const [queueStale, setQueueStale] = useState(false)
   const refreshController = useRef<AbortController | null>(null)
+  const resumeEvents = useRef<(() => void) | null>(null)
+  const [streamState, setStreamState] = useState<StreamState>('reconnecting')
+  const [workflowEvents, setWorkflowEvents] = useState<WorkflowSseEvent[]>([])
+  const localMode = useRef(hanzod.mode)
+  localMode.current = hanzod.mode
   const queueSeq = useRef(0)
   const refreshQueue = useCallback(async (signal: AbortSignal) => {
     const seq = ++queueSeq.current
@@ -368,6 +374,7 @@ export function Science({
           refreshController.current = null
           setInitialLoading(false)
           setRefreshing(false)
+          resumeEvents.current?.()
         }
       }
     },
@@ -382,75 +389,88 @@ export function Science({
     }
   }, [refreshAll])
 
-  // Ten-second ticks only refresh the visible operational data. A full
-  // snapshot reconciles metadata once a minute. Never overlap requests.
+  // One authenticated stream per Science view. Events invalidate reads only.
   useEffect(() => {
     if (!liveWatch) return
-    let tick = 0
+    const stream = new AbortController()
     let active: AbortController | undefined
-    const timer = setInterval(async () => {
-      if (document.hidden || refreshController.current) return
-      if (++tick % 6 === 0) {
-        void refreshAll(true)
-        return
-      }
-      if (!['overview', 'studies', 'schedules', 'machines'].includes(activeTab)) return
-      const ctl = new AbortController()
-      active = ctl
-      refreshController.current = ctl
-      const operationsOnly = activeTab === 'machines' || activeTab === 'schedules'
-      try {
-        const [freshRuns, expected] = await Promise.all([
-          operationsOnly ? undefined : listRuns({
-            includeLocalHanzod: hanzod.mode === 'connected',
-            localOrigin: resolveLocalHanzodOrigin(),
-            maxPages: 10,
-            requireCloud: true,
-            signal: ctl.signal,
-          }),
-          operationsOnly ? undefined : listExpectedRuns(undefined, ctl.signal).catch(() => null),
-          refreshQueue(ctl.signal),
-        ])
-        if (ctl.signal.aborted || operationsOnly) return
-        if (freshRuns) setRuns(freshRuns)
-        setExpectedRuns((previous) => expected ?? { ...previous, unavailable: true })
-        setError(null)
-      } catch (e) {
-        if (!ctl.signal.aborted) {
-          setExpectedRuns((previous) => ({ ...previous, unavailable: true }))
-          setError(e instanceof Error ? e.message : String(e))
-          ctl.abort()
+    const updates = scienceUpdates({
+      blocked: () => document.hidden || !!refreshController.current,
+      failed: (error) => setError(error instanceof Error ? error.message : String(error)),
+      refresh: async (scope) => {
+        if (scope === 'snapshot') return refreshAll(true)
+        const ctl = new AbortController()
+        active = ctl
+        refreshController.current = ctl
+        const operationsOnly = scope === 'queue'
+        try {
+          const [freshRuns, expected] = await Promise.all([
+            operationsOnly ? undefined : listRuns({
+              includeLocalHanzod: localMode.current === 'connected',
+              localOrigin: resolveLocalHanzodOrigin(),
+              maxPages: 10,
+              requireCloud: true,
+              signal: ctl.signal,
+            }),
+            operationsOnly ? undefined : listExpectedRuns(undefined, ctl.signal).catch(() => null),
+            refreshQueue(ctl.signal),
+          ])
+          if (ctl.signal.aborted || operationsOnly) return
+          if (freshRuns) setRuns(freshRuns)
+          setExpectedRuns((previous) => expected ?? { ...previous, unavailable: true })
+          setError(null)
+        } catch (e) {
+          if (!ctl.signal.aborted) {
+            setExpectedRuns((previous) => ({ ...previous, unavailable: true }))
+            setError(e instanceof Error ? e.message : String(e))
+            ctl.abort()
+          }
+        } finally {
+          if (refreshController.current === ctl) refreshController.current = null
+          active = undefined
         }
-      } finally {
-        if (refreshController.current === ctl) refreshController.current = null
-        active = undefined
-      }
-    }, LIVE_WATCH_INTERVAL_MS)
+      },
+    })
+    resumeEvents.current = updates.resume
+    const reconcile = () => {
+      if (!document.hidden) updates.change('snapshot')
+    }
+    document.addEventListener('visibilitychange', reconcile)
+    window.addEventListener('online', reconcile)
+    setStreamState('reconnecting')
+    void subscribeWorkflowEvents({
+      signal: stream.signal,
+      onConnectionChange: (state) => {
+        if (stream.signal.aborted) return
+        setStreamState(state)
+        // Covers changes that raced the initial read or a disconnect.
+        if (state === 'connected') updates.change('snapshot')
+      },
+      onEvent: (ev) => {
+        if (updates.event(ev)) setWorkflowEvents((prev) => [ev, ...prev].slice(0, 25))
+      },
+    })
     return () => {
-      clearInterval(timer)
+      stream.abort()
+      updates.close()
+      if (resumeEvents.current === updates.resume) resumeEvents.current = null
+      document.removeEventListener('visibilitychange', reconcile)
+      window.removeEventListener('online', reconcile)
       active?.abort()
       if (active && refreshController.current === active) refreshController.current = null
     }
-  }, [activeTab, liveWatch, hanzod.mode, refreshAll, refreshQueue])
+  }, [liveWatch, refreshAll, refreshQueue])
 
-  // Automatic Desktop `hanzod` reconnect loop when `hanzod` restarts (preserves session & active view state)
+  // Desktop readiness is an event. The online and visibility handlers above
+  // also reconcile after a reboot. Manual reconnect remains available offline.
   useEffect(() => {
-    if (hanzod.mode !== 'reconnecting') return
-    let cancelled = false
-    const delayMs = Math.min(10_000, 1500 * 2 ** Math.min(hanzod.reconnectAttempts, 3))
-    const timer = setTimeout(() => {
-      if (cancelled) return
-      void checkHanzodOnly().then((worker) => {
-        if (worker && !cancelled) {
-          void refreshAll(true)
-        }
-      })
-    }, delayMs)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
+    if (!liveWatch || hanzod.mode !== 'reconnecting') return
+    const ready = () => {
+      if (!document.hidden && !refreshController.current) void refreshAll(true)
     }
-  }, [hanzod.mode, hanzod.reconnectAttempts, checkHanzodOnly, refreshAll])
+    window.addEventListener('focus', ready)
+    return () => window.removeEventListener('focus', ready)
+  }, [liveWatch, hanzod.mode, refreshAll])
 
   const upsertActivity = useCallback((act: WorkflowActivity) => {
     setActivities((prev) => {
@@ -567,7 +587,7 @@ export function Science({
               onPress={() => setLiveWatch((v) => !v)}
             >
               <Radio size={14} aria-hidden />
-              {liveWatch ? t('Live Watch: 10s') : t('Live Watch: Off')}
+              {!liveWatch ? t('Watch off') : streamState === 'connected' ? t('Live events') : streamState === 'unsupported' ? t('Manual refresh') : t('Connecting…')}
             </Button>
             <Button
               size="sm"
@@ -625,7 +645,7 @@ export function Science({
                 {hanzod.mode === 'connected'
                   ? `hanzod (${hanzod.worker?.worker_id || hanzod.sandbox || 'local'})`
                   : hanzod.mode === 'reconnecting'
-                    ? 'hanzod (reconnecting…)'
+                    ? 'hanzod (offline)'
                     : 'hanzod (linked fleet)'}
               </Text>
             </XStack>
@@ -694,8 +714,8 @@ export function Science({
               <ShieldAlert size={15} aria-hidden />
             </XStack>
             <Text fontSize="$2" color="$ink" flex={1} minW={0}>
-              {t('Reconnecting to local hanzod')} ({hanzod.origin}, attempt #{Math.max(1, hanzod.reconnectAttempts)}) —{' '}
-              {t('Cloud /v1/research and hanzoai/tasks remain live and your session state is preserved.')}
+              {t('Local hanzod is offline')} ({hanzod.origin}).{' '}
+              {t('Your session is saved. Reconnect when the daemon is ready.')}
             </Text>
           </XStack>
           <Button
@@ -840,6 +860,8 @@ export function Science({
 
       {!initialLoading && activeTab === 'autonomy' ? (
         <AutonomyTab
+          sseState={liveWatch ? streamState : 'paused'}
+          events={workflowEvents}
           opportunities={opportunities}
           experiments={experiments}
           machines={machines}

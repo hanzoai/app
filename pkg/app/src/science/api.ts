@@ -2146,7 +2146,8 @@ export async function subscribeWorkflowEvents(options: {
   while (!options.signal.aborted) {
     try {
       const root = api().replace(/\/+$/, '')
-      const res = await fetch(`${root}/v1/workflow/events`, {
+      const params = new URLSearchParams({ namespace: targetNs, view: 'signals' })
+      const res = await fetch(`${root}/v1/workflow/events?${params}`, {
         method: 'GET',
         headers: {
           ...scienceHeaders({ accept: 'text/event-stream' }),
@@ -2155,15 +2156,21 @@ export async function subscribeWorkflowEvents(options: {
         signal: options.signal,
       })
 
-      if (res.status === 404 || res.status === 405 || res.status === 501) {
+      if (options.signal.aborted) {
+        await res.body?.cancel().catch(() => {})
+        return
+      }
+      if ([401, 403, 404, 405, 501].includes(res.status) || (res.ok && !/^text\/event-stream\b/i.test(res.headers.get('content-type') ?? ''))) {
+        await res.body?.cancel().catch(() => {})
         options.onConnectionChange?.('unsupported')
         return
       }
       if (!res.ok || !res.body) {
+        await res.body?.cancel().catch(() => {})
         throw new Error(`SSE HTTP ${res.status}`)
       }
 
-      attempt = 0
+      const connectedAt = Date.now()
       options.onConnectionChange?.('connected')
 
       const reader = res.body.getReader()
@@ -2172,50 +2179,63 @@ export async function subscribeWorkflowEvents(options: {
       let eventKind = ''
       let dataLines: string[] = []
 
-      while (!options.signal.aborted) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split(/\r?\n/)
-        buffer = lines.pop() ?? ''
-
-        for (const line of lines) {
-          if (line.startsWith(':')) continue
-          if (line === '') {
-            if (dataLines.length > 0) {
-              const rawTxt = dataLines.join('\n')
-              dataLines = []
-              try {
-                const evObj = asObj(JSON.parse(rawTxt))
-                const kind = asStr(evObj.kind, eventKind || 'workflow.event')
-                const evNs = asStr(evObj.namespace, targetNs)
-                const actId = asStr(evObj.workflow_id || evObj.activityId || evObj.id)
-                const runId = asStr(evObj.run_id || evObj.runId, actId)
-                const evData = asObj(evObj.data)
-                if (!targetNs || !evNs || evNs === targetNs) {
-                  options.onEvent({
-                    kind,
-                    namespace: evNs,
-                    activityId: actId,
-                    runId,
-                    timestamp: asStr(evObj.timestamp || evObj.time, new Date().toISOString()),
-                    deferCount: typeof evData.deferCount === 'number' ? evData.deferCount : undefined,
-                    raw: evObj,
-                  })
-                }
-              } catch {
-                // Ignore malformed SSE comment/heartbeat frames.
-              }
-            }
-            eventKind = ''
-            continue
+      let frameChars = 0
+      try {
+        while (!options.signal.aborted) {
+          const { value, done } = await reader.read()
+          if (done || options.signal.aborted) break
+          if (Date.now() - connectedAt > 30_000) attempt = 0
+          buffer += decoder.decode(value, { stream: true })
+          if (buffer.length > 1_048_576) {
+            throw new Error('Oversized workflow frame')
           }
-          if (line.startsWith('event:')) {
-            eventKind = line.slice(6).trim()
-          } else if (line.startsWith('data:')) {
-            dataLines.push(line.slice(5).trimStart())
+          const lines = buffer.split(/\r?\n/)
+          buffer = lines.pop() ?? ''
+
+          for (const line of lines) {
+            frameChars += line.length + 1
+            if (frameChars > 1_048_576) throw new Error('Oversized workflow frame')
+            if (line.startsWith(':')) continue
+            if (line === '') {
+              frameChars = 0
+              if (dataLines.length > 0) {
+                const rawTxt = dataLines.join('\n')
+                dataLines = []
+                try {
+                  const evObj = asObj(JSON.parse(rawTxt))
+                  const kind = asStr(evObj.kind, eventKind || 'workflow.event')
+                  const evNs = asStr(evObj.namespace, '')
+                  const actId = asStr(evObj.workflow_id || evObj.activityId || evObj.id)
+                  const runId = asStr(evObj.run_id || evObj.runId, actId)
+                  const evData = asObj(evObj.data)
+                  if (!options.signal.aborted && (!targetNs || evNs === targetNs)) {
+                    options.onEvent({
+                      kind,
+                      namespace: evNs,
+                      activityId: actId,
+                      runId,
+                      timestamp: asStr(evObj.at || evObj.timestamp || evObj.time, new Date().toISOString()),
+                      deferCount: typeof evData.deferCount === 'number' ? evData.deferCount : undefined,
+                      raw: evObj,
+                    })
+                  }
+                } catch {
+                  // Ignore malformed SSE comment/heartbeat frames.
+                }
+              }
+              eventKind = ''
+              continue
+            }
+            if (line.startsWith('event:')) {
+              eventKind = line.slice(6).trim()
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trimStart())
+            }
           }
         }
+      } finally {
+        await reader.cancel().catch(() => {})
+        reader.releaseLock()
       }
     } catch {
       if (options.signal.aborted) return
@@ -2225,7 +2245,15 @@ export async function subscribeWorkflowEvents(options: {
     attempt += 1
     options.onConnectionChange?.('reconnecting')
     const backoffMs = Math.min(12_000, 350 * 2 ** Math.min(attempt, 5))
-    await sleep(backoffMs)
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer)
+        options.signal.removeEventListener('abort', finish)
+        resolve()
+      }
+      const timer = setTimeout(finish, backoffMs)
+      options.signal.addEventListener('abort', finish, { once: true })
+    })
   }
 }
 

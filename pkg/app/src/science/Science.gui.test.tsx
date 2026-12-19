@@ -545,7 +545,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     expect(gates?.textContent).toContain('Held-out factual recall')
   })
 
-  test('renders Live Watch 10s toggle, /v1/science/programs, agent activity, Expected Runs, and Live Runs Explorer', async () => {
+  test('renders Live Watch SSE toggle, /v1/science/programs, agent activity, Expected Runs, and Live Runs Explorer', async () => {
     let offline = false
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -625,7 +625,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: false }))
     await new Promise((r) => setTimeout(r, 150))
 
-    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live Watch: 10s')
+    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toMatch(/Live events|Manual refresh|Connecting…/)
     expect(document.querySelector('[data-slot="science-programs-panel"]')?.textContent).toContain('Core Research Program')
     expect(document.querySelector('[data-slot="science-shootout-leaderboard"]')?.textContent).toContain('scientist-a/model-v1')
     expect(document.querySelector('[data-slot="science-expected-runs"]')?.textContent).toContain('expected-gate-run-01')
@@ -655,6 +655,6 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     }, { timeout: 3600 })
     ;(document.querySelector('[data-slot="science-live-watch-toggle"]') as HTMLElement).click()
     await new Promise((r) => setTimeout(r, 60))
-    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Off')
+    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Watch off')
   })
 })
