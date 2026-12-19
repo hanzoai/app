@@ -571,7 +571,7 @@ export function MachinesTab({
         {deviceJob ? (
           <YStack gap="$2">
             <Text fontSize="$2" color="$soft">
-              {t('Run once on one linked host at P3 priority. Host policy and resource limits apply. Never include credentials in commands.')}
+              {t('This queues a P3 command in the selected host’s workspace. The operator must enable workspace execution. Never include credentials in commands.')}
             </Text>
             <XStack gap="$2" flexWrap="wrap">
               <YStack gap="$1" width={130}>
@@ -584,6 +584,11 @@ export function MachinesTab({
               </YStack>
             </XStack>
           </YStack>
+        ) : null}
+        {deviceJob ? (
+          <Text fontSize="$1" color="$quiet">
+            {t('For a result in Science, print a line beginning with HANZO_RESULT: followed by a JSON object up to 4 KiB.')}
+          </Text>
         ) : null}
         <Input
           data-slot="dispatch-command-input"
