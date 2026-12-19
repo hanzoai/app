@@ -354,6 +354,8 @@ export function Science({
   useEffect(() => {
     if (!liveWatch) return
     const timer = setInterval(() => {
+      // A tick never aborts a read still in flight, so a slow phone finishes its load.
+      if (activeRefresh.current) return
       void refreshAll(true)
     }, LIVE_WATCH_INTERVAL_MS)
     return () => clearInterval(timer)
