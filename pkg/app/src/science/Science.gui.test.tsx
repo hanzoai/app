@@ -544,4 +544,34 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     expect(gates?.textContent).toContain('0/2 qualified')
     expect(gates?.textContent).toContain('Held-out factual recall')
   })
+
+  test.each([
+    ['/science', '/v1/research/runs', 'science-overview', 'Runs'],
+    ['/science/studies', '/v1/research/studies', 'science-studies', 'Studies'],
+    ['/science/serving', '/v1/research/experiments', 'science-serving', 'Experiments'],
+  ])('shows a retryable failure instead of an empty %s dashboard', async (path, source, panel, label) => {
+    state.path = path
+    let available = false
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (!available && String(input).includes(source)) {
+        return new Response('{}', { status: 401 })
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    }) as typeof fetch
+
+    at = await mount()
+    await at.draw(createElement(Science, { desktopHint: false }))
+    const notice = () => document.querySelector('[data-slot="science-read-error"]')
+    const content = () => document.querySelector(`[data-slot="${panel}"]`)
+    await vi.waitFor(() => expect(notice()?.textContent).toContain(label))
+    expect(content()).toBeNull()
+
+    available = true
+    await tap(notice()!.querySelector('button')!)
+    await vi.waitFor(() => {
+      expect(notice()).toBeNull()
+      expect(content()).not.toBeNull()
+    })
+  })
+
 })

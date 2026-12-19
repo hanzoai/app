@@ -530,6 +530,7 @@ export async function listRuns(
     completion?: string
     project?: string
     includeLocalHanzod?: boolean
+    requireCloud?: boolean
     localOrigin?: string
     signal?: AbortSignal
   } = {},
@@ -543,7 +544,10 @@ export async function listRuns(
         project: params.project,
       },
       params.signal,
-    ).catch(() => [] as unknown[]),
+    ).catch((error: unknown) => {
+      if (params.requireCloud) throw error
+      return [] as unknown[]
+    }),
     params.includeLocalHanzod ? listLocalHanzodRuns(params.localOrigin) : Promise.resolve([]),
   ])
 

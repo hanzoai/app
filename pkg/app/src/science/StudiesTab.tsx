@@ -372,7 +372,7 @@ export function StudiesTab({
         </XStack>
 
         <XStack gap="$2" flexWrap="wrap" items="center">
-          <YStack flex={1} minW={180}>
+          <YStack flex={1} minW={0} flexBasis="100%" $md={{ flexBasis: 180 }}>
             <Input
               data-slot="compare-input-a"
               placeholder={t('Baseline run ID (a)')}
@@ -380,7 +380,7 @@ export function StudiesTab({
               onChangeText={setRunA}
             />
           </YStack>
-          <YStack flex={1} minW={180}>
+          <YStack flex={1} minW={0} flexBasis="100%" $md={{ flexBasis: 180 }}>
             <Input
               data-slot="compare-input-b"
               placeholder={t('Candidate run ID (b)')}
@@ -677,8 +677,8 @@ export function StudiesTab({
                     gap="$2"
                   >
                     <XStack items="center" justify="space-between" flexWrap="wrap" gap="$2">
-                      <XStack items="center" gap="$2">
-                        <Text fontSize="$2" fontWeight="600" color="$ink">
+                      <XStack items="center" gap="$2" flexWrap="wrap" minW={0} maxW="100%">
+                        <Text fontSize="$2" fontWeight="600" color="$ink" minW={0} maxW="100%" $platform-web={{ overflowWrap: 'anywhere' }}>
                           {run.id}
                         </Text>
                         <XStack px="$2" py={2} rounded="$2" bg="$hover">
@@ -694,7 +694,7 @@ export function StudiesTab({
                           </XStack>
                         ) : null}
                       </XStack>
-                      <XStack gap="$1.5">
+                      <XStack gap="$1.5" flexWrap="wrap" maxW="100%">
                         <Button size="sm" variant="ghost" onPress={() => setRunA(run.id)}>
                           {runA === run.id ? t('Baseline (A) ✓') : t('Set Baseline (A)')}
                         </Button>
