@@ -70,8 +70,8 @@ import {
 type ScienceRead = 'Studies' | 'Benchmarks' | 'Experiments' | 'Runs' | 'Activity' | 'Schedules' | 'Leases' | 'Machines' | 'Opportunities'
 
 const COMPLETE_READS: Record<ScienceTab, readonly ScienceRead[]> = {
-  overview: ['Studies', 'Benchmarks', 'Experiments', 'Runs', 'Activity', 'Machines'],
-  studies: ['Studies', 'Benchmarks', 'Experiments', 'Runs'],
+  overview: ['Studies', 'Benchmarks', 'Experiments', 'Runs'],
+  studies: [],
   serving: ['Experiments'],
   autonomy: ['Experiments', 'Activity', 'Machines', 'Opportunities'],
   machines: ['Activity', 'Leases', 'Machines'],
@@ -677,6 +677,8 @@ export function Science({
       {tabReady && activeTab === 'overview' ? (
         <OverviewTab
           summary={summary}
+          activityUnavailable={failedReads.includes('Activity')}
+          machinesUnavailable={failedReads.includes('Machines')}
           experiments={experiments}
           serving={serving}
           opportunities={opportunities}
@@ -699,6 +701,12 @@ export function Science({
           benchmarks={benchmarks}
           runs={runs}
           allExperiments={experiments}
+          unavailable={{
+            studies: failedReads.includes('Studies'),
+            benchmarks: failedReads.includes('Benchmarks'),
+            experiments: failedReads.includes('Experiments'),
+            runs: failedReads.includes('Runs'),
+          }}
           initialSelectedExperiment={inspectExp}
           onClearInitialExperiment={() => setInspectExp(null)}
         />

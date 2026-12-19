@@ -547,7 +547,6 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
 
   test.each([
     ['/science', '/v1/research/runs', 'science-overview', 'Runs'],
-    ['/science/studies', '/v1/research/studies', 'science-studies', 'Studies'],
     ['/science/serving', '/v1/research/experiments', 'science-serving', 'Experiments'],
   ])('shows a retryable failure instead of an empty %s dashboard', async (path, source, panel, label) => {
     state.path = path
@@ -572,6 +571,24 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
       expect(notice()).toBeNull()
       expect(content()).not.toBeNull()
     })
+  })
+
+  test('keeps successful runs visible when a different Studies source fails', async () => {
+    state.path = '/science/studies'
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/v1/research/experiments')) return new Response('{}', { status: 403 })
+      return new Response(JSON.stringify({
+        data: url.includes('/v1/research/runs') ? [{ id: 'available-run', completion: 'complete' }] : [],
+      }), { status: 200 })
+    }) as typeof fetch
+
+    at = await mount()
+    await at.draw(createElement(Science, { desktopHint: false }))
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="studies-source-unavailable"]')).not.toBeNull())
+    await tap(document.querySelector('[data-slot="studies-sub-runs"]')!)
+    expect(document.querySelector('[data-slot="run-item-available-run"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="studies-source-unavailable"]')).toBeNull()
   })
 
 })

@@ -35,6 +35,8 @@ import {
 
 export function OverviewTab({
   summary,
+  activityUnavailable,
+  machinesUnavailable,
   experiments,
   serving,
   opportunities,
@@ -44,6 +46,8 @@ export function OverviewTab({
   onLaunchOpportunity,
 }: {
   summary: ResearchSummaryData
+  activityUnavailable?: boolean
+  machinesUnavailable?: boolean
   experiments: readonly ExperimentRecord[]
   serving: readonly ServingPoint[]
   opportunities: readonly OpportunityItem[]
@@ -127,9 +131,9 @@ export function OverviewTab({
             </Text>
             <Text fontSize="$1" color="$soft">
               {t('{online} online nodes · {gpus} GPUs · {active} active decentralized training & evaluation runs', {
-                online: summary.onlineMachines,
-                gpus: summary.totalGpus,
-                active: summary.activeRuns,
+                online: machinesUnavailable ? '—' : summary.onlineMachines,
+                gpus: machinesUnavailable ? '—' : summary.totalGpus,
+                active: activityUnavailable ? '—' : summary.activeRuns,
               })}
             </Text>
           </YStack>
@@ -147,7 +151,7 @@ export function OverviewTab({
         {metricCard(
           'metric-active-runs',
           t('Active runs'),
-          summary.activeRuns,
+          activityUnavailable ? '—' : summary.activeRuns,
           `${summary.totalRuns} recorded runs · ${summary.totalStudies} studies`,
           <Activity size={14} aria-hidden />,
           () => onNavigateTab('autonomy'),
@@ -188,7 +192,9 @@ export function OverviewTab({
           'metric-compute-fleet',
           t('Compute & GPUs'),
           `$${summary.totalCostUsd.toFixed(2)}`,
-          `${summary.onlineMachines}/${machines.length} machines online · ${summary.totalGpus} GPUs · ${summary.totalGpuHours}h`,
+          machinesUnavailable
+            ? t('Machine status unavailable')
+            : `${summary.onlineMachines}/${machines.length} machines online · ${summary.totalGpus} GPUs · ${summary.totalGpuHours}h`,
           <Cpu size={14} aria-hidden />,
           () => onNavigateTab('machines'),
         )}
@@ -207,12 +213,12 @@ export function OverviewTab({
       </XStack>
 
       {/* Executive Research Briefing: 2x2 KPIs, Before/After Bars, Ledger Table & Release Gates */}
-      <ResearchBriefingPanels
+      {!machinesUnavailable ? <ResearchBriefingPanels
         summary={summary}
         experiments={experiments}
         onNavigateTab={onNavigateTab}
         onInspectExperiment={onInspectExperiment}
-      />
+      /> : null}
 
       {/* Quick-Jump Actions */}
       <XStack
