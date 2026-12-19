@@ -329,7 +329,7 @@ export function StudiesTab({
         <XStack gap="$1.5" flexWrap="wrap">
           {pillButton(
             section === 'experiments',
-            `${t('Experiments')} (${filteredExperiments.length}/${allExperiments.length})`,
+            unavailable.experiments ? t('Experiments') : `${t('Experiments')} (${filteredExperiments.length}/${allExperiments.length})`,
             () => setSection('experiments'),
             'studies-sub-experiments',
           )}
