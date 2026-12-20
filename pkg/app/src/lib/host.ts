@@ -159,7 +159,7 @@ export const cyber = (at?: string): string => {
   return !clean || clean === 'overview' ? CYBER : `${CYBER}/${clean}`
 }
 
-export const SCIENCE_SUBROUTES = ['overview', 'studies', 'serving', 'autonomy', 'machines', 'schedules', 'evolution'] as const
+export const SCIENCE_SUBROUTES = ['overview', 'studies', 'models', 'serving', 'autonomy', 'machines', 'schedules', 'evolution'] as const
 export type ScienceSubroute = (typeof SCIENCE_SUBROUTES)[number]
 
 /** Science at `/science` (`overview`) or `/science/<tab>`. */

@@ -422,13 +422,14 @@ export async function listLocalHanzodRuns(origin = resolveLocalHanzodOrigin()): 
         benchmark: asStr(r.benchmark),
         split: asStr(r.split, 'test'),
         system: asStr(r.system, 'hanzod-local'),
+        version: asStr(r.version),
         commit: asStr(r.commit_sha || r.commit),
         questions: typeof r.questions === 'number' ? r.questions : null,
         answered: typeof r.answered === 'number' ? r.answered : null,
         completion: asStr(r.completion, asStr(r.status)),
         when: asStr(r.started_at || r.when),
         ended: asStr(r.ended_at || r.ended),
-        measures: asArr(r.measures).map((m) => {
+        measures: asArr(r.measures).filter(m => Number.isFinite(asNum(asObj(m).value, NaN))).map((m) => {
           const mo = asObj(m)
           return {
             category: asStr(mo.category, 'all'),
@@ -592,7 +593,7 @@ export async function listRuns(
       ended: asStr(r.ended),
       by: asStr(r.by),
       completion: asStr(r.completion, 'unknown'),
-      measures: asArr(r.measures).map((m): MeasurePoint => {
+      measures: asArr(r.measures).filter(m => Number.isFinite(asNum(asObj(m).value, NaN))).map((m): MeasurePoint => {
         const mo = asObj(m)
         return {
           category: asStr(mo.category),

@@ -3,12 +3,13 @@
  * canonical JSON helpers for Hanzo Science (`/science`).
  */
 
-export const SCIENCE_TABS = ['overview', 'studies', 'serving', 'autonomy', 'machines', 'schedules', 'evolution'] as const
+export const SCIENCE_TABS = ['overview', 'studies', 'models', 'serving', 'autonomy', 'machines', 'schedules', 'evolution'] as const
 export type ScienceTab = (typeof SCIENCE_TABS)[number]
 
 export const SCIENCE_TAB_LABELS: Readonly<Record<ScienceTab, string>> = {
   overview: 'Overview',
   studies: 'Studies',
+  models: 'Models',
   serving: 'Serving',
   autonomy: 'Autonomy',
   machines: 'Machines',

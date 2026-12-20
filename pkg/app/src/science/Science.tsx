@@ -46,6 +46,7 @@ import { EvolutionTab } from './EvolutionTab'
 import { MachinesTab } from './MachinesTab'
 import { OverviewTab } from './OverviewTab'
 import { SchedulesTab } from './SchedulesTab'
+import { ModelsTab } from './ModelsTab'
 import { ServingTab } from './ServingTab'
 import { StudiesTab } from './StudiesTab'
 import {
@@ -77,6 +78,7 @@ type ScienceRead = 'Studies' | 'Benchmarks' | 'Experiments' | 'Runs' | 'Activity
 const COMPLETE_READS: Record<ScienceTab, readonly ScienceRead[]> = {
   overview: ['Studies', 'Benchmarks', 'Experiments', 'Runs'],
   studies: [],
+  models: ['Runs'],
   serving: ['Experiments'],
   autonomy: ['Experiments', 'Activity', 'Machines', 'Opportunities'],
   machines: ['Activity', 'Leases', 'Machines'],
@@ -456,6 +458,8 @@ export function Science({
         return undefined
       case 'studies':
         return experiments.length || studies.length || undefined
+      case 'models':
+        return undefined
       case 'serving':
         return serving.length || undefined
       case 'autonomy':
@@ -753,6 +757,7 @@ export function Science({
         />
       ) : null}
 
+      {tabReady && activeTab === 'models' ? <ModelsTab runs={runs} /> : null}
       {tabReady && activeTab === 'serving' ? <ServingTab points={serving} /> : null}
 
       {tabReady && activeTab === 'autonomy' ? (

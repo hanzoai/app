@@ -75,12 +75,14 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
 
   test('registers /science and all 7 sub-routes (including /science/evolution/:appId) cleanly across Web & Desktop', () => {
     expect(SCIENCE).toBe('/science')
-    expect(SCIENCE_TABS).toEqual(['overview', 'studies', 'serving', 'autonomy', 'machines', 'schedules', 'evolution'])
+    expect(SCIENCE_TABS).toEqual(['overview', 'studies', 'models', 'serving', 'autonomy', 'machines', 'schedules', 'evolution'])
     expect(wordmark('research')).toBe('Science')
 
     expect(science()).toBe('/science')
     expect(science('overview')).toBe('/science')
     expect(science('studies')).toBe('/science/studies')
+    expect(place('/science/models')).toEqual({ mode: 'research', tab: 'models' })
+    expect(parseScienceTab('/science/models')).toBe('models')
     expect(science('serving')).toBe('/science/serving')
     expect(science('autonomy')).toBe('/science/autonomy')
     expect(science('machines')).toBe('/science/machines')
@@ -121,6 +123,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     expect(nav[0]?.links.slice(1).map((l) => l.label)).toEqual([
       'Overview',
       'Studies',
+      'Models',
       'Serving',
       'Autonomy',
       'Machines',
