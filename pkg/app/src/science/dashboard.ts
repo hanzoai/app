@@ -58,7 +58,7 @@ export function parseScreen(value: unknown): Screen {
       if (targets !== undefined) {
         if (kind !== 'radar' || !targets || typeof targets !== 'object' || Array.isArray(targets)
           || Object.keys(targets).length > 100 || Object.entries(targets).some(([k, v]) =>
-            !/^[a-z0-9]{1,100}$/.test(k) || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100)) {
+            !/^(?:[a-z0-9]{1,100}|[a-z][a-z0-9_-]{0,31}(?:\.[a-z][a-z0-9_-]{0,31}){0,3})$/.test(k) || typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100)) {
           throw Error('Invalid benchmark targets')
         }
       }
@@ -83,6 +83,6 @@ export const instructions = [
   'Use nonempty names and titles. Each string at most 100 characters. Use wide for full width.',
   'Filter is one case-insensitive literal substring, empty for all. Use system, agent ID or benchmark for run panels, queue or status for activity, schedule ID for schedules.',
   'Graph panels may set focus to one of ' + kinds.join(', ') + '. Set product only on explicit request to group all loaded projects under a view-only product label.',
-  'Radar panels may also have targets, an object mapping lowercase alphanumeric benchmark IDs with punctuation removed to numeric percentages 0–100. Preserve these unless asked.',
+  'Radar panels may also have targets, an object mapping hierarchical dimension slugs such as science.physics or normalized benchmark IDs to numeric percentages 0–100. Preserve these unless asked.',
   'Use integer limit 1–50 for list rows. Radar uses all matching runs. No other keys, actions, URLs, tools or code.',
 ].join(' ')

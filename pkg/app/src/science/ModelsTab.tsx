@@ -2,24 +2,44 @@
 
 import { useMemo, useState } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
-import { goals, snapshots } from './modelProgress'
-import type { RunRecord } from './types'
+import { datasetCoverage, domainGroups, goals, snapshots } from './modelProgress'
+import { statuses, type ModelRun, type Status } from './modelRuns'
 
 const accent = '#16ac91'
 const compare = '#9782ec'
 const fmt = (n?: number) => n == null ? '—' : n.toFixed(1)
 
-export function ModelsTab({ runs, targets }: { runs: readonly RunRecord[]; targets?: Record<string, number> }) {
+export function ModelsTab({ runs, datasets = runs, targets }: {
+  runs: readonly ModelRun[]
+  datasets?: readonly ModelRun[]
+  targets?: Record<string, number>
+}) {
   const { t } = useI18n()
-  const models = useMemo(() => snapshots(runs), [runs])
+  const all = useMemo(() => snapshots(runs), [runs])
+  const [status, qualify] = useState<Status>('qualified_verified')
+  const [domain, filter] = useState('')
+  const labels = [t('Verified'), t('Candidate'), t('Exploratory')]
+  const models = all.filter(m => m.status === status)
   const [selected, select] = useState('')
   const [reference, compareTo] = useState('')
   const [page, setPage] = useState(0)
   const model = models.find(m => m.key === selected) || models[0]
-  if (!model) return <p>{t('No completed model runs with accuracy or pass-rate measurements yet.')}</p>
-  const prior = models.find(m => m.key === reference && m !== model)
-    || models.slice(models.indexOf(model) + 1).find(m => m.system === model.system)
-  const axes = [...new Set([...model.points.keys(), ...Array.from(prior?.points.keys() || [])])].sort()
+  const coverage = useMemo(() => datasetCoverage(datasets, model?.project || 'default'), [datasets, model?.project])
+  const tabs = <div className="sd-pills" role="group" aria-label={t('Qualification')}>
+    {statuses.map((s, i) => <button key={s} title={s} data-status={s} aria-pressed={status === s} onClick={() => {
+      qualify(s); select(''); compareTo(''); filter(''); setPage(0)
+    }}>{labels[i]} · {all.filter(m => m.status === s).length}</button>)}
+  </div>
+  if (!model) return <section data-slot="science-models">{tabs}
+    <small>{t('No completed measurements in this qualification tier. Other tiers are kept separate.')}</small>
+  </section>
+  const prior = models.find(m => m.key === reference && m !== model && m.project === model.project)
+    || models.slice(models.indexOf(model) + 1).find(m => m.system === model.system && m.project === model.project)
+  const dimensions = [...new Set([...model.points.keys(), ...Array.from(prior?.points.keys() || [])])].sort()
+  const domainOf = (axis: string) => (model.points.get(axis) || prior?.points.get(axis))!.domain
+  const groups = domainGroups(dimensions.map(domainOf))
+  const active = groups.includes(domain) ? domain : ''
+  const axes = dimensions.filter(axis => !active || domainOf(axis) === active || domainOf(axis).startsWith(active + '.'))
   const pages = Math.ceil(axes.length / 8)
   const size = Math.ceil(axes.length / pages)
   const index = Math.min(page, pages - 1)
@@ -28,10 +48,12 @@ export function ModelsTab({ runs, targets }: { runs: readonly RunRecord[]; targe
     const b = prior?.points.get(axis)
     const [bench, metric, categoryMetric] = axis.split(' · ')
     const key = (bench || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-    const goal = !categoryMetric && /^(acc(?:uracy)?|pass@1|pass_at_1|success_rate)(_|$)/.test(metric || '')
+    const group = domainOf(axis)
+    const goal = group && targets && Object.prototype.hasOwnProperty.call(targets, group) ? targets[group]
+      : !categoryMetric && /^(acc(?:uracy)?|pass@1|pass_at_1|success_rate)(_|$)/.test(metric || '')
       ? (targets && Object.prototype.hasOwnProperty.call(targets, key) ? targets[key] : goals.get(key)) : undefined
-    const mismatch = a && b && a.protocol !== b.protocol
-    return { axis, a, b: mismatch ? undefined : b, goal, mismatch }
+    const mismatch = a && b && (a.protocol !== b.protocol || a.domain !== b.domain)
+    return { axis, a, b: mismatch ? undefined : b, goal, mismatch, group, sources: [...(coverage.get(group)?.values() || [])] }
   })
   function xy(i: number, value: number) {
     const angle = i * Math.PI * 2 / rows.length
@@ -47,7 +69,13 @@ export function ModelsTab({ runs, targets }: { runs: readonly RunRecord[]; targe
     </g>
   }
   return <section data-slot="science-models" style={{ minWidth: 0, padding: 16, overflowWrap: 'anywhere' }}>
-    <small>{t('Radar appears with three measured dimensions. Rings mark 20 points.')}</small>
+    {tabs}
+    <div className="sd-pills" role="group" aria-label={t('Domain')}>
+      {['', ...groups].map(g => <button key={g} aria-pressed={g === active} onClick={() => {
+        filter(g); setPage(0)
+      }}>{g || t('All domains')}</button>)}
+    </div>
+    <small>{t('Radar appears with three dimensions. Rings mark 20 points. Gaps indicate missing measurements.')}</small>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
       {[false, true].map(ref => <label key={String(ref)} style={{ flex: '1 1 230px', minWidth: 0 }}>
         <span style={{ color: ref ? compare : accent }}>● </span>{ref ? t('Compare with') : t('Model / version')}
@@ -55,10 +83,10 @@ export function ModelsTab({ runs, targets }: { runs: readonly RunRecord[]; targe
           value={ref ? reference : selected} onChange={e => {
             if (ref) compareTo(e.target.value)
             else { select(e.target.value); compareTo('') }
-            setPage(0)
+            filter(''); setPage(0)
           }}>
           <option value="">{ref ? t('Previous version') : t('Latest result')}</option>
-          {models.filter(m => !ref || m !== model).map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
+          {models.filter(m => !ref || (m !== model && m.project === model.project)).map(m => <option key={m.key} value={m.key}>{m.label}</option>)}
         </select>
       </label>)}
     </div>
@@ -80,10 +108,12 @@ export function ModelsTab({ runs, targets }: { runs: readonly RunRecord[]; targe
       </svg>}
       <div>
         <small>{t('Scores out of 100 · Gold markers show planning targets')}</small>
-        {rows.map(({ axis, a, b, goal, mismatch }, i) => {
+        {rows.map(({ axis, a, b, goal, mismatch, group, sources }, i) => {
           const delta = a && b ? a.score - b.score : undefined
           return <details key={axis} style={{ padding: '12px 0', borderBottom: '1px solid #8884' }}>
             <summary style={{ cursor: 'pointer' }}>{i + 1}. {axis}
+              {(a || b)?.protected && <small> · {t('Protected')}</small>}
+              {group && !axis.includes(group) && <small> · {group}</small>}
               <div style={{ fontVariantNumeric: 'tabular-nums', marginTop: 4 }}>
                 <strong style={{ color: accent }}>{fmt(a?.score)}</strong> / <span style={{ color: compare }}>{fmt(b?.score)}</span>
                 {'  Δ '}{delta != null && delta > 0 ? '+' : ''}{fmt(delta)}
@@ -93,13 +123,20 @@ export function ModelsTab({ runs, targets }: { runs: readonly RunRecord[]; targe
                 {a && <div style={{ background: accent, width: a.score + '%', height: 3 }} />}
                 {b && <div style={{ background: compare, width: b.score + '%', height: 3 }} />}
               </div>
+              <span className="sd-coverage" data-slot="dataset-coverage">
+                {sources.length ? sources.map(s => s.rows.toLocaleString() + ' ' + t('training rows') + ' · ' +
+                  s.partition + ' · ' + s.proof.slice(0, 10) + '…').join(' / ') : t('Training coverage unknown')}
+              </span>
             </summary>
+            {sources.map(s => <p key={s.id}>{t('Decontaminated dataset')} · {s.id} · {s.partition}<br />
+              {t('Proof SHA-256')} <code>{s.proof}</code></p>)}
+
             {mismatch && <p>{t('Evaluation settings differ. Comparison hidden.')}</p>}
             {[a, b].map((p, j) => p && <p key={j}>{p.run} {p.time ? new Date(p.time).toLocaleString() : ''}</p>)}
           </details>
         })}
       </div>
     </div>
-    <p>{t('Latest completed measurement per dimension in loaded runs. Missing scores stay blank. Versions are run labels. Unversioned runs are listed separately by run ID.')}</p>
+    <p>{t('Latest completed measurement per dimension in this tier. Coverage describes project datasets, not proof of model training. Missing scores stay blank. Versions are run labels. Unversioned runs are listed separately by run ID.')}</p>
   </section>
 }

@@ -8,6 +8,7 @@ import { ResearchGraph } from './ResearchGraph'
 import { kinds, type GraphData, type EntityKind } from './researchGraph'
 import { ModelsTab } from './ModelsTab'
 import { snapshots } from './modelProgress'
+import { modelFeed, readModelFeed, type ModelRun } from './modelRuns'
 import { initial, instructions, panel, parseDashboard, parseScreen, replaceScreen, widgets,
   type Dashboard, type Kind, type Panel, type Screen } from './dashboard'
 import type { RunRecord, ScheduleRecord, ScienceTab, WorkflowActivity } from './types'
@@ -21,7 +22,7 @@ type Props = GraphData & {
   navigate: (tab: ScienceTab) => void
 }
 
-function Widget({ data, config }: { data: Props; config: Panel }) {
+function Widget({ data, config, feed }: { data: Props; config: Panel; feed: ModelRun[] }) {
   const { filter, kind, limit } = config
   if (kind === 'graph') return <>
     {data.failed.some(x => ['Benchmarks', 'Studies', 'Experiments', 'Runs'].includes(x)) &&
@@ -29,13 +30,15 @@ function Widget({ data, config }: { data: Props; config: Panel }) {
     <ResearchGraph data={data} config={config} />
   </>
   const matches = (...args: unknown[]) => args.join(' ').toLowerCase().includes(filter.trim().toLowerCase())
-  const runs = filter ? data.runs.filter(r => {
+  const isModel = kind === 'radar' || kind === 'history'
+  const input = isModel ? feed : data.runs
+  const runs = filter ? input.filter((r: ModelRun) => {
     const attr = parseScientistBy(r.by)
-    return matches(r.system, r.version, r.benchmark, r.id, r.study, attr.agentId, attr.model, r.completion)
-  }) : data.runs
+    return matches(r.system, r.version, r.benchmark, r.id, r.study, attr.agentId, attr.model, r.completion, r.dimension, ...Object.keys(r.dimension_scores || {}))
+  }) : input
   const source = kind === 'activity' ? 'Activity' : kind === 'schedules' ? 'Schedules' : 'Runs'
-  if (data.failed.includes(source)) return <p role="status">{source} unavailable. Refresh to retry.</p>
-  if (kind === 'radar') return <ModelsTab runs={runs} targets={config.targets} />
+  if (data.failed.includes(source) && !(isModel && feed.length)) return <p role="status">{source} unavailable. Refresh to retry.</p>
+  if (kind === 'radar') return <ModelsTab runs={runs} datasets={feed} targets={config.targets} />
   const empty = <p>No matching records in loaded data.</p>
   if (kind === 'history') {
     const versions = snapshots(runs)
@@ -79,9 +82,10 @@ function Widget({ data, config }: { data: Props; config: Panel }) {
 function History({ versions, limit }: { versions: ReturnType<typeof snapshots>; limit: number }) {
   const [chosen, choose] = useState('')
   const [axis, pick] = useState('')
-  const systems = [...new Set(versions.map(v => v.system))]
+  const group = (v: typeof versions[number]) => [v.project, v.system, v.status].join(' · ')
+  const systems = [...new Set(versions.map(group))]
   const system = systems.find(s => s === chosen) || systems[0]
-  const selected = versions.filter(v => v.system === system)
+  const selected = versions.filter(v => group(v) === system)
   const axes = [...new Set(selected.flatMap(v => [...v.points.keys()]))]
   const metric = axes.find(a => a === axis) || axes[0] || ''
   const latest = selected.find(v => v.points.has(metric))?.points.get(metric)
@@ -128,6 +132,22 @@ export function ScienceDashboard(props: Props) {
   useEffect(() => () => pending.current?.abort(), [])
   const current = board.screens[board.active]!
   const screen = draft || current
+  // One request pair per ledger refresh, shared by every visible model panel. SSE drives props.runs.
+  const visible = screen.panels.some(p => p.kind === 'radar' || p.kind === 'history')
+  const [loaded, setLoaded] = useState<{ ledger: Props['runs']; records: ModelRun[]; failed: boolean }>()
+  useEffect(() => {
+    if (!visible) return
+    const ctl = new AbortController()
+    const ledger = props.runs
+    readModelFeed(ctl.signal).then(records => {
+      if (!ctl.signal.aborted) setLoaded({ ledger, records, failed: false })
+    }).catch(() => {
+      if (!ctl.signal.aborted) setLoaded({ ledger, records: [], failed: true })
+    })
+    return () => ctl.abort()
+  }, [visible, props.runs])
+  const currentFeed = loaded?.ledger === props.runs ? loaded : undefined
+  const feed = modelFeed(props.runs, currentFeed?.records || [])
   function save(next: Dashboard) {
     try {
       const valid = parseDashboard(next)
@@ -167,6 +187,8 @@ export function ScienceDashboard(props: Props) {
   }
   return <div className="sd-root" data-slot="science-dashboard">
     <style>{styles}</style>
+    {visible && !currentFeed && <small role="status">Loading Science verification…</small>}
+    {visible && currentFeed?.failed && <p role="status">Verification and dataset coverage unavailable. Only exploratory records are available.</p>}
     <div className="sd-flex">
       <div className="sd-flex" aria-label="Screens">
         {board.screens.map((s, i) => <button key={i} disabled={busy || !!draft} aria-pressed={i === board.active}
@@ -253,7 +275,7 @@ export function ScienceDashboard(props: Props) {
             </div>
           </fieldset>}
           {p.filter && <small>Filter · {p.filter}</small>}
-          <Widget key={board.active + ':' + p.filter + ':' + p.focus + ':' + !!draft} config={p} data={props} />
+          <Widget key={board.active + ':' + p.filter + ':' + p.focus + ':' + !!draft} config={p} data={props} feed={feed} />
         </article>
       })}
     </div>
@@ -274,6 +296,9 @@ const styles = `
 .sd-root option{background:Canvas;color:CanvasText}
 .sd-root button:disabled{opacity:.45;cursor:default}
 .sd-root button[aria-pressed=true],.sd-root button:enabled:hover{background:#16ac9120;border-color:#16ac91}
+.sd-root .sd-pills{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.sd-root .sd-pills button{border-radius:999px;min-height:36px;font-size:13px}
+.sd-root .sd-coverage{display:inline-block;padding:3px 8px;border-radius:6px;background:#8881;font-size:12px;margin-top:6px}
 .sd-root .sd-row{border-top:1px solid #8883;padding:12px 0;font-variant-numeric:tabular-nums}
 .sd-root .sd-bar{height:6px;border-radius:4px;background:#8882;margin:6px 0;overflow:hidden}
 .sd-root .sd-bar div{height:100%;background:#16ac91}

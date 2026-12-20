@@ -539,6 +539,59 @@ async function listCloudRuns(
   return rows
 }
 
+export function decodeRun(raw: unknown): RunRecord | null {
+  const r = asObj(raw)
+  const id = asStr(r.id)
+  if (!id) return null
+  const project = asStr(r.project) || 'default'
+  return {
+    project,
+    id,
+    benchmark: asStr(r.benchmark),
+    split: asStr(r.split),
+    system: asStr(r.system),
+    version: asStr(r.version),
+    baseline: Boolean(r.baseline),
+    study: asStr(r.study),
+    embedder: asStr(r.embedder),
+    reader: asStr(r.reader),
+    k: typeof r.k === 'number' ? r.k : null,
+    temperature: typeof r.temperature === 'number' ? r.temperature : null,
+    max_tokens: typeof r.max_tokens === 'number' ? r.max_tokens : null,
+    prompt: asStr(r.prompt),
+    prompt_digest: asStr(r.prompt_digest),
+    dataset_digest: asStr(r.dataset_digest),
+    store_digest: asStr(r.store_digest),
+    facts_digest: asStr(r.facts_digest),
+    commit: asStr(r.commit),
+    questions: typeof r.questions === 'number' ? r.questions : null,
+    answered: typeof r.answered === 'number' ? r.answered : null,
+    when: asStr(r.when),
+    ended: asStr(r.ended),
+    by: asStr(r.by),
+    completion: asStr(r.completion, 'unknown'),
+    measures: asArr(r.measures).filter((m) => Number.isFinite(asObj(m).value)).map((m): MeasurePoint => {
+      const mo = asObj(m)
+      return {
+        category: asStr(mo.category),
+        metric: asStr(mo.metric),
+        value: asNum(mo.value, 0),
+        lo: typeof mo.lo === 'number' ? mo.lo : null,
+        hi: typeof mo.hi === 'number' ? mo.hi : null,
+        n: typeof mo.n === 'number' ? mo.n : null,
+        of: typeof mo.of === 'number' ? mo.of : null,
+      }
+    }),
+    notes: asStr(r.notes),
+    revision: asStr(r.revision, 'original'),
+    canonical: r.canonical !== false,
+    visibility: asStr(r.visibility, 'private'),
+    trainable: Boolean(r.trainable),
+    publishable: Boolean(r.publishable),
+    source_plane: 'cloud',
+  }
+}
+
 export async function listRuns(
   params: {
     study?: string
@@ -571,59 +624,11 @@ export async function listRuns(
 
   const byId = new Map<string, RunRecord>()
   for (const raw of cloudRows) {
-    const r = asObj(raw)
-    const id = asStr(r.id)
-    if (!id) continue
-    const project = asStr(r.project) || 'default'
-    const key = JSON.stringify([project, id])
+    const run = decodeRun(raw)
+    if (!run) continue
+    const key = JSON.stringify([run.project, run.id])
     // A repeated cursor can redeliver a row. Preserve the newest page.
-    if (byId.has(key)) continue
-    byId.set(key, {
-      project,
-      id,
-      benchmark: asStr(r.benchmark),
-      split: asStr(r.split),
-      system: asStr(r.system),
-      version: asStr(r.version),
-      baseline: Boolean(r.baseline),
-      study: asStr(r.study),
-      embedder: asStr(r.embedder),
-      reader: asStr(r.reader),
-      k: typeof r.k === 'number' ? r.k : null,
-      temperature: typeof r.temperature === 'number' ? r.temperature : null,
-      max_tokens: typeof r.max_tokens === 'number' ? r.max_tokens : null,
-      prompt: asStr(r.prompt),
-      prompt_digest: asStr(r.prompt_digest),
-      dataset_digest: asStr(r.dataset_digest),
-      store_digest: asStr(r.store_digest),
-      facts_digest: asStr(r.facts_digest),
-      commit: asStr(r.commit),
-      questions: typeof r.questions === 'number' ? r.questions : null,
-      answered: typeof r.answered === 'number' ? r.answered : null,
-      when: asStr(r.when),
-      ended: asStr(r.ended),
-      by: asStr(r.by),
-      completion: asStr(r.completion, 'unknown'),
-      measures: asArr(r.measures).filter((m) => Number.isFinite(asObj(m).value)).map((m): MeasurePoint => {
-        const mo = asObj(m)
-        return {
-          category: asStr(mo.category),
-          metric: asStr(mo.metric),
-          value: asNum(mo.value, 0),
-          lo: typeof mo.lo === 'number' ? mo.lo : null,
-          hi: typeof mo.hi === 'number' ? mo.hi : null,
-          n: typeof mo.n === 'number' ? mo.n : null,
-          of: typeof mo.of === 'number' ? mo.of : null,
-        }
-      }),
-      notes: asStr(r.notes),
-      revision: asStr(r.revision, 'original'),
-      canonical: r.canonical !== false,
-      visibility: asStr(r.visibility, 'private'),
-      trainable: Boolean(r.trainable),
-      publishable: Boolean(r.publishable),
-      source_plane: 'cloud',
-    })
+    if (!byId.has(key)) byId.set(key, run)
   }
 
   for (const lr of localRuns) {
