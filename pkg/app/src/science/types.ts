@@ -119,6 +119,11 @@ export interface MeasurePoint {
   of?: number | null
 }
 
+export type QualificationStatus =
+  | 'qualified_verified'
+  | 'candidate_consistent'
+  | 'unverified_exploratory'
+
 export interface RunRecord {
   project?: string
   id: string
@@ -149,6 +154,16 @@ export interface RunRecord {
   notes?: string
   revision?: string
   canonical?: boolean
+  qualification_status?: QualificationStatus
+  kind?: string
+  domain?: string
+  dimension?: string
+  dimension_scores?: Record<string, number>
+  rows?: number | null
+  row_count?: number | null
+  license_partition?: string
+  decontam_proof_sha256?: string
+  dataset_sha256?: string
   visibility?: string
   trainable?: boolean
   publishable?: boolean

@@ -35,7 +35,7 @@ function Widget({ data, config }: { data: Props; config: Panel }) {
   }) : data.runs
   const source = kind === 'activity' ? 'Activity' : kind === 'schedules' ? 'Schedules' : 'Runs'
   if (data.failed.includes(source)) return <p role="status">{source} unavailable. Refresh to retry.</p>
-  if (kind === 'radar') return <ModelsTab runs={runs} targets={config.targets} />
+  if (kind === 'radar') return <ModelsTab runs={runs} datasetRuns={data.runs} targets={config.targets} />
   const empty = <p>No matching records in loaded data.</p>
   if (kind === 'history') {
     const versions = snapshots(runs)

@@ -26,6 +26,7 @@ import {
   type MeasurePoint,
   type OpportunityAxis,
   type OpportunityItem,
+  type QualificationStatus,
   type ResearchSummaryData,
   type RunMetricHighlights,
   type RunRecord,
@@ -406,6 +407,66 @@ export async function configureHanzodWorker(
   }
 }
 
+function parseQualificationStatus(raw: unknown): QualificationStatus | undefined {
+  const s = asStr(raw).trim().toLowerCase()
+  if (s === 'qualified_verified' || s === 'candidate_consistent' || s === 'unverified_exploratory') {
+    return s
+  }
+  return undefined
+}
+
+function parseDimensionScores(raw: unknown): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const out: Record<string, number> = {}
+  let count = 0
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const key = k.trim()
+    const num = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN
+    if (key && Number.isFinite(num)) {
+      out[key] = num
+      count++
+    }
+  }
+  return count > 0 ? out : undefined
+}
+
+function parseRunMetadata(r: Record<string, unknown>): Pick<
+  RunRecord,
+  | 'qualification_status'
+  | 'kind'
+  | 'domain'
+  | 'dimension'
+  | 'dimension_scores'
+  | 'rows'
+  | 'row_count'
+  | 'license_partition'
+  | 'decontam_proof_sha256'
+  | 'dataset_sha256'
+> {
+  const qualification_status = parseQualificationStatus(r.qualification_status)
+  const kind = asStr(r.kind) || undefined
+  const domain = asStr(r.domain) || undefined
+  const dimension = asStr(r.dimension) || undefined
+  const dimension_scores = parseDimensionScores(r.dimension_scores)
+  const rows = typeof r.rows === 'number' && Number.isFinite(r.rows) ? r.rows : undefined
+  const row_count = typeof r.row_count === 'number' && Number.isFinite(r.row_count) ? r.row_count : undefined
+  const license_partition = asStr(r.license_partition) || undefined
+  const decontam_proof_sha256 = asStr(r.decontam_proof_sha256) || undefined
+  const dataset_sha256 = asStr(r.dataset_sha256) || undefined
+  return {
+    ...(qualification_status ? { qualification_status } : {}),
+    ...(kind ? { kind } : {}),
+    ...(domain ? { domain } : {}),
+    ...(dimension ? { dimension } : {}),
+    ...(dimension_scores ? { dimension_scores } : {}),
+    ...(rows !== undefined ? { rows } : {}),
+    ...(row_count !== undefined ? { row_count } : {}),
+    ...(license_partition ? { license_partition } : {}),
+    ...(decontam_proof_sha256 ? { decontam_proof_sha256 } : {}),
+    ...(dataset_sha256 ? { dataset_sha256 } : {}),
+  }
+}
+
 export async function listLocalHanzodRuns(origin = resolveLocalHanzodOrigin()): Promise<RunRecord[]> {
   try {
     const cleanOrigin = origin.replace(/\/+$/, '')
@@ -423,6 +484,7 @@ export async function listLocalHanzodRuns(origin = resolveLocalHanzodOrigin()): 
         split: asStr(r.split, 'test'),
         system: asStr(r.system, 'hanzod-local'),
         version: asStr(r.version),
+        dataset_digest: asStr(r.dataset_digest) || undefined,
         commit: asStr(r.commit_sha || r.commit),
         questions: typeof r.questions === 'number' ? r.questions : null,
         answered: typeof r.answered === 'number' ? r.answered : null,
@@ -440,6 +502,9 @@ export async function listLocalHanzodRuns(origin = resolveLocalHanzodOrigin()): 
           }
         }),
         notes: asStr(r.notes),
+        revision: asStr(r.revision, 'original'),
+        canonical: r.canonical !== false,
+        ...parseRunMetadata(r),
         source_plane: 'hanzod',
         sandbox: asStr(r.sandbox) || undefined,
         duration_ms: typeof r.duration_ms === 'number' ? r.duration_ms : undefined,
@@ -608,6 +673,7 @@ export async function listRuns(
       notes: asStr(r.notes),
       revision: asStr(r.revision, 'original'),
       canonical: r.canonical !== false,
+      ...parseRunMetadata(r),
       visibility: asStr(r.visibility, 'private'),
       trainable: Boolean(r.trainable),
       publishable: Boolean(r.publishable),
