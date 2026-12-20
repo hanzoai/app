@@ -182,7 +182,6 @@ function Editor({ org, workspace, graph, item, initialKind, done }: {
       } else {
         const patch = { ...changes, title: get('title').trim() }
         if (!item && cms(kind) && !get('slug').trim()) throw Error(t('Enter a URL slug.'))
-        if (!item && !cms(kind) && !get('name').trim()) throw Error(t('Enter a document name.'))
         const saved = await save(org, kind, patch, ctl.signal, item, doc)
         if (!ctl.signal.aborted) done(t('Draft saved') + ' · ' + saved.name)
       }
@@ -215,7 +214,7 @@ function Editor({ org, workspace, graph, item, initialKind, done }: {
     }} />}
     {doc ? <>
       {field('title', 'Title')}
-      {cms(kind) ? field('slug', 'URL slug') : !item && field('name', 'Document name')}
+      {cms(kind) && field('slug', 'URL slug')}
       {field('project', 'Project')}
       {cms(kind) && field('excerpt', 'Excerpt', 2)}
       {field(fieldOf(kind), cms(kind) ? 'Body' : kind === 'marketing.Campaign' ? 'Brief' : 'Caption', 10)}
