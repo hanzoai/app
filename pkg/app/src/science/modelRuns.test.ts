@@ -65,3 +65,31 @@ test('reads both server envelopes, excludes raw transport claims and propagates 
       'https://science.test/v1/science/runs?kind=dataset'])
   } finally { vi.unstubAllGlobals() }
 })
+
+test('withdrawn or superseded records veto other copies of that run in the same project only', () => {
+  for (const change of [{ revision: ' SuPeRseDed ' }, { revision: ' retracted ' },
+    { completion: 'SUPERSEDED' }, { status: ' Superseded' }, { superseded: true }, { retracted: true }]) {
+    const withdrawn = decode({ ...run, ...change }, { ...dataset, ...change })
+    expect(snapshots(withdrawn)).toEqual([])
+    expect(datasetCoverage(withdrawn, 'default').size).toBe(0)
+    expect(modelFeed(withdrawn, decode(run, { ...run, project: 'other' }))).toMatchObject([{ project: 'other' }])
+  }
+})
+
+test('plots validated dimensions without a benchmark and skips unlabeled or invalid scores', () => {
+  const bare = { ...run, benchmark: undefined }
+  const [model] = snapshots(decode({ ...bare, measures: [
+    { metric: 'accuracy', value: 1 },
+    { category: 'science.physics', metric: 'accuracy', value: 0.25 },
+    { category: 'science.biology', metric: 'dimension_score', value: 1 },
+  ] }))
+  expect([...model!.points].map(([key, r]) => [key, r.score])).toEqual([
+    ['science.biology.genomics', 1], ['science.chemistry', 0], ['math', 87],
+    ['science.physics · accuracy', 25], ['science.biology', 1],
+  ])
+  expect(snapshots(decode({ ...bare, dimension_scores: { 'a..b': 3, math: '99' },
+    measures: [{ category: 'overall', metric: 'accuracy', value: 0.5 }] }))).toEqual([])
+  const [measure] = snapshots(decode({ ...bare, dimension_scores: {}, dimension: 'science.physics',
+    measures: [{ category: 'all', metric: 'dimension_score', value: 0 }] }))
+  expect(measure!.points.get('science.physics')?.score).toBe(0)
+})

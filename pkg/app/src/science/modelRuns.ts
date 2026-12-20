@@ -1,5 +1,5 @@
 import { requestScienceJson, decodeRun } from './api'
-import type { RunRecord } from './types'
+import { withdrawnRun, type RunRecord } from './types'
 
 export const statuses = ['qualified_verified', 'candidate_consistent', 'unverified_exploratory'] as const
 export type Status = (typeof statuses)[number]
@@ -34,10 +34,6 @@ const object = (v: unknown): Record<string, unknown> =>
 const clear = (v: unknown) => v === undefined || (Array.isArray(v) && v.length === 0)
 const key = (r: RunRecord) => JSON.stringify([r.project || 'default', r.id])
 
-export function retracted(r: RunRecord) {
-  return r.canonical === false || r.revision?.toLowerCase() === 'retracted' || r.completion?.toLowerCase() === 'retracted'
-}
-
 // #1458 stamps individual upstream.data entries. Never transfer the status of one
 // measurement to another on the strength of a matching run ID or a sidecar alone.
 export function decodeScienceRows(response: unknown): ModelRun[] {
@@ -54,7 +50,6 @@ export function decodeScienceRows(response: unknown): ModelRun[] {
         ? 'candidate_consistent' : 'unverified_exploratory'
     return [{
       ...run, kind, qualification_status: status,
-      canonical: run.canonical && raw.retracted !== true && raw.status !== 'retracted',
       dimension: slug(raw.dimension || raw.domain),
       dimension_scores: Object.fromEntries(Object.entries(object(raw.dimension_scores))
         .filter(([k, v]) => slug(k) === k && typeof v === 'number' && Number.isFinite(v))) as Record<string, number>,
@@ -70,7 +65,7 @@ export function decodeScienceRows(response: unknown): ModelRun[] {
 }
 
 export function modelFeed(ledger: readonly RunRecord[], enriched: readonly ModelRun[]) {
-  const denied = new Set([...ledger, ...enriched].filter(retracted).map(key))
+  const denied = new Set([...ledger, ...enriched].filter(withdrawnRun).map(key))
   const science = new Map(enriched.filter(r => !denied.has(key(r))).map(r => [key(r), r]))
   const fallback = ledger.filter(r => !denied.has(key(r)) && !science.has(key(r)))
     .map((r): ModelRun => ({ ...r, qualification_status: 'unverified_exploratory' }))

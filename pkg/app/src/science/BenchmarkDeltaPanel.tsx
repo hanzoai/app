@@ -6,7 +6,7 @@ import { XStack, YStack } from '@hanzo/gui'
 import { Button, Text } from '@hanzo/ui'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from 'lucide-react'
 import { protocolOf } from './benchmarks'
-import type { MeasurePoint, RunRecord, ScienceTab } from './types'
+import { withdrawnRun, type MeasurePoint, type RunRecord, type ScienceTab } from './types'
 
 export interface BenchmarkDeltaRow {
   benchmark: string
@@ -113,17 +113,12 @@ function shortDate(raw?: string): string {
   return idx > 0 ? raw.slice(0, idx) : raw.slice(0, 10)
 }
 
-function currentRun(run: RunRecord) {
-  return run.canonical !== false && run.revision?.toLowerCase() !== 'retracted'
-    && run.completion?.toLowerCase() !== 'retracted'
-}
-
 export function deriveBenchmarkDeltas(runs: readonly RunRecord[]): BenchmarkDeltaRow[] {
   const groups = new Map<string, Array<{ run: RunRecord; primary: NonNullable<ReturnType<typeof pickPrimaryMeasure>>; ts: number }>>()
 
   for (const run of runs) {
     const benchmark = (run.benchmark || '').trim()
-    if (!benchmark || !currentRun(run)) continue
+    if (!benchmark || withdrawnRun(run)) continue
     if (run.completion && !/^(complete|completed|succeeded)$/i.test(run.completion)) continue
     if (run.questions && run.answered != null && run.questions !== run.answered) continue
     if (run.measures?.some(m => ['ranking_disabled', 'unknown_excluded'].includes(m.metric) && m.value !== 0)) continue
@@ -223,7 +218,7 @@ export function BenchmarkDeltaPanel({
   const losses = rows.filter((r) => r.direction === 'loss').length
   const recentRuns = useMemo(
     () =>
-      runs.filter(currentRun)
+      runs.filter(run => !withdrawnRun(run))
         .sort((a, b) => runTimestamp(b) - runTimestamp(a))
         .slice(0, 8),
     [runs],

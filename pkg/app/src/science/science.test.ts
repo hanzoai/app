@@ -966,7 +966,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
       expect(separate).toHaveLength(2)
       expect(separate.every(r => r.delta === null)).toBe(true)
     }
-    for (const change of [{ canonical: false }, { revision: 'retracted' }, { completion: 'partial' },
+    for (const change of [{ canonical: false }, { revision: 'retracted' }, { revision: ' SUPERSEDED ' }, { completion: 'partial' },
       { completion: 'retracted' }, { questions: 10, answered: 3 }]) {
       expect(deriveBenchmarkDeltas([base, { ...later, ...change }])).toMatchObject([{ latestRunId: 'first' }])
     }

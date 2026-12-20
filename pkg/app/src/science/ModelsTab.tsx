@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useI18n } from '@hanzo/i18n/react'
-import { datasetCoverage, domainGroups, goals, snapshots } from './modelProgress'
+import { axisLabels, datasetCoverage, domainGroups, goals, snapshots } from './modelProgress'
 import { statuses, type ModelRun, type Status } from './modelRuns'
 
 const accent = '#16ac91'
@@ -55,9 +55,10 @@ export function ModelsTab({ runs, datasets = runs, targets }: {
     const mismatch = a && b && (a.protocol !== b.protocol || a.domain !== b.domain)
     return { axis, a, b: mismatch ? undefined : b, goal, mismatch, group, sources: [...(coverage.get(group)?.values() || [])] }
   })
+  const labelsOnPage = axisLabels(rows.map(r => r.axis))
   function xy(i: number, value: number) {
     const angle = i * Math.PI * 2 / rows.length
-    return [160 + value * Math.sin(angle), 160 - value * Math.cos(angle)].join(',')
+    return [200 + value * Math.sin(angle), 150 - value * Math.cos(angle)].join(',')
   }
   function series(values: (number | undefined)[], color: string, dashed = false) {
     return <g stroke={color} fill={color}>
@@ -94,13 +95,16 @@ export function ModelsTab({ runs, datasets = runs, targets }: {
     {pages > 1 && <div>{t('Dimensions')} {Array.from({ length: pages }, (_, i) =>
       <button key={i} aria-pressed={index === i} onClick={() => setPage(i)}>{i + 1}</button>)}</div>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,320px),1fr))', gap: 16, alignItems: 'center' }}>
-      {rows.length >= 3 && <svg viewBox="0 0 320 320" role="img" aria-label={t('Model scores from zero to 100, rings every 20 points')}
+      {rows.length >= 3 && <svg viewBox="0 0 400 300" role="img" aria-label={t('Model scores from zero to 100, rings every 20 points')}
         style={{ width: '100%', maxWidth: 480, margin: 'auto' }}>
         {[20, 40, 60, 80, 100].map(r => <polygon key={r} fill="none" stroke="currentColor" opacity=".2"
           points={rows.map((_, i) => xy(i, r)).join(' ')} />)}
         {rows.map(({ axis }, i) => <g key={axis}>
-          <polyline points={'160,160 ' + xy(i, 100)} stroke="currentColor" opacity=".2" />
-          <text transform={'translate(' + xy(i, 127) + ')'} textAnchor="middle" dy="0.35em" fill="currentColor" fontSize="11">{axis.split(" · ")[0]!.length <= 8 ? axis.split(" · ")[0] : i + 1}</text>
+          <title>{axis}</title>
+          <polyline points={xy(i, 0) + ' ' + xy(i, 100)} stroke="currentColor" opacity=".2" />
+          <text transform={'translate(' + xy(i, 112) + ')'} aria-label={axis}
+            textAnchor={i === 0 || 2 * i === rows.length ? 'middle' : 2 * i < rows.length ? 'start' : 'end'}
+            dy="0.35em" fill="currentColor" fontSize="11">{labelsOnPage[i]}</text>
         </g>)}
         {series(rows.map(r => r.goal), '#d69832', true)}
         {series(rows.map(r => r.b?.score), compare, true)}

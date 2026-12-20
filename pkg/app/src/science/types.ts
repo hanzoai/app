@@ -157,6 +157,15 @@ export interface RunRecord {
   duration_ms?: number
 }
 
+/** Apply the same withdrawal rules to raw wire records and normalized runs. */
+export function withdrawnRun(r: {
+  canonical?: unknown; retracted?: unknown; superseded?: unknown
+  revision?: unknown; completion?: unknown; status?: unknown
+}) {
+  return r.canonical === false || r.retracted === true || r.superseded === true ||
+    [r.revision, r.completion, r.status].some(v => typeof v === 'string' && /^(retracted|superseded)$/i.test(v.trim()))
+}
+
 export interface ExpectedRunRecord {
   project: string
   run_id: string

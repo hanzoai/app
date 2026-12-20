@@ -1,4 +1,5 @@
-import { retracted, slug, type ModelRun, type Status } from './modelRuns'
+import { slug, type ModelRun, type Status } from './modelRuns'
+import { withdrawnRun } from './types'
 
 export const goals = new Map([
   ['gpqadiamond', 98], ['terminalbenchscience', 90], ['tbscience', 90],
@@ -17,7 +18,7 @@ export type Snapshot = {
   points: Map<string, Reading>
 }
 
-const complete = (r: ModelRun) => !retracted(r) && /^(complete|completed|succeeded)$/i.test(r.completion || '')
+const complete = (r: ModelRun) => !withdrawnRun(r) && /^(complete|completed|succeeded)$/i.test(r.completion || '')
 const sha = (s?: string) => !!s && /^[0-9a-f]{64}$/.test(s) && !/^0+$/.test(s)
 function protocolTag(by = '') {
   if (!by.trim().startsWith('{')) return ''
@@ -27,7 +28,8 @@ function protocolTag(by = '') {
 export function snapshots(runs: readonly ModelRun[]) {
   const groups = new Map<string, Snapshot>()
   for (const r of runs) {
-    if (!complete(r) || (r.kind && r.kind !== 'eval') || !r.system || !r.benchmark) continue
+    if (!complete(r) || (r.kind && r.kind !== 'eval') || !r.system) continue
+    const benchmark = r.benchmark?.trim() || ''
     if (r.questions && r.answered != null && r.answered !== r.questions) continue
     if (r.measures?.some(m => ['unknown_excluded', 'ranking_disabled'].includes(m.metric) && m.value !== 0)) continue
     const time = Date.parse(r.ended || r.when || '') || 0
@@ -36,7 +38,7 @@ export function snapshots(runs: readonly ModelRun[]) {
     const build = sha(r.checkpoint_sha256) ? r.checkpoint_sha256 : ''
     const version = r.version || build?.slice(0, 12) || r.id
     const key = JSON.stringify([project, r.source_plane, r.system, r.version, version, build, status])
-    const protocol = JSON.stringify([project, r.source_plane, r.benchmark, protocolTag(r.by), r.study, r.split, r.dataset_digest,
+    const protocol = JSON.stringify([project, r.source_plane, benchmark, protocolTag(r.by), r.study, r.split, r.dataset_digest,
       r.prompt_digest || r.prompt, r.temperature, r.max_tokens, r.k, r.questions,
       r.store_digest, r.facts_digest, r.embedder, r.reader])
     function record(axis: string, score: number, domain: string, denominator?: number | null) {
@@ -61,16 +63,36 @@ export function snapshots(runs: readonly ModelRun[]) {
     for (const m of r.measures || []) {
       const metric = m.metric.toLowerCase()
       if (!/^(accuracy|acc|pass@1|pass_at_1|pass_rate|exact_match|success_rate|dimension_score)(_(pct|percent))?$/.test(metric)) continue
-      const category = m.category && !/^(all|overall)$/i.test(m.category) ? m.category : ''
-      const domain = slug(r.dimension) || slug(category) || slug(r.benchmark)
+      const rawCategory = m.category?.trim()
+      const category = rawCategory && !/^(all|overall)$/i.test(rawCategory) ? rawCategory : ''
+      const domain = slug(r.dimension) || slug(category) || slug(benchmark)
       const dimension = metric.startsWith('dimension_score')
-      if (dimension && !domain) continue
+      // Dimension-only records need a registry slug. Never use a bare metric as an axis.
+      if ((dimension || !benchmark) && !domain) continue
       const score = m.value <= 1 && !dimension && !/_(pct|percent)$/.test(metric) ? 100 * m.value : m.value
-      const axis = dimension ? domain : [r.benchmark, category, metric].filter(Boolean).join(' · ')
+      const axis = dimension ? domain : [benchmark, category || (!benchmark ? domain : ''), metric].filter(Boolean).join(' · ')
       record(axis, score, domain, m.of)
     }
   }
   return [...groups.values()].sort((a, b) => b.time - a.time || a.key.localeCompare(b.key))
+}
+
+/** A concise leaf per visible axis, with parent context or a row number for collisions. */
+export function axisLabels(axes: string[]): string[] {
+  const paths = axes.map(axis => {
+    const parts = axis.split(' · ')
+    return (parts[parts.length >= 3 ? 1 : 0] || axis).split('.')
+  })
+  const leaves = paths.map(parts => parts.at(-1)!)
+  const shorten = (s: string, max: number) => s.length <= max ? s : s.slice(0, max - 1) + '…'
+  const labels = paths.map((parts, i) => {
+    const leaf = leaves[i]!
+    const parent = parts.at(-2)
+    const shared = leaves.some((other, j) => j !== i && other.toLowerCase() === leaf.toLowerCase())
+    return shorten(shared && parent ? parent.slice(0, 3) + '.' + leaf : leaf, 12)
+  })
+  return labels.map((label, i) => labels.some((other, j) => j !== i && other.toLowerCase() === label.toLowerCase())
+    ? (i + 1) + ' ' + shorten(label, 10) : label)
 }
 
 export function domainGroups(domains: string[]) {

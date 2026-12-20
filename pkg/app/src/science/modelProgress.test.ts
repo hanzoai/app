@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { snapshots } from './modelProgress'
+import { axisLabels, snapshots } from './modelProgress'
 import type { RunRecord } from './types'
 
 const run: RunRecord = {
@@ -28,4 +28,12 @@ test('does not merge unversioned runs or mix sources', () => {
   const a = { ...run, version: '' }
   expect(snapshots([a, { ...a, id: 'other' }]).length).toBe(2)
   expect(snapshots([run, { ...run, source_plane: 'hanzod' }]).length).toBe(2)
+})
+
+test('short radar labels distinguish same leaves and truncated names on each page', () => {
+  const labels = axisLabels(['science.physics', 'science.biology.genomics', 'art.design', 'math.design',
+    'chemistry.verylongnameone', 'biology.verylongnametwo', 'quiz · algebra · accuracy', 'quiz · algebra · pass_rate'])
+  expect(labels.slice(0, 4)).toEqual(['physics', 'genomics', 'art.design', 'mat.design'])
+  expect(labels.every(v => v.length <= 12)).toBe(true)
+  expect(new Set(labels).size).toBe(labels.length)
 })
