@@ -28,7 +28,7 @@ vi.mock('../host', () => ({
 }))
 
 vi.mock('../lib/api', () => ({ api: () => 'https://api.hanzo.ai' }))
-vi.mock('../lib/session', () => ({ bearer: () => 'tok-gui-test', org: () => 'hanzo' }))
+vi.mock('../lib/session', () => ({ bearer: () => 'tok-gui-test', subject: () => 'test-scientist', org: () => 'hanzo' }))
 
 import { Science } from './Science'
 
@@ -285,6 +285,15 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     expect(document.querySelector('[data-slot="metric-qualified-wins"]')?.textContent).toContain('1')
     expect(document.querySelector('[data-slot="metric-promising-leads"]')?.textContent).toContain('1')
     expect(document.querySelector('[data-slot="metric-refutations"]')?.textContent).toContain('1')
+
+    await tap(document.querySelector('[data-slot="science-tab-models"]')!)
+    await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
+    expect(state.path).toBe('/science/models')
+    const dashboard = document.querySelector('[data-slot="science-dashboard"]')!
+    expect(dashboard.textContent).toContain('Revision history')
+    await tap([...dashboard.querySelectorAll('button')].find(el => el.textContent === 'Operations')!)
+    expect(dashboard.textContent).toContain('Workflow activity')
+    await tap([...dashboard.querySelectorAll('button')].find(el => el.textContent === 'Progress')!)
 
     // 2. Navigate to Studies -> run live comparison + inspect reproducibility & client-side SHA-256 verification
     await tap(document.querySelector('[data-slot="science-tab-studies"]')!)

@@ -19,7 +19,7 @@ import { PublishWithHanzoDialog } from '../PublishWithHanzo'
 import { catalogApp } from '../lib/catalog99'
 import { useHost } from '../host'
 import { go } from '../lib/host'
-import { bearer, org as currentOrg } from '../lib/session'
+import { bearer, org as currentOrg, subject } from '../lib/session'
 import { useWindowed } from '../windowed'
 import {
   activeProject,
@@ -56,7 +56,7 @@ import { Scoreboard } from './Scoreboard'
 import { artifactsByRun } from './scientists'
 import { OverviewTab } from './OverviewTab'
 import { SchedulesTab } from './SchedulesTab'
-import { ModelsTab } from './ModelsTab'
+import { ScienceDashboard } from './ScienceDashboard'
 import { ServingTab } from './ServingTab'
 import { StudiesTab } from './StudiesTab'
 import {
@@ -94,7 +94,7 @@ type ScienceRead =
 const COMPLETE_READS: Record<ScienceTab, readonly ScienceRead[]> = {
   overview: ['Studies', 'Benchmarks', 'Experiments', 'Runs'],
   studies: [],
-  models: ['Runs'],
+  models: [],
   serving: ['Experiments'],
   autonomy: ['Experiments', 'Activity', 'Machines', 'Opportunities'],
   machines: ['Activity', 'Leases', 'Machines'],
@@ -510,6 +510,10 @@ export function Science({
 
   const activeOrgName = currentOrg() || 'personal'
   const projectName = activeProject()
+  const scientist = activeTab === 'models' ? subject() : undefined
+  const dashboardScope = scientist
+    ? 'hanzo.science.views.v1:' + JSON.stringify([scientist, activeOrgName, projectName])
+    : undefined
 
   const unavailable = (...sources: ScienceRead[]) => sources.some((source) => failedReads.includes(source))
   const tabReady = !initialLoading && !error && !COMPLETE_READS[activeTab].some((source) => failedReads.includes(source))
@@ -854,7 +858,10 @@ export function Science({
         />
       ) : null}
 
-      {tabReady && activeTab === 'models' ? <ModelsTab runs={runs} /> : null}
+      {tabReady && activeTab === 'models' ? (
+        <ScienceDashboard key={dashboardScope || 'session'} scope={dashboardScope}
+          runs={runs} activities={activities} schedules={schedules} failed={failedReads} navigate={navigateTab} />
+      ) : null}
       {tabReady && activeTab === 'serving' ? <ServingTab points={serving} /> : null}
 
       {tabReady && activeTab === 'autonomy' ? (
