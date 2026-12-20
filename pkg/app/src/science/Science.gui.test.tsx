@@ -28,7 +28,7 @@ vi.mock('../host', () => ({
 }))
 
 vi.mock('../lib/api', () => ({ api: () => 'https://api.hanzo.ai' }))
-vi.mock('../lib/session', () => ({ bearer: () => 'tok-gui-test', org: () => 'hanzo' }))
+vi.mock('../lib/session', () => ({ bearer: () => 'tok-gui-test', subject: () => 'test-scientist', org: () => 'hanzo' }))
 
 import { Science } from './Science'
 
@@ -270,27 +270,30 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
     await new Promise((r) => setTimeout(r, 150))
 
-    expect(document.querySelector('[data-slot="science-title"]')?.textContent).toBe('Hanzo Research Labs')
-    expect(document.querySelector('[data-slot="science-subtitle"]')?.textContent).toBe(
-      'Decentralized training, discovery, experimentation and autonomous evolution',
-    )
-    expect(document.querySelector('[data-slot="science-workspace-strip"]')?.textContent).toContain(
-      'Research workspace',
-    )
-    expect(document.querySelector('[data-slot="science-workspace-strip"]')?.textContent).toContain(
-      'One interface across Web, Desktop and Cloud',
-    )
+    expect(document.querySelector('[data-slot="science-title"]')?.textContent).toBe('Science')
+    expect(document.querySelector('[data-slot="science-workspace-strip"]')).toBeNull()
+    expect(document.querySelector('[data-slot="research-labs-banner"]')).toBeNull()
+    expect(document.querySelector('[data-slot="science-benchmark-deltas"]')).not.toBeNull()
     expect(document.querySelector('[data-slot="hanzod-reconnect-banner"]')).not.toBeNull()
 
     const tabLabels = [...document.querySelectorAll('[role="tab"]')].map((el) =>
       el.textContent?.replace(/[0-9]+$/, '').trim(),
     )
-    expect(tabLabels).toEqual(['Overview', 'Studies', 'Serving', 'Autonomy', 'Machines', 'Schedules', 'Evolution'])
+    expect(tabLabels).toEqual(['Overview', 'Studies', 'Models', 'Serving', 'Autonomy', 'Machines', 'Schedules', 'Evolution'])
 
     // Verify strict epistemic counts on Overview
     expect(document.querySelector('[data-slot="metric-qualified-wins"]')?.textContent).toContain('1')
     expect(document.querySelector('[data-slot="metric-promising-leads"]')?.textContent).toContain('1')
     expect(document.querySelector('[data-slot="metric-refutations"]')?.textContent).toContain('1')
+
+    await tap(document.querySelector('[data-slot="science-tab-models"]')!)
+    await at.draw(createElement(Science, { desktopHint: true, onNavigate }))
+    expect(state.path).toBe('/science/models')
+    const dashboard = document.querySelector('[data-slot="science-dashboard"]')!
+    expect(dashboard.textContent).toContain('Revision history')
+    await tap([...dashboard.querySelectorAll('button')].find(el => el.textContent === 'Operations')!)
+    expect(dashboard.textContent).toContain('Workflow activity')
+    await tap([...dashboard.querySelectorAll('button')].find(el => el.textContent === 'Progress')!)
 
     // 2. Navigate to Studies -> run live comparison + inspect reproducibility & client-side SHA-256 verification
     await tap(document.querySelector('[data-slot="science-tab-studies"]')!)
@@ -545,7 +548,53 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     expect(gates?.textContent).toContain('Held-out factual recall')
   })
 
-  test('renders Live Watch 10s toggle, /v1/science/programs, agent activity, Expected Runs, and Live Runs Explorer', async () => {
+  test.each([
+    ['/science', '/v1/research/runs', 'science-overview', 'Runs'],
+    ['/science/serving', '/v1/research/experiments', 'science-serving', 'Experiments'],
+  ])('shows a retryable failure instead of an empty %s dashboard', async (path, source, panel, label) => {
+    state.path = path
+    let available = false
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (!available && String(input).includes(source)) {
+        return new Response('{}', { status: 401 })
+      }
+      return new Response(JSON.stringify({ data: [] }), { status: 200 })
+    }) as typeof fetch
+
+    at = await mount()
+    await at.draw(createElement(Science, { desktopHint: false }))
+    const notice = () => document.querySelector('[data-slot="science-read-error"]')
+    const content = () => document.querySelector(`[data-slot="${panel}"]`)
+    await vi.waitFor(() => expect(notice()?.textContent).toContain(label))
+    expect(content()).toBeNull()
+
+    available = true
+    await tap(notice()!.querySelector('button')!)
+    await vi.waitFor(() => {
+      expect(notice()).toBeNull()
+      expect(content()).not.toBeNull()
+    })
+  })
+
+  test('keeps successful runs visible when a different Studies source fails', async () => {
+    state.path = '/science/studies'
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/v1/research/experiments')) return new Response('{}', { status: 403 })
+      return new Response(JSON.stringify({
+        data: url.includes('/v1/research/runs') ? [{ id: 'available-run', completion: 'complete' }] : [],
+      }), { status: 200 })
+    }) as typeof fetch
+
+    at = await mount()
+    await at.draw(createElement(Science, { desktopHint: false }))
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="studies-source-unavailable"]')).not.toBeNull())
+    await tap(document.querySelector('[data-slot="studies-sub-runs"]')!)
+    expect(document.querySelector('[data-slot="run-item-available-run"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="studies-source-unavailable"]')).toBeNull()
+  })
+
+  test('renders Live SSE toggle, /v1/science/programs, agent activity, Expected Runs, and Live Runs Explorer', async () => {
     let offline = false
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -625,7 +674,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: false }))
     await new Promise((r) => setTimeout(r, 150))
 
-    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live Watch: 10s')
+    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live SSE')
     expect(document.querySelector('[data-slot="science-programs-panel"]')?.textContent).toContain('Core Research Program')
     expect(document.querySelector('[data-slot="science-shootout-leaderboard"]')?.textContent).toContain('scientist-a/model-v1')
     expect(document.querySelector('[data-slot="science-expected-runs"]')?.textContent).toContain('expected-gate-run-01')
