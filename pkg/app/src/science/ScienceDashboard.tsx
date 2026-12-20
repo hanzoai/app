@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { bearer } from '../lib/session'
 import { buildShootoutLeaderboard, parseScientistBy, scienceHeaders, sortRunsNewestFirst } from './api'
+import { ResearchGraph } from './ResearchGraph'
+import { kinds, type GraphData, type EntityKind } from './researchGraph'
 import { ModelsTab } from './ModelsTab'
 import { snapshots } from './modelProgress'
 import { initial, instructions, panel, parseDashboard, parseScreen, replaceScreen, widgets,
   type Dashboard, type Kind, type Panel, type Screen } from './dashboard'
 import type { RunRecord, ScheduleRecord, ScienceTab, WorkflowActivity } from './types'
 
-type Props = {
+type Props = GraphData & {
   scope?: string
   runs: readonly RunRecord[]
   activities: readonly WorkflowActivity[]
@@ -21,6 +23,11 @@ type Props = {
 
 function Widget({ data, config }: { data: Props; config: Panel }) {
   const { filter, kind, limit } = config
+  if (kind === 'graph') return <>
+    {data.failed.some(x => ['Benchmarks', 'Studies', 'Experiments', 'Runs'].includes(x)) &&
+      <p role="status">Partial graph. Some research sources are unavailable.</p>}
+    <ResearchGraph data={data} config={config} />
+  </>
   const matches = (...args: unknown[]) => args.join(' ').toLowerCase().includes(filter.trim().toLowerCase())
   const runs = filter ? data.runs.filter(r => {
     const attr = parseScientistBy(r.by)
@@ -210,6 +217,15 @@ export function ScienceDashboard(props: Props) {
           {editing && !draft && <fieldset disabled={busy}>
             <input aria-label="Panel title" maxLength={100} key={p.title} defaultValue={p.title}
               onBlur={e => { if (e.target.value.trim() && e.target.value !== p.title) update({ title: e.target.value }); else e.target.value = p.title }} />
+            {p.kind === 'graph' && <>
+              <select aria-label="Default entity type" value={p.focus || ''} onChange={e => update({ focus: (e.target.value || undefined) as EntityKind | undefined })}>
+                <option value="">All types</option>
+                {kinds.map(k => <option key={k}>{k}</option>)}
+              </select>
+              <input aria-label="View-only product grouping" placeholder="Group all loaded projects under a product (view only)"
+                maxLength={100} defaultValue={p.product || ''} key={p.product || ''}
+                onBlur={e => update({ product: e.target.value.trim() || undefined })} />
+            </>}
             {p.kind === 'radar' && <details>
               <summary>Target overrides</summary>
               <small>Benchmark IDs as lowercase letters and numbers, scores from 0 to 100.</small>
@@ -237,7 +253,7 @@ export function ScienceDashboard(props: Props) {
             </div>
           </fieldset>}
           {p.filter && <small>Filter · {p.filter}</small>}
-          <Widget key={board.active + ':' + p.filter + ':' + !!draft} config={p} data={props} />
+          <Widget key={board.active + ':' + p.filter + ':' + p.focus + ':' + !!draft} config={p} data={props} />
         </article>
       })}
     </div>
