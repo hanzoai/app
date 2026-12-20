@@ -5,8 +5,6 @@ import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Spinner, Text } from '@hanzo/ui'
 import {
-  Activity,
-  Cloud,
   Cpu,
   FlaskConical,
   Globe,
@@ -381,109 +379,69 @@ export function Science({
       gap="$4"
       $platform-web={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
     >
-      {/* Product Header & Active Transport Hierarchy */}
-      <YStack gap="$2.5">
-        <XStack items="flex-start" justify="space-between" flexWrap="wrap" gap="$3">
-          <XStack items="center" gap="$3" flex={1} minW={0}>
-            <CatalogAppIcon id="science" size={40} framed decorative />
-            <YStack gap={2} flex={1} minW={0}>
-              <Text render="h1" fontSize="$6" fontWeight="600" color="$ink" data-slot="science-title">
-                Hanzo Research Labs
-              </Text>
-              <Text fontSize="$2" color="$soft" data-slot="science-subtitle">
-                {t('Decentralized training, discovery, experimentation and autonomous evolution')}
-              </Text>
-            </YStack>
-          </XStack>
-
-          <XStack items="center" gap="$2" flexWrap="wrap">
-            <Button
-              size="sm"
-              variant="ghost"
-              data-slot="science-coscientist"
-              onPress={() => setCoScientistOpen(true)}
-            >
-              <FlaskConical size={14} aria-hidden />
-              {t('Co-scientist')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              data-slot="science-publish"
-              onPress={() => setPublishOpen(true)}
-            >
-              <Globe size={14} aria-hidden />
-              {t('Publish')}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              data-slot="science-refresh"
-              disabled={refreshing}
-              onPress={() => void refreshAll()}
-            >
-              <RefreshCw size={14} aria-hidden />
-              {t('Refresh')}
-            </Button>
-          </XStack>
+      {/* Single consistent dashboard header (matches Flow / Bots / Drive) */}
+      <XStack items="center" justify="space-between" flexWrap="wrap" gap="$3">
+        <XStack items="center" gap="$3" flex={1} minW={0}>
+          <CatalogAppIcon id="science" size={36} framed decorative />
+          <YStack gap={2} flex={1} minW={0}>
+            <Text render="h1" fontSize="$6" fontWeight="600" color="$ink" data-slot="science-title">
+              {t('Science')}
+            </Text>
+            <Text fontSize="$1" color="$quiet" fontFamily="$mono" data-slot="science-subtitle">
+              {`${summary.onlineMachines} nodes · ${summary.totalGpus} GPUs · ${summary.activeRuns} active · ${activeOrgName}/${projectName}`}
+            </Text>
+          </YStack>
         </XStack>
 
-        {/* Research Workspace & Transport Strip */}
-        <XStack
-          data-slot="science-workspace-strip"
-          items="center"
-          justify="space-between"
-          flexWrap="wrap"
-          gap="$2"
-          px="$3"
-          py="$2"
-          rounded="$3"
-          borderWidth={1}
-          borderColor="$edge"
-        >
-          <XStack items="center" gap="$2" flexWrap="wrap">
-            <Text fontSize="$1" fontWeight="600" color="$ink">
-              {t('Research workspace')}
-            </Text>
-            <Text fontSize="$1" color="$quiet">
-              · {t('One interface across Web, Desktop and Cloud')}
+        <XStack items="center" gap="$2" flexWrap="wrap">
+          <XStack
+            px="$2"
+            py={4}
+            rounded="$2"
+            bg={hanzod.mode === 'connected' ? '$raised' : '$hover'}
+            items="center"
+            gap="$1"
+            data-slot="hanzod-transport-pill"
+          >
+            <Cpu size={11} aria-hidden />
+            <Text fontSize="$1" fontFamily="$mono" color="$ink">
+              {hanzod.mode === 'connected'
+                ? `hanzod (${hanzod.worker?.worker_id || hanzod.sandbox || 'local'})`
+                : hanzod.mode === 'reconnecting'
+                  ? 'hanzod (reconnecting…)'
+                  : 'hanzod (fleet)'}
             </Text>
           </XStack>
-
-          <XStack items="center" gap="$2" flexWrap="wrap">
-            <XStack px="$2" py={2} rounded="$2" bg="$hover" items="center" gap="$1">
-              <Cloud size={11} aria-hidden />
-              <Text fontSize="$1" fontFamily="$mono" color="$ink">
-                Cloud /v1/research ({activeOrgName}/{projectName})
-              </Text>
-            </XStack>
-            <XStack
-              px="$2"
-              py={2}
-              rounded="$2"
-              bg={hanzod.mode === 'connected' ? '$raised' : '$hover'}
-              items="center"
-              gap="$1"
-              data-slot="hanzod-transport-pill"
-            >
-              <Cpu size={11} aria-hidden />
-              <Text fontSize="$1" fontFamily="$mono" color="$ink">
-                {hanzod.mode === 'connected'
-                  ? `hanzod (${hanzod.worker?.worker_id || hanzod.sandbox || 'local'})`
-                  : hanzod.mode === 'reconnecting'
-                    ? 'hanzod (reconnecting…)'
-                    : 'hanzod (linked fleet)'}
-              </Text>
-            </XStack>
-            <XStack px="$2" py={2} rounded="$2" bg="$hover" items="center" gap="$1">
-              <Activity size={11} aria-hidden />
-              <Text fontSize="$1" fontFamily="$mono" color="$ink">
-                hanzoai/tasks (gpu-jobs)
-              </Text>
-            </XStack>
-          </XStack>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-slot="science-coscientist"
+            onPress={() => setCoScientistOpen(true)}
+          >
+            <FlaskConical size={14} aria-hidden />
+            {t('Co-scientist')}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-slot="science-publish"
+            onPress={() => setPublishOpen(true)}
+          >
+            <Globe size={14} aria-hidden />
+            {t('Publish')}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            data-slot="science-refresh"
+            disabled={refreshing}
+            onPress={() => void refreshAll()}
+          >
+            <RefreshCw size={14} aria-hidden />
+            {t('Refresh')}
+          </Button>
         </XStack>
-      </YStack>
+      </XStack>
 
       {/* Guest / Signed-Out Cloud Notice */}
       {!bearer() ? (
@@ -622,6 +580,7 @@ export function Science({
       {!initialLoading && activeTab === 'overview' ? (
         <OverviewTab
           summary={summary}
+          runs={runs}
           experiments={experiments}
           serving={serving}
           opportunities={opportunities}
