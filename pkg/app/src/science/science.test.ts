@@ -954,6 +954,24 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     expect(programs).toEqual({ available: false, programs: [] })
   })
 
+  test('keeps benchmark deltas within a project, cohort, and protocol and excludes withdrawn evidence', () => {
+    const base = { id: 'first', project: 'a', benchmark: 'eval', baseline: true,
+      completion: 'complete', when: '2026-12-19T20:00:00Z', by: '{"protocol":"alpha"}',
+      measures: [{ category: 'strict', metric: 'pass_rate', value: 0.4, n: 4, of: 10 }] }
+    const later = { ...base, id: 'second', baseline: false, when: '2026-12-19T21:00:00Z',
+      measures: [{ category: 'strict', metric: 'pass_rate', value: 0.6, n: 6, of: 10 }] }
+    for (const change of [{ project: 'b' }, { by: '{"protocol":"beta"}' }, { dataset_digest: 'different' },
+      { split: 'dev' }, { max_tokens: 100 }, { measures: [{ ...later.measures[0]!, of: 20 }] }]) {
+      const separate = deriveBenchmarkDeltas([base, { ...later, ...change }])
+      expect(separate).toHaveLength(2)
+      expect(separate.every(r => r.delta === null)).toBe(true)
+    }
+    for (const change of [{ canonical: false }, { revision: 'retracted' }, { completion: 'partial' },
+      { completion: 'retracted' }, { questions: 10, answered: 3 }]) {
+      expect(deriveBenchmarkDeltas([base, { ...later, ...change }])).toMatchObject([{ latestRunId: 'first' }])
+    }
+  })
+
   test('deriveBenchmarkDeltas computes baseline vs latest gains and regressions', () => {
     const rows = deriveBenchmarkDeltas([
       {

@@ -108,7 +108,7 @@ export interface BenchmarkRow {
   groups: BenchmarkGroup[]
 }
 
-function protocolOf(run: RunRecord): string {
+export function protocolOf(run: RunRecord): string {
   if (!run.by?.trim().startsWith('{')) return ''
   try {
     const p = JSON.parse(run.by)?.protocol

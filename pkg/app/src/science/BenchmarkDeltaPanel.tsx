@@ -5,10 +5,14 @@ import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Text } from '@hanzo/ui'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus } from 'lucide-react'
+import { protocolOf } from './benchmarks'
 import type { MeasurePoint, RunRecord, ScienceTab } from './types'
 
 export interface BenchmarkDeltaRow {
   benchmark: string
+  scope: string
+  project: string
+  protocol: string
   study: string
   metric: string
   unit: string
@@ -40,6 +44,7 @@ const PRIMARY_METRICS = [
 
 function pickPrimaryMeasure(measures?: readonly MeasurePoint[]): {
   metric: string
+  category: string
   score: number
   unit: string
   max: number
@@ -87,6 +92,7 @@ function pickPrimaryMeasure(measures?: readonly MeasurePoint[]): {
 
   return {
     metric: chosen.metric,
+    category: chosen.category || '',
     score: Math.round(score * 100) / 100,
     unit,
     max,
@@ -107,21 +113,33 @@ function shortDate(raw?: string): string {
   return idx > 0 ? raw.slice(0, idx) : raw.slice(0, 10)
 }
 
+function currentRun(run: RunRecord) {
+  return run.canonical !== false && run.revision?.toLowerCase() !== 'retracted'
+    && run.completion?.toLowerCase() !== 'retracted'
+}
+
 export function deriveBenchmarkDeltas(runs: readonly RunRecord[]): BenchmarkDeltaRow[] {
   const groups = new Map<string, Array<{ run: RunRecord; primary: NonNullable<ReturnType<typeof pickPrimaryMeasure>>; ts: number }>>()
 
   for (const run of runs) {
     const benchmark = (run.benchmark || '').trim()
-    if (!benchmark) continue
+    if (!benchmark || !currentRun(run)) continue
+    if (run.completion && !/^(complete|completed|succeeded)$/i.test(run.completion)) continue
+    if (run.questions && run.answered != null && run.questions !== run.answered) continue
+    if (run.measures?.some(m => ['ranking_disabled', 'unknown_excluded'].includes(m.metric) && m.value !== 0)) continue
     const primary = pickPrimaryMeasure(run.measures)
     if (!primary) continue
-    const list = groups.get(benchmark) ?? []
+    // Use the same cohort boundaries as the evidence panel. Never subtract unrelated scores.
+    const scope = JSON.stringify([run.project || 'default', benchmark, run.study, run.source_plane,
+      protocolOf(run), run.split, run.dataset_digest, run.prompt_digest, run.max_tokens, run.k,
+      run.temperature, primary.metric, primary.category, primary.of ?? run.answered ?? run.questions, run.questions])
+    const list = groups.get(scope) ?? []
     list.push({ run, primary, ts: runTimestamp(run) })
-    groups.set(benchmark, list)
+    groups.set(scope, list)
   }
 
   const rows: BenchmarkDeltaRow[] = []
-  for (const [benchmark, entries] of groups.entries()) {
+  for (const [scope, entries] of groups.entries()) {
     entries.sort((a, b) => a.ts - b.ts)
     const latest = entries[entries.length - 1]
     if (!latest) continue
@@ -149,7 +167,10 @@ export function deriveBenchmarkDeltas(runs: readonly RunRecord[]): BenchmarkDelt
     )
 
     rows.push({
-      benchmark,
+      benchmark: latest.run.benchmark!.trim(),
+      scope,
+      project: latest.run.project || 'default',
+      protocol: protocolOf(latest.run),
       study: latest.run.study || 'default',
       metric: latest.primary.metric,
       unit: latest.primary.unit,
@@ -202,7 +223,7 @@ export function BenchmarkDeltaPanel({
   const losses = rows.filter((r) => r.direction === 'loss').length
   const recentRuns = useMemo(
     () =>
-      [...runs]
+      runs.filter(currentRun)
         .sort((a, b) => runTimestamp(b) - runTimestamp(a))
         .slice(0, 8),
     [runs],
@@ -225,7 +246,7 @@ export function BenchmarkDeltaPanel({
               {t('Benchmark results, gains & regressions')}
             </Text>
             <Text fontSize="$1" color="$quiet">
-              {t('Live baseline vs. latest scores across recorded /v1/research/runs')}
+              {t('Reported results by project and evaluation protocol')}
             </Text>
           </YStack>
           <XStack items="center" gap="$2" flexWrap="wrap">
@@ -280,7 +301,7 @@ export function BenchmarkDeltaPanel({
 
               return (
                 <YStack
-                  key={row.benchmark}
+                  key={row.scope}
                   data-slot={`benchmark-delta-${row.benchmark}`}
                   render="button"
                   onClick={() => onNavigateTab('studies')}
@@ -300,7 +321,7 @@ export function BenchmarkDeltaPanel({
                         {row.benchmark}
                       </Text>
                       <Text fontSize="$1" color="$quiet">
-                        {row.study} · {row.runCount} {row.runCount === 1 ? t('run') : t('runs')}
+                        {[row.project, row.study, row.protocol].filter(Boolean).join(' · ')} · {row.runCount} {row.runCount === 1 ? t('run') : t('runs')}
                       </Text>
                     </XStack>
                     <XStack items="center" gap="$2">
@@ -392,7 +413,7 @@ export function BenchmarkDeltaPanel({
               const primary = pickPrimaryMeasure(run.measures)
               return (
                 <XStack
-                  key={run.id}
+                  key={JSON.stringify([run.project, run.id])}
                   items="center"
                   justify="space-between"
                   flexWrap="wrap"
