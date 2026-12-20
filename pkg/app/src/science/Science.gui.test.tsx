@@ -662,7 +662,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: false }))
     await new Promise((r) => setTimeout(r, 150))
 
-    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live Watch: 10s')
+    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live SSE')
     expect(document.querySelector('[data-slot="science-programs-panel"]')?.textContent).toContain('Core Research Program')
     expect(document.querySelector('[data-slot="science-shootout-leaderboard"]')?.textContent).toContain('scientist-a/model-v1')
     expect(document.querySelector('[data-slot="science-expected-runs"]')?.textContent).toContain('expected-gate-run-01')

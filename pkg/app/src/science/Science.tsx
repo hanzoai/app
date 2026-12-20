@@ -36,8 +36,10 @@ import {
   listSciencePrograms,
   listStudies,
   listWorkflowActivities,
+  describeWorkflowActivity,
   probeHanzodState,
   resolveLocalHanzodOrigin,
+  subscribeWorkflowEvents,
 } from './api'
 import { AutonomyTab } from './AutonomyTab'
 import { EvolutionTab } from './EvolutionTab'
@@ -95,7 +97,7 @@ const EMPTY_PROGRAMS: ScienceProgramsState = {
   programs: [],
 }
 
-const LIVE_WATCH_INTERVAL_MS = 10_000
+const SSE_REFRESH_DEBOUNCE_MS = 1_500
 
 const EMPTY_SUMMARY: ResearchSummaryData = {
   activeRuns: 0,
@@ -181,6 +183,7 @@ export function Science({
   const [expectedRuns, setExpectedRuns] = useState<ExpectedRunsSummary>(EMPTY_EXPECTED_RUNS)
   const [sciencePrograms, setSciencePrograms] = useState<ScienceProgramsState>(EMPTY_PROGRAMS)
   const [liveWatch, setLiveWatch] = useState(true)
+  const [sseState, setSseState] = useState<'connected' | 'reconnecting' | 'unsupported' | 'offline'>('reconnecting')
   const [experiments, setExperiments] = useState<ExperimentRecord[]>([])
   const [opportunities, setOpportunities] = useState<OpportunityItem[]>([])
   const [leases, setLeases] = useState<CloudLeaseInfo[]>([])
@@ -348,16 +351,40 @@ export function Science({
     }
   }, [refreshAll])
 
-  // Optional 10s Live Watch background refresh (silent so tables never flash)
+  // Real live SSE stream (/v1/workflow/events) — zero polling loops
   useEffect(() => {
-    if (!liveWatch) return
-    const timer = setInterval(() => {
-      // A tick never aborts a read still in flight, so a slow phone finishes its load.
-      if (activeRefresh.current) return
-      void refreshAll(true)
-    }, LIVE_WATCH_INTERVAL_MS)
-    return () => clearInterval(timer)
-  }, [liveWatch, refreshAll])
+    if (!liveWatch || !bearer()) {
+      setSseState('offline')
+      return
+    }
+    const ctl = new AbortController()
+    let debounce: ReturnType<typeof setTimeout> | null = null
+    const scheduleRefresh = () => {
+      if (debounce) return
+      debounce = setTimeout(() => {
+        debounce = null
+        if (!ctl.signal.aborted && !activeRefresh.current) {
+          void refreshAll(true)
+        }
+      }, SSE_REFRESH_DEBOUNCE_MS)
+    }
+    void subscribeWorkflowEvents({
+      signal: ctl.signal,
+      onConnectionChange: (st) => setSseState(st),
+      onEvent: (ev) => {
+        if (ev.activityId) {
+          void describeWorkflowActivity(ev.activityId, ev.runId)
+            .then((snap) => upsertActivity(snap))
+            .catch(() => {})
+        }
+        scheduleRefresh()
+      },
+    })
+    return () => {
+      ctl.abort()
+      if (debounce) clearTimeout(debounce)
+    }
+  }, [liveWatch, refreshAll, upsertActivity])
 
   // Automatic Desktop `hanzod` reconnect loop when `hanzod` restarts (preserves session & active view state)
   useEffect(() => {
@@ -512,7 +539,11 @@ export function Science({
             onPress={() => setLiveWatch((v) => !v)}
           >
             <Radio size={14} aria-hidden />
-            {liveWatch ? t('Live Watch: 10s') : t('Live Watch: Off')}
+            {liveWatch
+              ? sseState === 'reconnecting'
+                ? t('Live SSE · reconnecting')
+                : t('Live SSE')
+              : t('Live SSE: Off')}
           </Button>
           <Button
             size="sm"
