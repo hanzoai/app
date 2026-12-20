@@ -4,6 +4,7 @@ import {
   CalendarClock,
   FlaskConical,
   Gauge,
+  Radar,
   GitBranch,
   LayoutDashboard,
   Server,
@@ -43,6 +44,13 @@ export function scienceNav(
           active: activeTab === 'studies',
           icon: <BookOpen size={16} aria-hidden />,
           onPress: () => move(sciencePath('studies')),
+        },
+        {
+          id: 'models',
+          label: t('Models'),
+          active: activeTab === 'models',
+          icon: <Radar size={16} aria-hidden />,
+          onPress: () => move(sciencePath('models')),
         },
         {
           id: 'serving',

@@ -279,7 +279,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     const tabLabels = [...document.querySelectorAll('[role="tab"]')].map((el) =>
       el.textContent?.replace(/[0-9]+$/, '').trim(),
     )
-    expect(tabLabels).toEqual(['Overview', 'Studies', 'Serving', 'Autonomy', 'Machines', 'Schedules', 'Evolution'])
+    expect(tabLabels).toEqual(['Overview', 'Studies', 'Models', 'Serving', 'Autonomy', 'Machines', 'Schedules', 'Evolution'])
 
     // Verify strict epistemic counts on Overview
     expect(document.querySelector('[data-slot="metric-qualified-wins"]')?.textContent).toContain('1')
