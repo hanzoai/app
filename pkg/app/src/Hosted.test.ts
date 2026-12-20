@@ -124,7 +124,7 @@ describe('who sees the frame', () => {
     expect(frames()[0].getAttribute('title')).toBe('CRM')
   })
 
-  test('each app frames its own host and nothing else', async () => {
+  test('CMS uses the native queue and only the remaining hosted apps frame their host', async () => {
     const seen: Record<string, string | null> = {}
     for (const id of ['crm', 'commerce', 'cms', 'analytics', 'insights']) {
       await show(id)
@@ -133,10 +133,25 @@ describe('who sees the frame', () => {
     expect(seen).toEqual({
       crm: 'https://crm.hanzo.ai/?embed=1',
       commerce: 'https://commerce-admin.hanzo.ai/admin/?embed=1',
-      cms: 'https://cms.hanzo.ai/admin?embed=1',
+      cms: null,
       analytics: 'https://analytics.hanzo.ai/?embed=1',
       insights: 'https://insights.hanzo.ai/?embed=1',
     })
+  })
+
+  test('the native CMS honors beta and workspace access before any queue request', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    try {
+      state.betas.open = () => false
+      await show('cms')
+      expect(host.querySelector('[data-slot="hosted-request"]')).not.toBeNull()
+      state.betas.open = () => true
+      state.org = {}
+      await show('cms')
+      expect(host.querySelector('[data-slot="cms-access"]')).not.toBeNull()
+      expect(fetch).not.toHaveBeenCalled()
+      expect(frames()).toHaveLength(0)
+    } finally { fetch.mockRestore() }
   })
 
   test('a reader the switch is off for is shown the request path, never a frame', async () => {

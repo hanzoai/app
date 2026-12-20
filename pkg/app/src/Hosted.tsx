@@ -1,7 +1,8 @@
 'use client'
 
 // The apps in beta that stand inside the app, at /apps/<id> (lib/hosted): one
-// pane for CRM, Commerce, CMS, Analytics and Insights. Each is a standalone app
+// pane for CRM, Commerce, CMS, Analytics and Insights. CMS opens the native
+// editorial queue. The remaining apps each have a standalone app
 // on a host of its own, and the pane frames that live host, so the app deploys
 // on its own and hanzo.ai shows the deploy at once.
 //
@@ -28,6 +29,7 @@ import { current, dark } from '@hanzo/appearance'
 import { useI18n } from '@hanzo/i18n/react'
 import { Button, Spinner, Text, XStack, YStack } from '@hanzo/ui'
 import { View } from '@hanzo/gui'
+import { EditorialQueue } from './cms/EditorialQueue'
 import { Ask, useBetas } from './Betas'
 import { out } from './help'
 import { useOrg } from './host'
@@ -89,6 +91,7 @@ export function HostedPane({ id, go }: { id: string; go: (address: string) => vo
   if (!app) return null
   if (!ready) return <Waiting />
   if (!open(app.id)) return <Request app={app} go={go} />
+  if (app.id === 'cms') return <EditorialQueue />
   return <Frame key={app.id} app={app} />
 }
 
