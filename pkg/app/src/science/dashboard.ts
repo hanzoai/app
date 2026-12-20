@@ -1,4 +1,4 @@
-import { kinds, type EntityKind } from './researchGraph'
+import { kinds, type EntityKind } from './graph'
 
 export const widgets = {
   graph: 'Research graph',

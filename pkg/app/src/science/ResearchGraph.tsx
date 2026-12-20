@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { parseScientistBy } from './api'
-import { kinds, researchGraph, type GraphData } from './researchGraph'
+import { kinds, researchGraph, type GraphData } from './graph'
 import type { Panel } from './dashboard'
 
 export function ResearchGraph({ data, config }: { data: GraphData; config: Panel }) {

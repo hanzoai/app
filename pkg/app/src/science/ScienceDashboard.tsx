@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 import { bearer } from '../lib/session'
 import { buildShootoutLeaderboard, parseScientistBy, scienceHeaders, sortRunsNewestFirst } from './api'
 import { ResearchGraph } from './ResearchGraph'
-import { kinds, type GraphData, type EntityKind } from './researchGraph'
+import { kinds, type GraphData, type EntityKind } from './graph'
 import { ModelsTab } from './ModelsTab'
 import { snapshots } from './modelProgress'
 import { initial, instructions, panel, parseDashboard, parseScreen, replaceScreen, widgets,

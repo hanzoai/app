@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { researchGraph, type GraphData } from './researchGraph'
+import { researchGraph, type GraphData } from './graph'
 
 const records = {
   studies: [{ project: 'a', id: 's', finding: 'Reported gain', runs: ['r'] }],
