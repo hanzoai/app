@@ -1,4 +1,7 @@
+import { kinds, type EntityKind } from './researchGraph'
+
 export const widgets = {
+  graph: 'Research graph',
   radar: 'Model comparison',
   history: 'Revision history',
   agents: 'Agent scientists',
@@ -12,6 +15,8 @@ export type Panel = {
   title: string
   filter: string
   wide: boolean
+  focus?: EntityKind
+  product?: string
   targets?: Record<string, number>
   limit: number
 }
@@ -19,11 +24,12 @@ export type Screen = { name: string; panels: Panel[] }
 export type Dashboard = { version: 1; screens: Screen[]; active: number }
 
 export function panel(kind: Kind): Panel {
-  return { kind, title: widgets[kind], filter: '', wide: kind === 'radar', limit: 8 }
+  return { kind, title: widgets[kind], filter: '', wide: kind === 'radar' || kind === 'graph', limit: 8 }
 }
 export const initial: Dashboard = {
   version: 1, active: 0, screens: [
     { name: 'Progress', panels: [panel('radar'), panel('history'), panel('agents')] },
+    { name: 'Research graph', panels: [panel('graph')] },
     { name: 'Operations', panels: [panel('activity'), panel('schedules'), panel('agents'), panel('runs')] },
   ],
 }
@@ -43,10 +49,12 @@ export function parseScreen(value: unknown): Screen {
   return {
     name: label(name),
     panels: panels.map(raw => {
-      const { kind, title, filter, wide, limit, targets } = object(raw, ['kind', 'title', 'filter', 'wide', 'limit', 'targets'])
+      const { kind, title, filter, wide, limit, targets, focus, product } = object(raw, ['kind', 'title', 'filter', 'wide', 'limit', 'targets', 'focus', 'product'])
       if (typeof kind !== 'string' || !Object.prototype.hasOwnProperty.call(widgets, kind)
         || typeof wide !== 'boolean' || typeof limit !== 'number' || !Number.isInteger(limit)
         || limit < 1 || limit > 50) throw Error('Invalid panel')
+      if (focus !== undefined && (kind !== 'graph' || !kinds.some(k => k === focus))) throw Error('Unknown entity type')
+      if (product !== undefined && (kind !== 'graph' || !label(product))) throw Error('Invalid grouping')
       if (targets !== undefined) {
         if (kind !== 'radar' || !targets || typeof targets !== 'object' || Array.isArray(targets)
           || Object.keys(targets).length > 100 || Object.entries(targets).some(([k, v]) =>
@@ -54,7 +62,8 @@ export function parseScreen(value: unknown): Screen {
           throw Error('Invalid benchmark targets')
         }
       }
-      return { ...(targets ? { targets: targets as Record<string, number> } : {}), kind: kind as Kind, title: label(title), filter: label(filter, true), wide, limit }
+      return { ...(focus ? { focus: focus as EntityKind } : {}), ...(product ? { product: product as string } : {}),
+        ...(targets ? { targets: targets as Record<string, number> } : {}), kind: kind as Kind, title: label(title), filter: label(filter, true), wide, limit }
     }),
   }
 }
@@ -73,6 +82,7 @@ export const instructions = [
   'Use 1 to 12 panels. Valid kinds: ' + Object.keys(widgets).join(', ') + '.',
   'Use nonempty names and titles. Each string at most 100 characters. Use wide for full width.',
   'Filter is one case-insensitive literal substring, empty for all. Use system, agent ID or benchmark for run panels, queue or status for activity, schedule ID for schedules.',
+  'Graph panels may set focus to one of ' + kinds.join(', ') + '. Set product only on explicit request to group all loaded projects under a view-only product label.',
   'Radar panels may also have targets, an object mapping lowercase alphanumeric benchmark IDs with punctuation removed to numeric percentages 0–100. Preserve these unless asked.',
   'Use integer limit 1–50 for list rows. Radar uses all matching runs. No other keys, actions, URLs, tools or code.',
 ].join(' ')

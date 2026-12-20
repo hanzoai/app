@@ -763,6 +763,7 @@ export function Science({
 
       {tabReady && activeTab === 'models' ? (
         <ScienceDashboard key={dashboardScope || 'session'} scope={dashboardScope}
+          studies={studies} benchmarks={benchmarks} experiments={experiments}
           runs={runs} activities={activities} schedules={schedules} failed={failedReads} navigate={navigateTab} />
       ) : null}
       {tabReady && activeTab === 'serving' ? <ServingTab points={serving} /> : null}
