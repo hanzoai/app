@@ -19,7 +19,7 @@ import { PublishWithHanzoDialog } from '../PublishWithHanzo'
 import { catalogApp } from '../lib/catalog99'
 import { useHost } from '../host'
 import { go } from '../lib/host'
-import { bearer, org as currentOrg } from '../lib/session'
+import { bearer, org as currentOrg, subject } from '../lib/session'
 import { useWindowed } from '../windowed'
 import {
   activeProject,
@@ -46,7 +46,7 @@ import { EvolutionTab } from './EvolutionTab'
 import { MachinesTab } from './MachinesTab'
 import { OverviewTab } from './OverviewTab'
 import { SchedulesTab } from './SchedulesTab'
-import { ModelsTab } from './ModelsTab'
+import { ScienceDashboard } from './ScienceDashboard'
 import { ServingTab } from './ServingTab'
 import { StudiesTab } from './StudiesTab'
 import {
@@ -78,7 +78,7 @@ type ScienceRead = 'Studies' | 'Benchmarks' | 'Experiments' | 'Runs' | 'Activity
 const COMPLETE_READS: Record<ScienceTab, readonly ScienceRead[]> = {
   overview: ['Studies', 'Benchmarks', 'Experiments', 'Runs'],
   studies: [],
-  models: ['Runs'],
+  models: [],
   serving: ['Experiments'],
   autonomy: ['Experiments', 'Activity', 'Machines', 'Opportunities'],
   machines: ['Activity', 'Leases', 'Machines'],
@@ -353,6 +353,18 @@ export function Science({
     }
   }, [refreshAll])
 
+  const upsertActivity = useCallback((act: WorkflowActivity) => {
+    setActivities((prev) => {
+      const idx = prev.findIndex((x) => x.activityId === act.activityId)
+      if (idx >= 0) {
+        const copy = [...prev]
+        copy[idx] = act
+        return copy
+      }
+      return [act, ...prev]
+    })
+  }, [])
+
   // Real live SSE stream (/v1/workflow/events) — zero polling loops
   useEffect(() => {
     if (!liveWatch || !bearer()) {
@@ -407,18 +419,6 @@ export function Science({
     }
   }, [hanzod.mode, hanzod.reconnectAttempts, checkHanzodOnly, refreshAll])
 
-  const upsertActivity = useCallback((act: WorkflowActivity) => {
-    setActivities((prev) => {
-      const idx = prev.findIndex((x) => x.activityId === act.activityId)
-      if (idx >= 0) {
-        const copy = [...prev]
-        copy[idx] = act
-        return copy
-      }
-      return [act, ...prev]
-    })
-  }, [])
-
   const reloadSchedules = useCallback(async () => {
     const schRows = await listSchedules('gpu-jobs')
     setSchedules(schRows)
@@ -449,6 +449,10 @@ export function Science({
 
   const activeOrgName = currentOrg() || 'personal'
   const projectName = activeProject()
+  const scientist = activeTab === 'models' ? subject() : undefined
+  const dashboardScope = scientist
+    ? 'hanzo.science.views.v1:' + JSON.stringify([scientist, activeOrgName, projectName])
+    : undefined
 
   const tabReady = !initialLoading && !error && !COMPLETE_READS[activeTab].some((source) => failedReads.includes(source))
   const tabCount = (tab: ScienceTab): number | undefined => {
@@ -757,7 +761,10 @@ export function Science({
         />
       ) : null}
 
-      {tabReady && activeTab === 'models' ? <ModelsTab runs={runs} /> : null}
+      {tabReady && activeTab === 'models' ? (
+        <ScienceDashboard key={dashboardScope || 'session'} scope={dashboardScope}
+          runs={runs} activities={activities} schedules={schedules} failed={failedReads} navigate={navigateTab} />
+      ) : null}
       {tabReady && activeTab === 'serving' ? <ServingTab points={serving} /> : null}
 
       {tabReady && activeTab === 'autonomy' ? (

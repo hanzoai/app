@@ -9,7 +9,7 @@ const accent = '#16ac91'
 const compare = '#9782ec'
 const fmt = (n?: number) => n == null ? '—' : n.toFixed(1)
 
-export function ModelsTab({ runs }: { runs: readonly RunRecord[] }) {
+export function ModelsTab({ runs, targets }: { runs: readonly RunRecord[]; targets?: Record<string, number> }) {
   const { t } = useI18n()
   const models = useMemo(() => snapshots(runs), [runs])
   const [selected, select] = useState('')
@@ -27,8 +27,9 @@ export function ModelsTab({ runs }: { runs: readonly RunRecord[] }) {
     const a = model.points.get(axis)
     const b = prior?.points.get(axis)
     const [bench, metric, categoryMetric] = axis.split(' · ')
+    const key = (bench || '').toLowerCase().replace(/[^a-z0-9]/g, '')
     const goal = !categoryMetric && /^(acc(?:uracy)?|pass@1|pass_at_1|success_rate)(_|$)/.test(metric || '')
-      ? goals.get((bench || '').toLowerCase().replace(/[^a-z0-9]/g, '')) : undefined
+      ? (targets && Object.prototype.hasOwnProperty.call(targets, key) ? targets[key] : goals.get(key)) : undefined
     const mismatch = a && b && a.protocol !== b.protocol
     return { axis, a, b: mismatch ? undefined : b, goal, mismatch }
   })
@@ -46,7 +47,7 @@ export function ModelsTab({ runs }: { runs: readonly RunRecord[] }) {
     </g>
   }
   return <section data-slot="science-models" style={{ minWidth: 0, padding: 16, overflowWrap: 'anywhere' }}>
-    <h2>{t('Model progress')}</h2>
+    <small>{t('Radar appears with three measured dimensions. Rings mark 20 points.')}</small>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
       {[false, true].map(ref => <label key={String(ref)} style={{ flex: '1 1 230px', minWidth: 0 }}>
         <span style={{ color: ref ? compare : accent }}>● </span>{ref ? t('Compare with') : t('Model / version')}
@@ -61,7 +62,7 @@ export function ModelsTab({ runs }: { runs: readonly RunRecord[] }) {
         </select>
       </label>)}
     </div>
-    <p><strong>{model.label}</strong> {prior && <> · {t('vs')} {prior.label}</>}</p>
+    <p><strong style={{ color: accent }}>{model.label}</strong> {prior && <> · {t('vs')} <span style={{ color: compare }}>{prior.label}</span></>}</p>
     {pages > 1 && <div>{t('Dimensions')} {Array.from({ length: pages }, (_, i) =>
       <button key={i} aria-pressed={index === i} onClick={() => setPage(i)}>{i + 1}</button>)}</div>}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,320px),1fr))', gap: 16, alignItems: 'center' }}>

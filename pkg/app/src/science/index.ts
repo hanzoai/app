@@ -11,3 +11,5 @@ export { MachinesTab } from './MachinesTab'
 export { SchedulesTab } from './SchedulesTab'
 export { ModelsTab } from './ModelsTab'
 export { ServingTab } from './ServingTab'
+
+export { ScienceDashboard } from './ScienceDashboard'
