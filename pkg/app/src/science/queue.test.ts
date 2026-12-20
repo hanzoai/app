@@ -8,7 +8,7 @@ test('queue distinguishes blocked jobs from running work', () => {
   expect(phase({...jobs[1],lastBusyReason:'production'})).toBe('deferred')
   const entries = [1,3,2].map(i => ({paused:i===1,nextActionTime:new Date(i*1000).toISOString()} as ScheduleRecord))
   expect(queueSnapshot(jobs,entries)).toEqual({enabled:2,next:entries[2],
-    counts:{running:1,queued:1,deferred:1,failed:1,other:1,completed:1}})
+    counts:{running:1,queued:1,deferred:1,stalled:0,failed:1,other:1,completed:1}})
   expect(activeCount(0,[1,3])).toBe(0)
   expect(activeCount(undefined,[1,3])).toBe(3)
 })

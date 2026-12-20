@@ -50,6 +50,53 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     globalThis.fetch = originalFetch
   })
 
+  test('shows a stale job and recovers on matching SSE beats without refetching the queue', async () => {
+    const streams = new Map<string, ReadableStreamDefaultController<Uint8Array>>()
+    let reads = 0
+    const old = new Date(Date.now() - 4 * 86400000).toISOString()
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), 'https://api.hanzo.ai')
+      if (url.pathname === '/v1/workflow/events') {
+        const ns = url.searchParams.get('namespace')!
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            streams.set(ns, controller)
+            init?.signal?.addEventListener('abort', () => controller.close(), { once: true })
+          },
+        })
+        return new Response(body, { headers: { 'content-type': 'text/event-stream' } })
+      }
+      if (url.pathname.endsWith('/activities')) {
+        reads++
+        const fleet = url.pathname.endsWith('/fleet/activities')
+        return Response.json({ activities: [{
+          execution: { workflowId: fleet ? 'node-a' : 'bench-a', runId: 'attempt-a' },
+          type: { name: fleet ? 'fleet.worker' : 'research.bench' },
+          status: 'ACTIVITY_TASK_STATE_STARTED', identity: 'node-a',
+          taskQueue: fleet ? 'fleet' : 'gpu:node-a', lastHeartbeatTime: old, heartbeatTimeout: '60s',
+          input: fleet ? { hostname: 'node-a', gpus: [{ arch: 'gfx1151', name: 'AMD Radeon' }] } : { name: 'Probe A' },
+        }] })
+      }
+      return Response.json({ data: [], schedules: [] })
+    }) as typeof fetch
+    at = await mount()
+    await at.draw(createElement(Science, { desktopHint: false }))
+    const slot = (name: string) => document.querySelector('[data-slot="science-' + name + '"]')?.textContent
+    await vi.waitFor(() => expect(slot('lane-stalled')).toContain('Heartbeat overdue'))
+    expect(slot('fleet')).toContain('No recent heartbeat')
+    const before = reads
+    for (const [namespace, controller] of streams) {
+      const signal = { kind: 'activity.heartbeat', namespace, workflow_id: namespace === 'fleet' ? 'node-a' : 'bench-a',
+        run_id: 'attempt-a', at: new Date().toISOString() }
+      controller.enqueue(new TextEncoder().encode('event: activity.heartbeat\ndata: ' + JSON.stringify(signal) + '\n\n'))
+    }
+    await vi.waitFor(() => expect(slot('fleet')).toContain('Probe A'))
+    expect(slot('fleet')).toContain('AMD Radeon')
+    expect(slot('lane-stalled')).toBeUndefined()
+    expect(slot('lane-running')).toContain('Probe A')
+    expect(reads).toBe(before)
+  })
+
   test('renders exact header, 7 tabs, strict proven vs promising vs refuted separation, run compare, SHA-256 verification, and Desktop hanzod reconnect recovery', async () => {
     const reportBytes = new TextEncoder().encode(JSON.stringify({ tok_s: 312.4, kernel: 'flash_decode_v3' }))
     const reportSha = await sha256HexBytes(reportBytes)

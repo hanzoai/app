@@ -572,6 +572,10 @@ export interface WorkflowActivity {
   notBefore?: string
   /** The worker's last heartbeat on this job (`lastHeartbeatTime`). */
   heartbeat?: string
+  heartbeatTimeout?: string
+  leaseExpiry?: string
+  /** Server-stamped signal newer than the last snapshot for this attempt. */
+  heartbeatSignalMs?: number
   durationMs?: number | null
   input?: Record<string, unknown>
   result?: unknown
@@ -581,6 +585,8 @@ export interface WorkflowActivity {
 /** One `fleet.worker` activity of the `fleet` namespace: a daemon that offered itself for jobs. */
 export interface FleetWorker {
   id: string
+  runId?: string
+  status?: string
   hostname: string
   /** Compute backend named by the worker's first accelerator; `CPU` when it reports none. */
   backend: 'CUDA' | 'ROCm' | 'Metal' | 'Vulkan' | 'CPU'

@@ -1954,6 +1954,8 @@ function parseWorkflowActivity(raw: unknown, fallbackId = ''): WorkflowActivity 
     closedTime: closed,
     notBefore: asStr(a.notBefore) || undefined,
     heartbeat: asStr(a.lastHeartbeatTime) || undefined,
+    heartbeatTimeout: asStr(a.heartbeatTimeout) || undefined,
+    leaseExpiry: asStr(a.leaseExpiry) || undefined,
     durationMs,
     input: a.input && typeof a.input === 'object' ? (a.input as Record<string, unknown>) : undefined,
     result: a.result,

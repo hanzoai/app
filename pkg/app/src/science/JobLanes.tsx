@@ -7,10 +7,10 @@ import type { Lane } from './queue'
 import type { WorkflowActivity } from './types'
 
 const ROWS = 1
-const icons = { queued: Clock, running: Play, deferred: Pause, failed: CircleX, done: Check } as const
+const icons = { queued: Clock, running: Play, deferred: Pause, stalled: TriangleAlert, failed: CircleX, done: Check } as const
 
 /**
- * Five lanes, one per state a job can be in. A job that is waiting on a busy
+ * Show a stalled lane only when needed. A job that is waiting on a busy
  * machine is Deferred, never Running; a job that closed without a result is
  * flagged in the Done lane, never drawn as a success.
  */
@@ -18,17 +18,18 @@ export function JobLanes({ jobs, now }: { jobs: readonly WorkflowActivity[]; now
   const { t } = useI18n()
   const view = lanesOf(jobs, now, t)
   const names: Record<Lane, string> = {
-    queued: t('Queued'), running: t('Running'), deferred: t('Deferred'), failed: t('Failed'), done: t('Done'),
+    queued: t('Queued'), running: t('Running'), deferred: t('Deferred'), stalled: t('Stalled'), failed: t('Failed'), done: t('Done'),
   }
   const empty: Record<Lane, string> = {
     queued: t('Nothing is waiting.'), running: t('No job is running.'), deferred: t('No job is being held back.'),
-    failed: t('No failures in the last day.'), done: t('Nothing finished in the last day.'),
+    stalled: t('No stalled jobs.'), failed: t('No failures in the last day.'), done: t('Nothing finished in the last day.'),
   }
   return (
     <XStack data-slot="science-job-lanes" gap="$2" flexWrap="wrap" role="list" aria-label={t('Jobs by state')}>
       {lanes.map((lane) => {
         const Icon = icons[lane]
         const { total, older, rows } = view[lane]
+        if (lane === 'stalled' && !total) return null
         const windowed = lane === 'failed' || lane === 'done'
         return (
           <YStack

@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react'
+import { nextExpiry } from './liveness'
 import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Text } from '@hanzo/ui'
@@ -15,7 +17,15 @@ export function QueueWatch({ jobs, workers, schedules, stale, refreshed, navigat
   navigate: (tab: ScienceTab) => void
 }) {
   const { t } = useI18n()
-  const { next, enabled } = queueSnapshot(jobs, schedules)
+  const [clock, setClock] = useState(Date.now)
+  const now = Math.max(clock, refreshed ?? 0, Date.now())
+  const { next, enabled } = queueSnapshot(jobs, schedules, now)
+  useEffect(() => {
+    const at = nextExpiry(workers, jobs, now)
+    if (at === null) return
+    const timer = setTimeout(() => setClock(Date.now()), Math.min(2147483647, Math.max(0, at - Date.now())))
+    return () => clearTimeout(timer)
+  }, [workers, jobs, now])
   return (
     <YStack data-slot="science-queue-watch" gap="$3">
       <XStack flexWrap="wrap" gap="$2" items="center" justify="space-between">
@@ -33,8 +43,8 @@ export function QueueWatch({ jobs, workers, schedules, stale, refreshed, navigat
       </XStack>
       {refreshed ? (
         <>
-          <JobLanes jobs={jobs} now={refreshed} />
-          <FleetPanel workers={workers} jobs={jobs} now={refreshed} />
+          <JobLanes jobs={jobs} now={now} />
+          <FleetPanel workers={workers} jobs={jobs} now={now} />
         </>
       ) : (
         <Text color="$quiet" fontSize="$2">{t('The queue has not answered yet.')}</Text>

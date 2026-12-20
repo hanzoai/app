@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { stalled } from './liveness'
 import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Input, Switch, Text } from '@hanzo/ui'
@@ -597,7 +598,7 @@ export function AutonomyTab({
                       </Text>
                       <XStack px="$2" py={2} rounded="$2" bg={st === 'COMPLETED' ? '$raised' : '$hover'}>
                         <Text fontSize="$1" fontWeight="600" color="$ink" fontFamily="$mono">
-                          {st}
+                          {stalled(act, Date.now()) ? t('Stalled') : st}
                         </Text>
                       </XStack>
                     </XStack>

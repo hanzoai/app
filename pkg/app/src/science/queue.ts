@@ -1,13 +1,15 @@
 import type { WorkflowActivity, ScheduleRecord, RunRecord } from './types'
+import { stalled } from './liveness'
 
-export const phases = ['running', 'queued', 'deferred', 'failed', 'completed', 'other'] as const
+export const phases = ['running', 'queued', 'deferred', 'stalled', 'failed', 'completed', 'other'] as const
 export type Phase = (typeof phases)[number]
 
-export function phase(job: WorkflowActivity): Phase {
+export function phase(job: WorkflowActivity, now = Date.now()): Phase {
   const status = job.status.toUpperCase().replace(/^ACTIVITY_TASK_STATE_/, '')
   switch (status) {
     case 'RUNNING':
-    case 'STARTED': return 'running'
+    case 'STARTED': return stalled(job, now) ? 'stalled' : 'running'
+    case 'STALLED': return 'stalled'
     case 'DEFERRED': return 'deferred'
     case 'PENDING':
     case 'QUEUED':
@@ -19,9 +21,9 @@ export function phase(job: WorkflowActivity): Phase {
   }
 }
 
-export function queueSnapshot(jobs: readonly WorkflowActivity[], schedules: readonly ScheduleRecord[]) {
-  const counts: Record<Phase, number> = {running:0,queued:0,deferred:0,failed:0,completed:0,other:0}
-  for (const job of jobs) counts[phase(job)]++
+export function queueSnapshot(jobs: readonly WorkflowActivity[], schedules: readonly ScheduleRecord[], now = Date.now()) {
+  const counts: Record<Phase, number> = {running:0,queued:0,deferred:0,stalled:0,failed:0,completed:0,other:0}
+  for (const job of jobs) counts[phase(job, now)]++
   const active = schedules.filter(s => !s.paused)
   const next = active.filter(s => s.nextActionTime && Number.isFinite(Date.parse(s.nextActionTime)))
     .sort((a,b) => Date.parse(a.nextActionTime!) - Date.parse(b.nextActionTime!))[0]
@@ -59,14 +61,14 @@ export function span(ms: number) {
   return h < 48 ? `${h}h` : `${Math.round(h / 24)}d`
 }
 
-export const lanes = ['queued', 'running', 'deferred', 'failed', 'done'] as const
+export const lanes = ['queued', 'running', 'deferred', 'stalled', 'failed', 'done'] as const
 export type Lane = (typeof lanes)[number]
 
 /** Failed and Done lanes count what closed inside this window; older ones are counted apart. */
 export const RECENT_MS = 24 * 60 * 60_000
 
-export function laneOf(job: WorkflowActivity): Lane | null {
-  const p = phase(job)
+export function laneOf(job: WorkflowActivity, now = Date.now()): Lane | null {
+  const p = phase(job, now)
   return p === 'completed' ? 'done' : p === 'other' ? null : p
 }
 
@@ -117,6 +119,13 @@ export function jobView(job: WorkflowActivity, lane: Lane, now: number, t: (s: s
   let at = closed ?? started ?? 0
   if (lane === 'queued') detail = started === null ? t('Waiting') : `${t('Waiting')} ${ago(started)}`
   else if (lane === 'running') detail = started === null ? t('Running') : `${t('Running')} ${ago(started)}`
+  else if (lane === 'stalled') {
+    const reason = stalled(job, now)
+    const last = job.heartbeatSignalMs ?? ms(job.heartbeat)
+    at = last ?? at
+    const label = reason === 'lease_expired' ? t('Lease expired') : reason ? t('Heartbeat overdue') : t('Stalled')
+    detail = last === null ? label : label + ' · ' + t('Last heartbeat') + ' ' + ago(last) + ' ' + t('ago')
+  }
   else if (lane === 'deferred') {
     const again = ms(job.notBefore)
     const why = job.lastBusyReason || t('Reason not reported')
@@ -147,10 +156,11 @@ export interface LaneView {
 export function lanesOf(jobs: readonly WorkflowActivity[], now: number, t?: (s: string) => string) {
   const out: Record<Lane, LaneView> = {
     queued: { total: 0, older: 0, rows: [] }, running: { total: 0, older: 0, rows: [] },
+    stalled: { total: 0, older: 0, rows: [] },
     deferred: { total: 0, older: 0, rows: [] }, failed: { total: 0, older: 0, rows: [] }, done: { total: 0, older: 0, rows: [] },
   }
   for (const job of jobs) {
-    const lane = laneOf(job)
+    const lane = laneOf(job, now)
     if (!lane) continue
     const row = jobView(job, lane, now, t)
     if ((lane === 'failed' || lane === 'done') && now - row.at > RECENT_MS) out[lane].older++
@@ -164,6 +174,7 @@ export function lanesOf(jobs: readonly WorkflowActivity[], now: number, t?: (s: 
   out.queued.rows.sort(oldest)
   out.deferred.rows.sort(oldest)
   out.running.rows.sort(newest)
+  out.stalled.rows.sort(newest)
   out.failed.rows.sort(newest)
   out.done.rows.sort(newest)
   return out

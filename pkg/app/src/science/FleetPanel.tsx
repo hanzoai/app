@@ -9,6 +9,8 @@ import { span } from './queue'
 import type { FleetWorker, WorkflowActivity } from './types'
 
 function backendLabel(w: FleetWorker) {
+  // An AMD architecture alone cannot distinguish Vulkan from ROCm.
+  if (w.backend === 'ROCm') return w.accelerator || 'AMD GPU'
   return w.backend === 'CUDA' && w.nvfp4 ? 'CUDA · NVFP4' : w.backend
 }
 
@@ -21,20 +23,20 @@ function Row({ row, offline }: { row: FleetRow; offline: boolean }) {
       <Text role="cell" flex={1} flexBasis={120} minW={100} fontSize="$2" color="$ink" fontFamily="$mono" numberOfLines={1}>
         {worker.hostname}
       </Text>
-      <Text role="cell" flexBasis={110} fontSize="$2" color="$ink">{backendLabel(worker)}</Text>
+      <Text role="cell" flex={1} flexBasis={110} minW={90} numberOfLines={1} fontSize="$2" color="$ink">{backendLabel(worker)}</Text>
       <Text role="cell" flexBasis={64} fontSize="$2" color="$soft" fontFamily="$mono">{memory || t('Memory not reported')}</Text>
       <Text role="cell" flexBasis={88} fontSize="$2" color={offline ? '$bad' : '$soft'} fontFamily="$mono">
         {age === null ? t('No heartbeat') : `${span(age)} ${t('ago')}`}
       </Text>
       <Text role="cell" flex={2} flexBasis={160} minW={120} fontSize="$2" color="$quiet" numberOfLines={1}>
-        {offline ? '' : job ? job.input && typeof job.input.name === 'string' ? job.input.name : job.activityId : t('Idle')}
+        {offline ? '' : job ? job.input && typeof job.input.name === 'string' ? job.input.name : job.activityId : t('No assigned job')}
       </Text>
     </XStack>
   )
 }
 
 /**
- * Workers heard from in the last two minutes. The ones gone quiet sit in a
+ * Workers heard from in the last 90 seconds. The ones gone quiet sit in a
  * collapsed group so a stale machine never reads as part of the live fleet.
  */
 export function FleetPanel({ workers, jobs, now }: { workers: readonly FleetWorker[]; jobs: readonly WorkflowActivity[]; now: number }) {
@@ -49,7 +51,7 @@ export function FleetPanel({ workers, jobs, now }: { workers: readonly FleetWork
         <Text fontSize="$1" color="$quiet" fontFamily="$mono">{live.length} {t('live')}</Text>
       </XStack>
       {live.length === 0 ? (
-        <Text fontSize="$2" color="$quiet">{t('No worker has reported in the last two minutes.')}</Text>
+        <Text fontSize="$2" color="$quiet">{t('No worker has reported in the last 90 seconds.')}</Text>
       ) : live.map((r) => <Row key={r.worker.id} row={r} offline={false} />)}
       {offline.length ? (
         <>
@@ -65,7 +67,7 @@ export function FleetPanel({ workers, jobs, now }: { workers: readonly FleetWork
             focusVisibleStyle={{ outlineWidth: 2, outlineStyle: 'solid', outlineColor: '$ink' }}
           >
             <Chevron size={13} aria-hidden />
-            <Text fontSize="$2" color="$soft">{t('Offline')} · {offline.length}</Text>
+            <Text fontSize="$2" color="$soft">{t('No recent heartbeat')} · {offline.length}</Text>
           </XStack>
           {open ? offline.map((r) => <Row key={r.worker.id} row={r} offline />) : null}
         </>

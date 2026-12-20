@@ -26,7 +26,7 @@ test('backend names the first accelerator; Blackwell CUDA carries NVFP4', () => 
   expect(backendOf([]).backend).toBe('CPU')
 })
 
-test('only workers heard from within two minutes are live; the rest are offline, newest first', () => {
+test('only workers heard from within 90 seconds are live, with quiet workers newest first', () => {
   const workers = [worker('old', 86_400 * 20, 'metal'), worker('dgx', 20, 'sm_121'), worker('late', 130), worker('quiet', null)].map(fleetWorker)
   const { live, offline } = fleetRows(workers, [], NOW)
   expect(live.map((r) => r.worker.hostname)).toEqual(['dgx'])

@@ -1,8 +1,8 @@
 import { phase } from './queue'
+import { LIVE_WITHIN_MS, workerRegistered } from './liveness'
 import type { FleetWorker, WorkflowActivity } from './types'
 
-/** A worker whose last heartbeat is older than this is offline (its heartbeat timeout is 120s). */
-export const LIVE_WITHIN_MS = 2 * 60_000
+export { LIVE_WITHIN_MS } from './liveness'
 
 function text(v: unknown) {
   return typeof v === 'string' ? v : ''
@@ -37,6 +37,8 @@ export function fleetWorker(a: WorkflowActivity): FleetWorker {
   const beat = Date.parse(a.heartbeat ?? '')
   return {
     id: a.id,
+    runId: a.runId,
+    status: a.status,
     hostname: text(input.hostname) || a.id,
     ...backendOf(gpus),
     memoryBytes: total,
@@ -46,7 +48,7 @@ export function fleetWorker(a: WorkflowActivity): FleetWorker {
 }
 
 export function isLive(w: FleetWorker, now: number) {
-  return w.heartbeatMs !== null && now - w.heartbeatMs <= LIVE_WITHIN_MS
+  return workerRegistered(w) && w.heartbeatMs !== null && w.heartbeatMs <= now && now - w.heartbeatMs <= LIVE_WITHIN_MS
 }
 
 export interface FleetRow {
@@ -63,11 +65,11 @@ export interface FleetRow {
  * their own and stay listed under their own heartbeat.
  */
 export function fleetRows(workers: readonly FleetWorker[], jobs: readonly WorkflowActivity[], now: number) {
-  const running = jobs.filter((j) => phase(j) === 'running')
+  const running = jobs.filter((j) => phase(j, now) === 'running')
   const rows = workers.map((worker): FleetRow => ({
     worker,
     age: worker.heartbeatMs === null ? null : Math.max(0, now - worker.heartbeatMs),
-    job: running.find((j) => j.workerIdentity === worker.hostname) ?? null,
+    job: isLive(worker, now) ? running.find((j) => j.workerIdentity === worker.id || j.workerIdentity === worker.hostname) ?? null : null,
   }))
   const byHost = (a: FleetRow, b: FleetRow) => a.worker.hostname.localeCompare(b.worker.hostname)
   const live = rows.filter((r) => isLive(r.worker, now)).sort(byHost)

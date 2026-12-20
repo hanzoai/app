@@ -48,6 +48,7 @@ import {
 } from './api'
 import { AutonomyTab } from './AutonomyTab'
 import { scienceUpdates, type StreamState } from './updates'
+import { jobBeat, workerBeat, reconcileJobs, reconcileWorkers } from './liveness'
 import { EvolutionTab } from './EvolutionTab'
 import { MachinesTab } from './MachinesTab'
 import { BenchmarkPanel } from './BenchmarkPanel'
@@ -275,8 +276,8 @@ export function Science({
         listFleetWorkers(signal),
       ])
       if (seq === queueSeq.current && !signal.aborted) {
-        setActivities(jobs)
-        setWorkers(fleet)
+        setActivities(prev => reconcileJobs(jobs, prev))
+        setWorkers(prev => reconcileWorkers(fleet, prev))
         setSchedules(entries)
         setQueueTime(Date.now())
         setQueueStale(false)
@@ -389,7 +390,8 @@ export function Science({
     }
   }, [refreshAll])
 
-  // One authenticated stream per Science view. Events invalidate reads only.
+  // Narrow subscriptions per namespace. Heartbeats update liveness only.
+  // Only authoritative reads can update job state or scientific evidence.
   useEffect(() => {
     if (!liveWatch) return
     const stream = new AbortController()
@@ -447,7 +449,30 @@ export function Science({
         if (state === 'connected') updates.change('snapshot')
       },
       onEvent: (ev) => {
+        if (stream.signal.aborted) return
+        if (ev.kind === 'activity.heartbeat') {
+          const now = Date.now()
+          setActivities(prev => jobBeat(prev, ev, now))
+          return
+        }
         if (updates.event(ev)) setWorkflowEvents((prev) => [ev, ...prev].slice(0, 25))
+      },
+    })
+    let reconnecting = false
+    void subscribeWorkflowEvents({
+      namespace: 'fleet',
+      signal: stream.signal,
+      onConnectionChange: state => {
+        if (stream.signal.aborted) return
+        if (state === 'connected' && reconnecting) updates.change('queue')
+        reconnecting = state === 'reconnecting'
+      },
+      onEvent: ev => {
+        if (stream.signal.aborted) return
+        if (ev.kind === 'activity.heartbeat') {
+          const now = Date.now()
+          setWorkers(prev => workerBeat(prev, ev, now))
+        } else if (ev.kind.startsWith('activity.')) updates.change('queue')
       },
     })
     return () => {

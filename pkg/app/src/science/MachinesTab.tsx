@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { stalled } from './liveness'
 import { useI18n } from '@hanzo/i18n/react'
 import { XStack, YStack } from '@hanzo/gui'
 import { Button, Input, Switch, Text } from '@hanzo/ui'
@@ -625,7 +626,7 @@ export function MachinesTab({
                         {act.activityId}
                       </Text>
                       <Text fontSize="$1" fontWeight="600" color="$ink" fontFamily="$mono">
-                        {st}
+                        {stalled(act, Date.now()) ? t('Stalled') : st}
                       </Text>
                     </XStack>
                     <Text fontSize="$1" color="$quiet" fontFamily="$mono">
@@ -673,7 +674,7 @@ export function MachinesTab({
                   {inspectedJob.activityId}
                 </Text>
                 <Text fontSize="$1" color="$soft" fontFamily="$mono">
-                  status={shortStatus(inspectedJob.status)} · queue={inspectedJob.taskQueue}
+                  status={stalled(inspectedJob, Date.now()) ? t('Stalled') : shortStatus(inspectedJob.status)} · queue={inspectedJob.taskQueue}
                   {inspectedJob.workerIdentity ? ` · worker=${inspectedJob.workerIdentity}` : ''}
                   {inspectedJob.durationMs != null ? ` · duration=${(inspectedJob.durationMs / 1000).toFixed(2)}s` : ''}
                 </Text>
