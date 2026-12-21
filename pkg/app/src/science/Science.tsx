@@ -101,6 +101,7 @@ const COMPLETE_READS: Record<ScienceTab, readonly ScienceRead[]> = {
   serving: ['Experiments'],
   autonomy: ['Experiments', 'Activity', 'Machines', 'Opportunities'],
   machines: ['Activity', 'Leases', 'Machines'],
+  queue: ['Activity', 'Fleet'],
   schedules: ['Schedules', 'Machines'],
   evolution: ['Studies', 'Benchmarks', 'Experiments', 'Runs'],
 }

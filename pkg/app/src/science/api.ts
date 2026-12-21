@@ -42,6 +42,7 @@ import {
   type StudyRecord,
   type VerdictClass,
   type VerifiedArtifactBlob,
+  type DeviceRecord,
   type FleetWorker,
   type ClaimRecord,
   type HypothesisRecord,
@@ -2135,7 +2136,14 @@ export async function listLinkedMachines(options: {
 
 // ── hanzoai/tasks Workflow Activities & Live SSE Events ──────────────────────
 
-function parseWorkflowActivity(raw: unknown, fallbackId = ''): WorkflowActivity {
+/** `"21600s"` or `21600` as seconds; undefined for anything else. */
+function seconds(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : /^(\d+(?:\.\d+)?)s$/.exec(asStr(v))?.[1]
+  const out = n === undefined ? NaN : Number(n)
+  return Number.isFinite(out) && out > 0 ? out : undefined
+}
+
+export function parseWorkflowActivity(raw: unknown, fallbackId = ''): WorkflowActivity {
   const a = asObj(raw)
   const exec = asObj(a.execution)
   const actTypeObj = asObj(a.activityType ?? a.type)
@@ -2180,6 +2188,10 @@ function parseWorkflowActivity(raw: unknown, fallbackId = ''): WorkflowActivity 
     closedTime: closed,
     notBefore: asStr(a.notBefore) || undefined,
     heartbeat: asStr(a.lastHeartbeatTime) || undefined,
+    maxAttempts: asNum(a.maximumAttempts, 0) || undefined,
+    timeLimitSeconds: seconds(a.startToCloseTimeout),
+    heartbeatTimeoutSeconds: seconds(a.heartbeatTimeout),
+    leaseEpoch: typeof a.leaseEpoch === 'number' ? a.leaseEpoch : undefined,
     durationMs,
     input: a.input && typeof a.input === 'object' ? (a.input as Record<string, unknown>) : undefined,
     result: a.result,
@@ -2236,6 +2248,17 @@ export async function listWorkflowActivities(
 export async function listFleetWorkers(signal?: AbortSignal): Promise<FleetWorker[]> {
   const acts = await listWorkflowActivities('fleet', 200, signal)
   return acts.filter((a) => a.activityType === 'fleet.worker').map(fleetWorker)
+}
+
+/** Machines by id and name (`GET /v1/devices`): a job's `target` is a device id, a worker's name is its hostname. */
+export async function listDevices(signal?: AbortSignal): Promise<DeviceRecord[]> {
+  const out = await requestScienceJson<unknown>('/v1/devices', { signal })
+  const obj = asObj(out)
+  const rows = Array.isArray(out) ? out : asArr(obj.devices ?? obj.data)
+  return rows
+    .map((raw) => asObj(raw))
+    .map((d) => ({ id: asStr(d.id).trim(), name: asStr(d.name).trim() }))
+    .filter((d) => d.id && d.name)
 }
 
 export async function describeWorkflowActivity(

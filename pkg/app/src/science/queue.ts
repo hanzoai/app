@@ -1,6 +1,6 @@
 import type { FleetWorker, LinkedMachine, RunRecord, ScheduleRecord, WorkflowActivity } from './types'
 
-export const phases = ['running', 'queued', 'deferred', 'failed', 'completed', 'other'] as const
+export const phases = ['running', 'queued', 'deferred', 'failed', 'completed', 'cancelled', 'other'] as const
 export type Phase = (typeof phases)[number]
 
 export function phase(job: WorkflowActivity): Phase {
@@ -15,6 +15,9 @@ export function phase(job: WorkflowActivity): Phase {
     case 'FAILED':
     case 'TIMED_OUT': return 'failed'
     case 'COMPLETED': return 'completed'
+    case 'CANCELED':
+    case 'CANCELLED':
+    case 'TERMINATED': return 'cancelled'
     default: return 'other'
   }
 }
@@ -24,7 +27,7 @@ export function isCancelablePhase(p: Phase): boolean {
 }
 
 export function queueSnapshot(jobs: readonly WorkflowActivity[], schedules: readonly ScheduleRecord[]) {
-  const counts: Record<Phase, number> = { running: 0, queued: 0, deferred: 0, failed: 0, completed: 0, other: 0 }
+  const counts: Record<Phase, number> = { running: 0, queued: 0, deferred: 0, failed: 0, completed: 0, cancelled: 0, other: 0 }
   for (const job of jobs) counts[phase(job)]++
   const active = schedules.filter((s) => !s.paused)
   const next = active
@@ -73,7 +76,7 @@ export const RECENT_MS = 24 * 60 * 60_000
 
 export function laneOf(job: WorkflowActivity): Lane | null {
   const p = phase(job)
-  return p === 'completed' ? 'done' : p === 'other' ? null : p
+  return p === 'completed' ? 'done' : p === 'other' || p === 'cancelled' ? null : p
 }
 
 export interface JobView {
@@ -524,7 +527,7 @@ export function filterJobs(
     rows.push(diag)
   }
 
-  const rank: Record<Phase, number> = { running: 0, deferred: 1, queued: 2, failed: 3, completed: 4, other: 5 }
+  const rank: Record<Phase, number> = { running: 0, deferred: 1, queued: 2, failed: 3, completed: 4, cancelled: 5, other: 6 }
   return rows.sort((a, b) => {
     if (rank[a.phase] !== rank[b.phase]) return rank[a.phase] - rank[b.phase]
     return b.sortAt - a.sortAt

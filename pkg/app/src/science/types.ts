@@ -3,7 +3,7 @@
  * canonical JSON helpers for Hanzo Science (`/science`).
  */
 
-export const SCIENCE_TABS = ['overview', 'studies', 'models', 'serving', 'autonomy', 'machines', 'schedules', 'evolution'] as const
+export const SCIENCE_TABS = ['overview', 'studies', 'models', 'serving', 'autonomy', 'machines', 'queue', 'schedules', 'evolution'] as const
 export type ScienceTab = (typeof SCIENCE_TABS)[number]
 
 export const SCIENCE_TAB_LABELS: Readonly<Record<ScienceTab, string>> = {
@@ -13,6 +13,7 @@ export const SCIENCE_TAB_LABELS: Readonly<Record<ScienceTab, string>> = {
   serving: 'Serving',
   autonomy: 'Autonomy',
   machines: 'Machines',
+  queue: 'Queue and fleet',
   schedules: 'Schedules',
   evolution: 'Evolution',
 }
@@ -638,6 +639,14 @@ export interface WorkflowActivity {
   notBefore?: string
   /** The worker's last heartbeat on this job (`lastHeartbeatTime`). */
   heartbeat?: string
+  /** `maximumAttempts` of the retry policy, when the queue reports it. */
+  maxAttempts?: number
+  /** `startToCloseTimeout` in seconds: how long a started job may run. */
+  timeLimitSeconds?: number
+  /** `heartbeatTimeout` in seconds: a worker silent for longer is gone. */
+  heartbeatTimeoutSeconds?: number
+  /** `leaseEpoch`: how many times this job has been offered a lease. */
+  leaseEpoch?: number
   durationMs?: number | null
   input?: Record<string, unknown>
   result?: unknown
@@ -656,7 +665,22 @@ export interface FleetWorker {
   memoryBytes: number
   /** `lastHeartbeatTime` as epoch ms; null when the worker never reported one. */
   heartbeatMs: number | null
+  /** `heartbeatTimeout` in ms: a worker silent for longer is offline. */
+  heartbeatTimeoutMs: number
   version: string
+  /** The registration was closed (`CANCELED`, `closeTime` set): an old record, not a running daemon. */
+  closed: boolean
+  /** `deviceLink.registered` and not revoked; null when the worker reports no link state. */
+  linked: boolean | null
+  capabilities: string[]
+  /** Epoch ms the record started; a newer record of the same machine supersedes an older one. */
+  startedMs: number | null
+}
+
+/** One row of `/v1/devices`: the id jobs name in `target` and the machine name people know. */
+export interface DeviceRecord {
+  id: string
+  name: string
 }
 
 export interface WorkflowSseEvent {

@@ -35,18 +35,44 @@ export function fleetWorker(a: WorkflowActivity): FleetWorker {
   const gpus = Array.isArray(input.gpus) ? (input.gpus as { arch?: string; name?: string; memoryTotal?: string }[]) : []
   const total = typeof input.memory === 'number' && input.memory > 0 ? input.memory : Math.max(0, ...gpus.map((g) => mib(g.memoryTotal)))
   const beat = Date.parse(a.heartbeat ?? '')
+  const started = Date.parse(a.startedTime ?? '')
+  const link = input.deviceLink && typeof input.deviceLink === 'object' ? (input.deviceLink as Record<string, unknown>) : null
   return {
     id: a.id,
     hostname: text(input.hostname) || a.id,
     ...backendOf(gpus),
     memoryBytes: total,
     heartbeatMs: Number.isFinite(beat) ? beat : null,
+    heartbeatTimeoutMs: (a.heartbeatTimeoutSeconds ?? LIVE_WITHIN_MS / 1000) * 1000,
     version: text(input.version),
+    closed: Boolean(a.closedTime) || /CANCEL|TERMINATED|COMPLETED|FAILED|TIMED_OUT/.test(a.status.toUpperCase()),
+    linked: link ? link.registered === true && link.revoked !== true : null,
+    capabilities: Array.isArray(input.capabilities) ? input.capabilities.map(String) : [],
+    startedMs: Number.isFinite(started) ? started : null,
   }
 }
 
+/** Online means a running record whose last heartbeat is within its own heartbeat timeout. */
 export function isLive(w: FleetWorker, now: number) {
-  return w.heartbeatMs !== null && now - w.heartbeatMs <= LIVE_WITHIN_MS
+  return !w.closed && w.heartbeatMs !== null && now - w.heartbeatMs <= w.heartbeatTimeoutMs
+}
+
+/** One record per machine: the newest registration (running ones win over closed ones, then the latest start). */
+export function newestPerMachine(workers: readonly FleetWorker[]): FleetWorker[] {
+  const rank = (x: FleetWorker) => [x.closed ? 0 : 1, x.startedMs ?? 0, x.heartbeatMs ?? 0]
+  const best = new Map<string, FleetWorker>()
+  for (const w of workers) {
+    const key = w.hostname.trim().toLowerCase()
+    const cur = best.get(key)
+    if (!cur) {
+      best.set(key, w)
+      continue
+    }
+    const [a, b] = [rank(w), rank(cur)]
+    const newer = a[0] !== b[0] ? a[0]! > b[0]! : a[1] !== b[1] ? a[1]! > b[1]! : a[2]! > b[2]!
+    if (newer) best.set(key, w)
+  }
+  return [...best.values()]
 }
 
 export interface FleetRow {
@@ -64,7 +90,7 @@ export interface FleetRow {
  */
 export function fleetRows(workers: readonly FleetWorker[], jobs: readonly WorkflowActivity[], now: number) {
   const running = jobs.filter((j) => phase(j) === 'running')
-  const rows = workers.map((worker): FleetRow => ({
+  const rows = newestPerMachine(workers).map((worker): FleetRow => ({
     worker,
     age: worker.heartbeatMs === null ? null : Math.max(0, now - worker.heartbeatMs),
     job: running.find((j) => j.workerIdentity === worker.hostname) ?? null,

@@ -139,8 +139,8 @@ test('jobDiagnostics extracts inspection fields, backend badge, heartbeat age, a
 
 test('filterJobs and deriveMachineLanes operate purely on live jobs and workers', () => {
   const workers: FleetWorker[] = [
-    { id: 'w1', hostname: 'node-alpha', backend: 'CUDA', nvfp4: true, accelerator: 'GPU A', memoryBytes: 128 * 1024 ** 3, heartbeatMs: NOW - 5000, version: '1.0' },
-    { id: 'w2', hostname: 'node-beta', backend: 'ROCm', nvfp4: false, accelerator: 'GPU B', memoryBytes: 96 * 1024 ** 3, heartbeatMs: NOW - 5000, version: '1.0' },
+    { id: 'w1', hostname: 'node-alpha', backend: 'CUDA', nvfp4: true, accelerator: 'GPU A', memoryBytes: 128 * 1024 ** 3, heartbeatMs: NOW - 5000, heartbeatTimeoutMs: 120_000, version: '1.0', closed: false, linked: null, capabilities: [], startedMs: null },
+    { id: 'w2', hostname: 'node-beta', backend: 'ROCm', nvfp4: false, accelerator: 'GPU B', memoryBytes: 96 * 1024 ** 3, heartbeatMs: NOW - 5000, heartbeatTimeoutMs: 120_000, version: '1.0', closed: false, linked: null, capabilities: [], startedMs: null },
   ]
   const jobs = [
     makeJob({ id: 'j-run', activityId: 'j-run', status: 'ACTIVITY_TASK_STATE_STARTED', workerIdentity: 'node-alpha', taskQueue: 'gpu:node-alpha', startedTime: isoAgo(30), input: { study_id: 's-alpha', required_backend: 'CUDA', command: 'run-alpha' } }),
