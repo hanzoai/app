@@ -31,6 +31,7 @@ import {
   listClaims,
   listExpectedRuns,
   listExperiments,
+  listDevices,
   listFleetWorkers,
   listHypotheses,
   listLinkedMachines,
@@ -54,6 +55,7 @@ import { buildModelZoo } from './modelZoo'
 import { BenchmarkPanel } from './BenchmarkPanel'
 import { HypothesisBoard } from './HypothesisBoard'
 import { LatestRuns } from './LatestRuns'
+import { QueueGlance } from './QueueGlance'
 import { QueueWatch } from './QueueWatch'
 import { Scoreboard } from './Scoreboard'
 import { artifactsByRun } from './scientists'
@@ -75,6 +77,7 @@ import {
   type HypothesisRecord,
   type ExpectedRunsSummary,
   type ExperimentRecord,
+  type DeviceRecord,
   type FleetWorker,
   type HanzodConnectionSnapshot,
   type HanzodWorkerState,
@@ -212,6 +215,7 @@ export function Science({
   const [machines, setMachines] = useState<LinkedMachine[]>([])
   const [activities, setActivities] = useState<WorkflowActivity[]>([])
   const [workers, setWorkers] = useState<FleetWorker[]>([])
+  const [devices, setDevices] = useState<DeviceRecord[] | null>(null)
   const [schedules, setSchedules] = useState<ScheduleRecord[]>([])
   const [hypotheses, setHypotheses] = useState<HypothesisRecord[]>([])
   const [claims, setClaims] = useState<ClaimRecord[]>([])
@@ -296,15 +300,18 @@ export function Science({
         failed.add(source)
         return null
       })
-    const [jobs, entries, fleet] = await Promise.all([
+    const [jobs, entries, fleet, named] = await Promise.all([
       read('Activity', listWorkflowActivities('gpu-jobs', 500, signal)),
       read('Schedules', listSchedules('gpu-jobs', signal)),
       read('Fleet', listFleetWorkers(signal)),
+      // Machine names only decorate the queue: a failed read leaves ids, it does not hide the queue.
+      listDevices(signal).catch(() => null),
     ])
     if (seq === queueSeq.current && !signal.aborted) {
       if (jobs && entries && fleet) {
         setActivities(jobs)
         setWorkers(fleet)
+        setDevices(named)
         setSchedules(entries)
         setQueueTime(Date.now())
         setQueueStale(false)
@@ -792,8 +799,12 @@ export function Science({
       ) : null}
 
       {!initialLoading && !error && (activeTab === 'overview' || activeTab === 'machines') ? (
-        <QueueWatch jobs={activities} workers={workers} schedules={schedules}
-          stale={queueStale} refreshed={queueTime} navigate={navigateTab} />
+        <QueueGlance jobs={activities} workers={workers} devices={devices} refreshed={queueTime} navigate={navigateTab} />
+      ) : null}
+
+      {!initialLoading && !error && activeTab === 'queue' ? (
+        <QueueWatch jobs={activities} workers={workers} devices={devices} schedules={schedules}
+          stale={queueStale} refreshed={queueTime} navigate={navigateTab} onRetry={() => void refreshAll()} />
       ) : null}
 
       {tabReady && activeTab === 'overview' ? (

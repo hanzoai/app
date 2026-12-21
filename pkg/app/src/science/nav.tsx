@@ -6,6 +6,7 @@ import {
   Gauge,
   GitBranch,
   Layers,
+  ListOrdered,
   LayoutDashboard,
   Server,
   Sparkles,
@@ -72,6 +73,13 @@ export function scienceNav(
           active: activeTab === 'machines',
           icon: <Server size={16} aria-hidden />,
           onPress: () => move(sciencePath('machines')),
+        },
+        {
+          id: 'queue',
+          label: t('Queue and fleet'),
+          active: activeTab === 'queue',
+          icon: <ListOrdered size={16} aria-hidden />,
+          onPress: () => move(sciencePath('queue')),
         },
         {
           id: 'schedules',
