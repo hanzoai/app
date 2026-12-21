@@ -200,7 +200,7 @@ export function QueueWatch({
                 ))}
               </XStack>
               <YStack width={width > 0 && width < 520 ? '100%' : 280}>
-                <Input aria-label={t('Search jobs')} placeholder={t('Search id, benchmark, study, machine, reason')} value={query} onChangeText={setQuery} />
+                <Input aria-label={t('Search jobs')} placeholder={t('Search jobs')} value={query} onChangeText={setQuery} />
               </YStack>
             </XStack>
 
