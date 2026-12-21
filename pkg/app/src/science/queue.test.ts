@@ -45,7 +45,7 @@ test('queue distinguishes blocked jobs from running work', () => {
   expect(queueSnapshot(jobs, entries)).toEqual({
     enabled: 2,
     next: entries[2],
-    counts: { running: 1, queued: 1, deferred: 1, failed: 1, other: 1, completed: 1 },
+    counts: { running: 1, queued: 1, deferred: 1, failed: 1, other: 1, completed: 1, cancelled: 0 },
   })
   expect(activeCount(0, [1, 3])).toBe(0)
   expect(activeCount(undefined, [1, 3])).toBe(3)

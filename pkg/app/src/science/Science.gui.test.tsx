@@ -50,7 +50,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     globalThis.fetch = originalFetch
   })
 
-  test('renders exact header, 8 tabs, strict proven vs promising vs refuted separation, run compare, SHA-256 verification, and Desktop hanzod reconnect recovery', async () => {
+  test('renders exact header, 9 tabs, strict proven vs promising vs refuted separation, run compare, SHA-256 verification, and Desktop hanzod reconnect recovery', async () => {
     const reportBytes = new TextEncoder().encode(JSON.stringify({ tok_s: 312.4, kernel: 'flash_decode_v3' }))
     const reportSha = await sha256HexBytes(reportBytes)
 
@@ -279,7 +279,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     const tabLabels = [...document.querySelectorAll('[role="tab"]')].map((el) =>
       el.textContent?.replace(/[0-9]+$/, '').trim(),
     )
-    expect(tabLabels).toEqual(['Overview', 'Studies', 'Models', 'Serving', 'Autonomy', 'Machines', 'Schedules', 'Evolution'])
+    expect(tabLabels).toEqual(['Overview', 'Studies', 'Models', 'Serving', 'Autonomy', 'Machines', 'Queue and fleet', 'Schedules', 'Evolution'])
 
     // Verify strict epistemic counts on Overview
     expect(document.querySelector('[data-slot="metric-qualified-wins"]')?.textContent).toContain('1')
@@ -618,8 +618,8 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     })
   })
 
-  test('a failed queue read is named, marks the queue stale and draws no empty lanes', async () => {
-    state.path = '/science'
+  test('a failed queue read is named, marks the queue stale and draws no empty table', async () => {
+    state.path = '/science/queue'
     let available = false
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -634,19 +634,21 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     const queue = () => document.querySelector('[data-slot="science-queue-watch"]')
     await vi.waitFor(() => expect(notice()?.textContent).toContain('Activity'))
     expect(queue()?.textContent).toContain('Refresh failed')
-    expect(queue()?.textContent).toContain('The queue has not answered yet.')
-    expect(document.querySelector('[data-slot="science-job-lanes"]')).toBeNull()
+    expect(queue()?.textContent).toContain('The queue could not be read.')
+    expect(document.querySelector('[data-slot="queue-table"]')).toBeNull()
+    expect(document.querySelector('[data-slot="queue-attention"]')).toBeNull()
 
     available = true
     await tap(notice()!.querySelector('button')!)
     await vi.waitFor(() => {
       expect(notice()).toBeNull()
-      expect(document.querySelector('[data-slot="science-job-lanes"]')).not.toBeNull()
+      expect(document.querySelector('[data-slot="queue-attention"]')).not.toBeNull()
+      expect(document.querySelector('[data-slot="queue-empty"]')).not.toBeNull()
     })
   })
 
-  test('a workflow event refreshes the job lanes without a polling timer', async () => {
-    state.path = '/science'
+  test('a workflow event refreshes the queue without a polling timer', async () => {
+    state.path = '/science/queue'
     let released = false
     // The stream is the only thing the client reads from the response: a status and a reader.
     const frames: string[] = []
@@ -682,13 +684,14 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
 
     at = await mount()
     await at.draw(createElement(Science, { desktopHint: false }))
-    const running = () => document.querySelector('[data-slot="science-lane-running"]')
-    await vi.waitFor(() => expect(running()?.getAttribute('aria-label')).toBe('Running 0'))
+    const row = () => document.querySelector('[data-slot="queue-row-job-sse-1"]')
+    await vi.waitFor(() => expect(document.querySelector('[data-slot="queue-empty"]')).not.toBeNull())
+    expect(row()).toBeNull()
     expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live SSE')
 
     released = true
     push('data: {"kind":"activity.started","namespace":"gpu-jobs","workflow_id":"job-sse-1"}\n\n')
-    await vi.waitFor(() => expect(running()?.getAttribute('aria-label')).toBe('Running 1'), { timeout: 8000 })
+    await vi.waitFor(() => expect(row()).not.toBeNull(), { timeout: 8000 })
   })
 
   test('renders the Live SSE toggle, /v1/science/programs, agent activity, Expected Runs, and Live Runs Explorer', async () => {
