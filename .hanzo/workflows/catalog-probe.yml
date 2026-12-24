@@ -1,0 +1,48 @@
+name: Catalog probe
+
+# Scheduled health probe for the verified app catalog (hanzoai/app#168).
+#
+# Every night it probes each app in catalog/apps.json, records the result in
+# catalog/verified.json (last_verified on a pass; a live app whose probe fails
+# is no longer counted live) and regenerates the live/beta counts in
+# catalog/counts.json and pkg/app/src/lib/catalogCounts.ts, which hanzo.ai and
+# hanzo.ai/pricing import. Changed records are committed to main.
+
+on:
+  schedule:
+    # 04:00 UTC daily
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalog-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    runs-on: linux-amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Probe every app and regenerate the counts
+        run: node catalog/scripts/probe-catalog.ts --write
+
+      - name: Commit the verification record
+        run: |
+          set -euo pipefail
+          git config user.name 'hanzo-catalog-probe'
+          git config user.email 'catalog-probe@hanzo.ai'
+          git add catalog/verified.json catalog/counts.json pkg/app/src/lib/catalogCounts.ts
+          if git diff --cached --quiet; then
+            echo 'catalog verification unchanged'
+            exit 0
+          fi
+          git commit -m 'chore(catalog): scheduled probe updates verification and live/beta counts'
+          git push origin HEAD:main
