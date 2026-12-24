@@ -1,0 +1,76 @@
+name: Onboarding measurement
+
+# Nightly continuous onboarding measurement (hanzoai/app#169).
+#
+# Every night a synthetic run with a fresh account, in a fresh browser profile,
+# goes from the signup page to the first successful agent task. Each step is
+# timed and the night is stored in measurement/onboarding/nights/<night>.json
+# (duration, success, failing step). summary.json rolls up the last 30 stored
+# nights against the gate: median under 5 minutes, p90 under 8 minutes, at
+# least 95% success. Both are committed to main, and the summary is posted to
+# /v1/research when HANZO_RESEARCH_TOKEN is configured.
+#
+# Signup emails a verification code, so the fresh account's inbox must be
+# readable through ONBOARDING_CODE_URL (and ONBOARDING_EMAIL_DOMAIN or
+# ONBOARDING_EMAIL_TEMPLATE for its address). Without it a night is stored as
+# a failure at the verify step.
+
+on:
+  schedule:
+    # 05:00 UTC daily
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: onboarding-measurement
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    runs-on: linux-amd64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install dependencies and Chromium
+        run: |
+          set -euo pipefail
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm --filter @hanzo/machines exec playwright install --with-deps chromium
+
+      - name: Run tonight's onboarding measurement
+        env:
+          ONBOARDING_CODE_URL: ${{ secrets.ONBOARDING_CODE_URL }}
+          ONBOARDING_EMAIL_DOMAIN: ${{ vars.ONBOARDING_EMAIL_DOMAIN }}
+          ONBOARDING_EMAIL_TEMPLATE: ${{ vars.ONBOARDING_EMAIL_TEMPLATE }}
+        run: node measurement/onboarding/onboarding-measure.ts
+
+      - name: Post the summary to /v1/research
+        env:
+          HANZO_RESEARCH_TOKEN: ${{ secrets.HANZO_RESEARCH_TOKEN }}
+        run: |
+          if [ -n "${HANZO_RESEARCH_TOKEN:-}" ]; then
+            node measurement/onboarding/onboarding-measure.ts --summary-only --post
+          else
+            echo 'HANZO_RESEARCH_TOKEN not configured; summary kept in the repository only'
+          fi
+
+      - name: Commit the night and the summary
+        run: |
+          set -euo pipefail
+          git config user.name 'hanzo-onboarding-measurement'
+          git config user.email 'onboarding-measurement@hanzo.ai'
+          git add measurement/onboarding/nights measurement/onboarding/summary.json
+          if git diff --cached --quiet; then
+            echo 'onboarding measurement unchanged'
+            exit 0
+          fi
+          git commit -m 'chore(measurement): nightly onboarding measurement'
+          git push origin HEAD:main

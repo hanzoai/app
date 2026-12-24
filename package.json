@@ -9,6 +9,8 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "measure:onboarding": "node measurement/onboarding/onboarding-measure.ts",
+    "test:measurement": "pnpm --filter @hanzo/app exec vitest run --root ../../measurement/onboarding",
     "lint:design": "pnpm -r lint:design"
   },
   "license": "Apache-2.0 OR MIT",
