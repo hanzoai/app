@@ -102,6 +102,11 @@
       "import": "./dist/defi/*.js",
       "default": "./dist/defi/*.js"
     },
+    "./mods/*": {
+      "types": "./dist/mods/*.d.ts",
+      "import": "./dist/mods/*.js",
+      "default": "./dist/mods/*.js"
+    },
     "./assets/*": "./assets/*"
   },
   "files": [

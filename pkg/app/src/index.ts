@@ -28,5 +28,7 @@ export const MemoryStudio = lazy(() =>
   import('./memory/MemoryStudio').then((m) => ({ default: m.MemoryStudio })),
 )
 export * from './defi/api'
+export * from './mods/cluster/api'
+export type { ClusterNode, ClusterService, ClusterSnapshot, DiagnosticResult, NodeHealth } from './mods/cluster/types'
 // Desktop UI loads through @hanzo/app/WindowControls and @hanzo/app/Editor; keep the root usable
 // by Node tools without loading @hanzo/ui and React Native.
