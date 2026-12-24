@@ -2,31 +2,29 @@
  * The apps that draw inside the Hanzo app: one table, derived from the apps in
  * beta (lib/betas) that name an `embed`, so an app is listed once.
  *
- * Each stays a standalone app on a host of its own and deploys on its own. The
- * pane at /apps/<id> frames that live host (`frame`), so a deploy of the
- * standalone app reaches hanzo.ai with no release of this package. `?embed=1`
- * asks the standalone app to leave out its own wordmark and sidebar once it
- * knows the flag; an app that does not still works, in its own chrome.
+ * Frame apps (`embed: 'frame'`) stay standalone apps on a host of their own and
+ * deploy independently (`?embed=1`). Mounted App Mods (`embed: { mount: '<id>' }`)
+ * render directly inside `HostedPane` via the `@hanzo/mod` registry.
  *
  * Whether a reader may open one is `opens` (lib/betas), the one predicate; this
  * table says only what there is to open and where.
  */
 
-import { ChartColumn, ContactRound, Newspaper, ShoppingCart, Sparkles, Telescope, type LucideIcon } from 'lucide-react'
+import { Activity, ChartColumn, ContactRound, Newspaper, ShoppingCart, Sparkles, Telescope, type LucideIcon } from 'lucide-react'
 import { BETAS, key, type Embed } from './betas'
 
 export interface Hosted {
   /** The app's id: `beta.<id>` is its switch, and /apps/<id> its address. */
   id: string
   name: string
-  /** Its standalone host, `crm.hanzo.ai`. */
+  /** Its standalone host (`crm.hanzo.ai`), or `@hanzo/mod` for an in-app mounted mod. */
   host: string
-  /** Where it opens on its own: the host and the page it starts on. */
+  /** Where it opens on its own: the standalone URL, or `/apps/<id>` for a mounted mod. */
   href: string
   icon: LucideIcon
   /** The principal switch, `beta.<id>`. */
   flag: string
-  /** How it is drawn: a frame of its live host today; a row may name a module instead. */
+  /** How it is drawn: a frame of its live host, or a mounted `@hanzo/mod` App Mod. */
   embed: Embed
 }
 
@@ -36,12 +34,38 @@ const ICON: Record<string, LucideIcon> = {
   cms: Newspaper,
   analytics: ChartColumn,
   insights: Telescope,
+  cluster: Activity,
 }
 
+/** Whether a hosted entry renders an in-app mounted `@hanzo/mod` component rather than an iframe. */
+export const isMountedMod = (app: Pick<Hosted, 'embed'>): app is { embed: { mount: string } } =>
+  typeof app.embed === 'object' && app.embed !== null && 'mount' in app.embed
+
 /** The apps that draw inside the app, in the order the list holds them. */
-export const HOSTED_APPS: readonly Hosted[] = BETAS.flatMap((b) =>
-  b.embed !== undefined && b.href ? [{ id: b.id, name: b.name, host: new URL(b.href).host, href: b.href, icon: ICON[b.id] ?? Sparkles, flag: key(b.id), embed: b.embed }] : [],
-)
+export const HOSTED_APPS: readonly Hosted[] = BETAS.flatMap<Hosted>((b) => {
+  if (b.embed === undefined) return []
+  if (typeof b.embed === 'object' && 'mount' in b.embed) {
+    return [{
+      id: b.id,
+      name: b.name,
+      host: '@hanzo/mod',
+      href: b.href ?? `/apps/${b.id}`,
+      icon: ICON[b.id] ?? Sparkles,
+      flag: key(b.id),
+      embed: b.embed,
+    }]
+  }
+  if (!b.href) return []
+  return [{
+    id: b.id,
+    name: b.name,
+    host: new URL(b.href).host,
+    href: b.href,
+    icon: ICON[b.id] ?? Sparkles,
+    flag: key(b.id),
+    embed: b.embed,
+  }]
+})
 
 /** One hosted app by id. */
 export const hostedApp = (id: string): Hosted | undefined => HOSTED_APPS.find((a) => a.id === id)

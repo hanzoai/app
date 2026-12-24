@@ -30,10 +30,14 @@ import { Button, Spinner, Text, XStack, YStack } from '@hanzo/ui'
 import { View } from '@hanzo/gui'
 import { Ask, useBetas } from './Betas'
 import { out } from './help'
-import { useOrg } from './host'
+import { useIam } from '@hanzo/iam/react'
+import type { AppMod, AppModContext } from '@hanzo/mod'
+import { useHost, useOrg } from './host'
+import { api } from './lib/api'
+import { getMountedMod } from './mods'
 import { BETAS } from './lib/betas'
 import { go as replace, hosted } from './lib/host'
-import { frameUrl, hostedApp, origin, pathOn, type Hosted } from './lib/hosted'
+import { frameUrl, hostedApp, isMountedMod, origin, pathOn, type Hosted } from './lib/hosted'
 import { bearer } from './lib/session'
 
 /** How long a frame may take to load before the pane says it did not. */
@@ -89,7 +93,33 @@ export function HostedPane({ id, go }: { id: string; go: (address: string) => vo
   if (!app) return null
   if (!ready) return <Waiting />
   if (!open(app.id)) return <Request app={app} go={go} />
+  if (isMountedMod(app)) {
+    const mod = getMountedMod(app.embed.mount)
+    if (!mod) return null
+    return <MountedMod key={app.id} mod={mod} go={go} />
+  }
   return <Frame key={app.id} app={app} />
+}
+
+/** Renders an in-app mounted `@hanzo/mod` App Mod with live host context. */
+function MountedMod({ mod, go }: { mod: AppMod; go: (address: string) => void }) {
+  const org = useOrg()
+  const host = useHost()
+  const iam = useIam()
+  const context: AppModContext = {
+    orgId: org.id,
+    orgName: org.name,
+    apiBase: api(),
+    accessToken: iam.accessToken ?? bearer() ?? null,
+    path: host.path ?? mod.route,
+    navigate: go,
+  }
+  const Pane = mod.Pane
+  return (
+    <YStack flex={1} minH={0} data-slot="hosted-mod" data-mod={mod.id}>
+      <Pane context={context} />
+    </YStack>
+  )
 }
 
 /** The loader: the shell's spinner, centred in the pane. */
