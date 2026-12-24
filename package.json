@@ -9,7 +9,9 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "lint:design": "pnpm -r lint:design"
+    "lint:design": "pnpm -r lint:design",
+    "probe:catalog": "node catalog/scripts/probe-catalog.ts --write",
+    "test:catalog": "vitest run --root catalog/scripts"
   },
   "license": "Apache-2.0 OR MIT",
   "repository": {

@@ -1,0 +1,14 @@
+{
+  "generated": "2026-12-24T07:31:41.732Z",
+  "source": "catalog/verified.json",
+  "probed_at": "2026-12-24T07:31:41.732Z",
+  "total": 99,
+  "live": 10,
+  "beta": 89,
+  "in_development": 0,
+  "proposed": 0,
+  "failing_probes": 64,
+  "unverified": 64,
+  "missing_owner": 0,
+  "label": "10 live, 89 beta"
+}
