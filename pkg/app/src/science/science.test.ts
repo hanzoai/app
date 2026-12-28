@@ -1,4 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  ZapMethod,
+  buildZapResponseEnvelope,
+  decodeSubscribeReq,
+  encodeAuthAck,
+  encodeEventPush,
+  encodeSubscribeAck,
+} from '../lib/zap'
 import { page, place, resume, SCIENCE, science } from '../lib/host'
 import { wordmark } from '../where'
 import {
@@ -826,11 +834,64 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     await triggerSchedule('sweep-evo')
     await deleteSchedule('sweep-evo')
 
-    // Live SSE stream consumption
+    // Live binary ZAP v2 workflow.events stream consumption
+    class MockZapWs {
+      binaryType = 'blob'
+      readyState = 0
+      private listeners = new Map<string, Set<(ev: unknown) => void>>()
+      constructor(_url: string) {
+        queueMicrotask(() => {
+          this.readyState = 1
+          this.emit('open', {})
+        })
+      }
+      addEventListener(type: string, cb: (ev: unknown) => void) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+        this.listeners.get(type)!.add(cb)
+      }
+      send(raw: Uint8Array) {
+        const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
+        const method = dv.getUint32(16, true)
+        const promiseId = dv.getUint32(20, true)
+        const payOff = dv.getUint32(36, true)
+        const payLen = dv.getUint32(40, true)
+        const payload = payLen > 0 ? raw.subarray(36 + payOff, 36 + payOff + payLen) : new Uint8Array(0)
+        if (method === ZapMethod.AUTH) {
+          this.deliver(buildZapResponseEnvelope(200, promiseId, encodeAuthAck({ version: 1, sessionId: 1n, org: 'hanzo', subject: 'u' })))
+        } else if (method === ZapMethod.SUBSCRIBE) {
+          const sub = decodeSubscribeReq(payload)
+          this.deliver(buildZapResponseEnvelope(200, promiseId, encodeSubscribeAck({ version: 1, subId: sub.subId, latestSeq: 1n })))
+          this.deliver(buildZapResponseEnvelope(200, 0, encodeEventPush({
+            opcode: ZapMethod.EVENT_PUSH,
+            version: 1,
+            seq: 1n,
+            subId: sub.subId,
+            topic: 'workflow.events',
+            payload: new TextEncoder().encode('{"kind":"activity.completed","namespace":"gpu-jobs","activityId":"job-sse-1","runId":"job-sse-1"}'),
+          })))
+        } else if (method === ZapMethod.UNSUBSCRIBE) {
+          this.deliver(buildZapResponseEnvelope(200, promiseId, new Uint8Array([1, 1])))
+        }
+      }
+      close() {
+        this.readyState = 3
+        this.emit('close', {})
+      }
+      private deliver(frame: Uint8Array) {
+        const copy = new Uint8Array(frame.byteLength)
+        copy.set(frame)
+        this.emit('message', { data: copy.buffer })
+      }
+      private emit(type: string, ev: unknown) {
+        for (const cb of this.listeners.get(type) ?? []) cb(ev)
+      }
+    }
+
     const receivedEvents: string[] = []
     const ctl = new AbortController()
     await subscribeWorkflowEvents({
       signal: ctl.signal,
+      WebSocketImpl: MockZapWs as unknown as typeof WebSocket,
       onEvent: (ev) => {
         receivedEvents.push(`${ev.kind}:${ev.activityId}`)
         ctl.abort()

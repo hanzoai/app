@@ -2,6 +2,7 @@ import { fleetWorker } from './fleet'
 import { activeCount, phase } from './queue'
 import { api } from '../lib/api'
 import { bearer, org } from '../lib/session'
+import { decodeZapPayloadJson, subscribeZapTopic, ZapTopic } from '../lib/zap'
 import {
   canonicalJson,
   classifyVerdict,
@@ -2377,102 +2378,49 @@ export async function cancelWorkflowActivity(
 }
 
 /**
- * Subscribe to `/v1/workflow/events` SSE stream with auth + org headers and
- * automatic exponential-backoff reconnect until `signal` aborts.
+ * Subscribe to Cloud workflow & flow lifecycle events over native binary ZAP v2
+ * (`workflow.events` via `/v1/ws` with `POST /v1/zap` cursor replay and
+ * automatic exponential-backoff reconnect until `signal` aborts).
  */
 export async function subscribeWorkflowEvents(options: {
   signal: AbortSignal
   namespace?: string
   onEvent: (ev: WorkflowSseEvent) => void
   onConnectionChange?: (state: 'connected' | 'reconnecting' | 'unsupported') => void
+  WebSocketImpl?: typeof WebSocket
+  fetchImpl?: typeof fetch
 }): Promise<void> {
   const targetNs = (options.namespace ?? GPU_JOBS_NAMESPACE).trim()
-  let attempt = 0
-
-  while (!options.signal.aborted) {
-    try {
-      const root = api().replace(/\/+$/, '')
-      const res = await fetch(`${root}/v1/workflow/events`, {
-        method: 'GET',
-        headers: {
-          ...scienceHeaders({ accept: 'text/event-stream' }),
-          'Cache-Control': 'no-cache',
-        },
-        signal: options.signal,
-      })
-
-      if (res.status === 404 || res.status === 405 || res.status === 501) {
-        options.onConnectionChange?.('unsupported')
-        return
+  await subscribeZapTopic({
+    apiBase: api(),
+    topic: ZapTopic.WORKFLOW_EVENTS,
+    org: org(),
+    token: () => bearer(),
+    signal: options.signal,
+    WebSocketImpl: options.WebSocketImpl,
+    fetchImpl: options.fetchImpl,
+    onConnectionChange: options.onConnectionChange,
+    onEvent: (push) => {
+      const evObj = asObj(decodeZapPayloadJson(push.payload))
+      if (Object.keys(evObj).length === 0) return
+      const kind = asStr(evObj.kind || evObj.event || evObj.type, 'workflow.event')
+      const evNs = asStr(evObj.namespace, targetNs)
+      const actId = asStr(evObj.workflow_id || evObj.activityId || evObj.flow_id || evObj.id)
+      const runId = asStr(evObj.run_id || evObj.runId, actId)
+      const evData = asObj(evObj.data)
+      if (!targetNs || !evNs || evNs === targetNs) {
+        options.onEvent({
+          kind,
+          namespace: evNs,
+          activityId: actId,
+          runId,
+          timestamp: asStr(evObj.timestamp || evObj.time, new Date().toISOString()),
+          deferCount: typeof evData.deferCount === 'number' ? evData.deferCount : undefined,
+          raw: evObj,
+        })
       }
-      if (!res.ok || !res.body) {
-        throw new Error(`SSE HTTP ${res.status}`)
-      }
-
-      attempt = 0
-      options.onConnectionChange?.('connected')
-
-      const reader = res.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let eventKind = ''
-      let dataLines: string[] = []
-
-      while (!options.signal.aborted) {
-        const { value, done } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split(/\r?\n/)
-        buffer = lines.pop() ?? ''
-
-        for (const line of lines) {
-          if (line.startsWith(':')) continue
-          if (line === '') {
-            if (dataLines.length > 0) {
-              const rawTxt = dataLines.join('\n')
-              dataLines = []
-              try {
-                const evObj = asObj(JSON.parse(rawTxt))
-                const kind = asStr(evObj.kind, eventKind || 'workflow.event')
-                const evNs = asStr(evObj.namespace, targetNs)
-                const actId = asStr(evObj.workflow_id || evObj.activityId || evObj.id)
-                const runId = asStr(evObj.run_id || evObj.runId, actId)
-                const evData = asObj(evObj.data)
-                if (!targetNs || !evNs || evNs === targetNs) {
-                  options.onEvent({
-                    kind,
-                    namespace: evNs,
-                    activityId: actId,
-                    runId,
-                    timestamp: asStr(evObj.timestamp || evObj.time, new Date().toISOString()),
-                    deferCount: typeof evData.deferCount === 'number' ? evData.deferCount : undefined,
-                    raw: evObj,
-                  })
-                }
-              } catch {
-                // Ignore malformed SSE comment/heartbeat frames.
-              }
-            }
-            eventKind = ''
-            continue
-          }
-          if (line.startsWith('event:')) {
-            eventKind = line.slice(6).trim()
-          } else if (line.startsWith('data:')) {
-            dataLines.push(line.slice(5).trimStart())
-          }
-        }
-      }
-    } catch {
-      if (options.signal.aborted) return
-    }
-
-    if (options.signal.aborted) return
-    attempt += 1
-    options.onConnectionChange?.('reconnecting')
-    const backoffMs = Math.min(12_000, 350 * 2 ** Math.min(attempt, 5))
-    await sleep(backoffMs)
-  }
+    },
+  })
 }
 
 // ── hanzoai/tasks Schedules CRUD (`/v1/workflow/namespaces/gpu-jobs/schedules`) ─

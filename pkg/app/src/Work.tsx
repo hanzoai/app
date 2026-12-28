@@ -39,6 +39,9 @@ import { Composer } from '@hanzo/ui/chat'
 import { Start } from './Start'
 import { Bar } from './progress'
 import { usePromptPlus } from './lib/promptPlus'
+import { api } from './lib/api'
+import { bearer, org } from './lib/session'
+import { decodeZapPayloadJson, subscribeZapTopic, ZapTopic } from './lib/zap'
 
 /** The server's four statuses, plus the honest fallback for anything else. */
 const STATUS = (s?: string): RunStatus =>
@@ -561,23 +564,34 @@ function Watch({ id }: { id: string }) {
   const { plus, carried, composeText, clearCarried, hasCarried } = usePromptPlus(setDraft)
   const [note, setNote] = useState<string | null>(null)
 
-  // The live feed, narrowed to this run's tree. There is no per-session stream
-  // — `/v1/agents/sessions/{id}/stream` does not exist — so `root` is how one
-  // run is watched, and it brings its sub-agents' turns with it.
+  // The live feed over shared binary ZAP v2 (`agents.events` on `/v1/ws`),
+  // narrowed to this run's tree via `root` so its sub-agents' turns arrive with it.
   useEffect(() => {
+    const token = bearer()
+    if (!token) return
     const stop = new AbortController()
-    void (async () => {
-      try {
-        for await (const frame of ai.sessions.stream({ root: id }, { signal: stop.signal })) {
-          if (stop.signal.aborted) return
-          if (frame.kind === 'event') setLive((prev) => [...prev, frame.event])
-        }
-      } catch {
-        // A dropped feed is ordinary. What is on screen stands.
-      }
-    })()
+    void subscribeZapTopic({
+      apiBase: api(),
+      topic: ZapTopic.AGENTS_EVENTS,
+      org: org(),
+      token: () => bearer(),
+      signal: stop.signal,
+      onEvent: (push) => {
+        if (stop.signal.aborted) return
+        const msg = decodeZapPayloadJson<{
+          root?: string
+          type?: string
+          event?: SessionEvent
+        }>(push.payload)
+        if (!msg || msg.type !== 'event' || !msg.event) return
+        if (msg.root && msg.root !== id && msg.event.sessionId !== id) return
+        setLive((prev) => [...prev, msg.event!])
+      },
+    }).catch(() => {
+      // A dropped feed is ordinary. What is on screen stands.
+    })
     return () => stop.abort()
-  }, [ai, id])
+  }, [id])
 
   // The 50 the detail carries, then everything the feed added, deduped by seq —
   // the two overlap whenever a turn lands between the read and the subscribe.

@@ -88,7 +88,7 @@ export function AutonomyTab({
   const [notice, setNotice] = useState<string | null>(null)
   const [filedRecords, setFiledRecords] = useState<EvidenceRecord[]>([])
 
-  // Live SSE Event Stream state (`/v1/workflow/events`)
+  // Live binary ZAP v2 event stream state (`workflow.events` over `/v1/ws`)
   const [sseState, setSseState] = useState<'connected' | 'reconnecting' | 'unsupported'>('reconnecting')
   const [events, setEvents] = useState<WorkflowSseEvent[]>([])
 
@@ -581,10 +581,10 @@ export function AutonomyTab({
               <Radio size={12} aria-hidden />
               <Text fontSize="$1" fontFamily="$mono" color="$ink" data-slot="sse-status">
                 {sseState === 'connected'
-                  ? 'SSE /v1/workflow/events live'
+                  ? 'ZAP workflow.events live'
                   : sseState === 'unsupported'
                     ? 'Activity poll mode'
-                    : 'SSE reconnecting…'}
+                    : 'ZAP reconnecting…'}
               </Text>
             </XStack>
           </XStack>

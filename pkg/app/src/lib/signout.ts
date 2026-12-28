@@ -20,6 +20,7 @@ import { where } from '../where'
 import { unfinished } from './unfinished'
 import { outward } from './outward'
 import { DRAFTS } from './session'
+import { resetSharedZapClients } from './zap'
 
 /**
  * Whether the page in front of us is on an origin that answers IAM itself: one of
@@ -134,6 +135,7 @@ export function useSigningOut(): boolean {
 export async function signingOut(finish: () => Promise<void>): Promise<boolean> {
   if (held) return false
   hold(true)
+  resetSharedZapClients()
   // This tab's unsent drafts go with the person on every sign-out path, whether or not the host mounts /auth/logout.
   try {
     for (const k of Object.keys(window.sessionStorage)) if (k.startsWith(DRAFTS)) window.sessionStorage.removeItem(k)

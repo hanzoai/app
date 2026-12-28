@@ -1,5 +1,12 @@
 /** Read-only projection of independently reviewed Cloud Eval results. */
 import { DEFAULT_LOCAL_MEMORY_ENGINE_URL, GPU_JOBS_NAMESPACE } from './api'
+import {
+  decodeZapPayloadJson,
+  decodeZapPayloadText,
+  subscribeZapTopic,
+  ZapTopic,
+  type ZapEventPush,
+} from '../lib/zap'
 
 export const QWEN4_PINNED_REVISION = 'c93e56b88723044caa5fb44d752795e41f7a0cc8'
 export const QWEN4_PINNED_REF = `Qwen/Qwen4-35B-A3B@${QWEN4_PINNED_REVISION}`
@@ -333,37 +340,46 @@ export function createSseParser(onFrame: (frame: SseFrame) => void): { push: (ch
   }
 }
 
-function decodeWorkflowFrame(frame: SseFrame, defaultNs: string): WorkflowStreamEvent {
-  let raw: unknown = frame.data
-  try { raw = JSON.parse(frame.data) } catch { /* plain text frame */ }
+function decodeWorkflowPush(push: ZapEventPush, defaultNs: string): WorkflowStreamEvent {
+  const parsed = decodeZapPayloadJson(push.payload)
+  const raw: unknown = parsed ?? decodeZapPayloadText(push.payload)
   const obj = asRec(raw), data = asRec(obj.data)
-  const kind = asStr(obj.kind || obj.type || frame.event) || 'workflow.event'
-  const activityId = asStr(obj.activityId || obj.activity_id || obj.workflow_id || obj.id || data.activityId)
+  const kind = asStr(obj.kind || obj.event || obj.type) || 'workflow.event'
+  const activityId = asStr(obj.activityId || obj.activity_id || obj.workflow_id || obj.flow_id || obj.id || data.activityId)
   return {
-    event: frame.event, id: frame.id, kind, namespace: asStr(obj.namespace) || defaultNs,
+    event: kind, id: push.seq > 0n ? push.seq.toString() : null, kind, namespace: asStr(obj.namespace) || defaultNs,
     activityId, runId: asStr(obj.runId || obj.run_id || data.runId) || activityId,
     timestamp: asStr(obj.timestamp || obj.time) || new Date().toISOString(),
     summary: asStr(obj.message || obj.summary || data.status || obj.status) || (typeof raw === 'string' ? raw : kind), raw,
   }
 }
 
-/** Pure event-driven SSE stream over `GET {apiBase}/v1/workflow/events` (zero polling). */
+/** Pure event-driven binary ZAP v2 stream over `/v1/ws` + `POST /v1/zap` (`workflow.events`, zero polling). */
 export async function subscribeWorkflowEvents(
   apiBase: string, token: string | null, onEvent: (event: WorkflowStreamEvent) => void, signal: AbortSignal,
-  options: { fetchImpl?: typeof fetch; namespace?: string; org?: string | null; onOpen?: () => void } = {},
+  options: { fetchImpl?: typeof fetch; WebSocketImpl?: typeof WebSocket; namespace?: string; org?: string | null; onOpen?: () => void } = {},
 ): Promise<void> {
-  const fetchFn = options.fetchImpl ?? fetch, ns = (options.namespace ?? GPU_JOBS_NAMESPACE).trim()
-  const headers = iamHeaders(token, options.org, { Accept: 'text/event-stream', 'Cache-Control': 'no-cache' })
-  const res = await fetchFn(`${apiBase.replace(/\/+$/, '')}/v1/workflow/events`, { method: 'GET', headers, signal })
-  if (!res.ok) throw new Error(`SSE stream HTTP ${res.status}`)
-  if (!res.body) throw new Error('SSE response has no readable body')
-  options.onOpen?.()
-  const reader = res.body.getReader(), decoder = new TextDecoder()
-  const parser = createSseParser((frame) => { const ev = decodeWorkflowFrame(frame, ns); if (!ns || !ev.namespace || ev.namespace === ns) onEvent(ev) })
-  try {
-    while (!signal.aborted) { const { value, done } = await reader.read(); if (done) break; if (value) parser.push(decoder.decode(value, { stream: true })) }
-    parser.push(decoder.decode()); parser.flush()
-  } finally { await reader.cancel().catch(() => {}) }
+  const ns = (options.namespace ?? GPU_JOBS_NAMESPACE).trim()
+  let opened = false
+  await subscribeZapTopic({
+    apiBase,
+    topic: ZapTopic.WORKFLOW_EVENTS,
+    org: options.org,
+    token,
+    signal,
+    fetchImpl: options.fetchImpl,
+    WebSocketImpl: options.WebSocketImpl,
+    onConnectionChange: (state) => {
+      if (state === 'connected' && !opened) {
+        opened = true
+        options.onOpen?.()
+      }
+    },
+    onEvent: (push) => {
+      const ev = decodeWorkflowPush(push, ns)
+      if (!ns || !ev.namespace || ev.namespace === ns) onEvent(ev)
+    },
+  })
 }
 
 export async function fetchScienceRuns(

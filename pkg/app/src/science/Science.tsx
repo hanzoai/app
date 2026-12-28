@@ -439,7 +439,7 @@ export function Science({
     })
   }, [])
 
-  // Real live SSE stream (/v1/workflow/events) — zero polling loops
+  // Real live binary ZAP v2 stream (workflow.events over /v1/ws) — zero polling loops
   useEffect(() => {
     if (!liveWatch || !bearer()) {
       setSseState('offline')
@@ -620,9 +620,9 @@ export function Science({
             <Radio size={14} aria-hidden />
             {liveWatch
               ? sseState === 'reconnecting'
-                ? t('Live SSE · reconnecting')
-                : t('Live SSE')
-              : t('Live SSE: Off')}
+                ? t('Live ZAP · reconnecting')
+                : t('Live ZAP')
+              : t('Live ZAP: Off')}
           </Button>
           <Button
             size="sm"

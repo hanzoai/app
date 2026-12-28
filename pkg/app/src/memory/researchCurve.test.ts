@@ -1,5 +1,14 @@
 import { describe, expect, test, vi } from 'vitest'
 import {
+  ZAP_WS_PATH,
+  ZapMethod,
+  buildZapResponseEnvelope,
+  decodeSubscribeReq,
+  encodeAuthAck,
+  encodeEventPush,
+  encodeSubscribeAck,
+} from '../lib/zap'
+import {
   aggregateCurveFromRuns,
   createSseParser,
   exactMcNemarP,
@@ -373,55 +382,107 @@ describe('event-driven SSE parser & subscribeWorkflowEvents (zero polling)', () 
     })
   })
 
-  test('streams chunked SSE via fetch with IAM Bearer token and ZERO setInterval/setTimeout calls', async () => {
+  test('streams binary ZAP v2 workflow.events over /v1/ws with IAM Bearer token and ZERO polling timers', async () => {
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
-    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout')
     const encoder = new TextEncoder()
-    const chunks = [
-      'event: workflow.started\nid: 1\ndata: {"kind":"rung1.10k.step","namespace":"gpu-jobs",',
-      '"activityId":"act-10k","message":"step 4000/10000"}\n\n: ping\n',
-      'event: workflow.completed\ndata: {"kind":"matched4.done","namespace":"gpu-jobs","activityId":"act-bench"}\n\n',
-      'event: ignored.ns\ndata: {"kind":"other","namespace":"other-ns","activityId":"act-other"}\n\n',
-    ]
+    const decoder = new TextDecoder()
 
     let capturedUrl = ''
-    let capturedHeaders: Record<string, string> = {}
-    const fetchImpl: typeof fetch = async (input, init) => {
-      capturedUrl = String(input)
-      capturedHeaders = (init?.headers ?? {}) as Record<string, string>
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          for (const c of chunks) controller.enqueue(encoder.encode(c))
-          controller.close()
-        },
-      })
-      return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+    let capturedToken = ''
+    let capturedTopic = ''
+    const ctrl = new AbortController()
+
+    class MockWs {
+      readonly url: string
+      binaryType = 'blob'
+      readyState = 0
+      private listeners = new Map<string, Set<(ev: unknown) => void>>()
+      constructor(url: string) {
+        this.url = url
+        capturedUrl = url
+        queueMicrotask(() => {
+          this.readyState = 1
+          this.emit('open', {})
+        })
+      }
+      addEventListener(type: string, cb: (ev: unknown) => void) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+        this.listeners.get(type)!.add(cb)
+      }
+      send(raw: Uint8Array) {
+        const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
+        const method = dv.getUint32(16, true)
+        const promiseId = dv.getUint32(20, true)
+        const capOff = dv.getUint32(28, true)
+        const capLen = dv.getUint32(32, true)
+        const payOff = dv.getUint32(36, true)
+        const payLen = dv.getUint32(40, true)
+        const cap = capLen > 0 ? raw.subarray(28 + capOff, 28 + capOff + capLen) : new Uint8Array(0)
+        const payload = payLen > 0 ? raw.subarray(36 + payOff, 36 + payOff + payLen) : new Uint8Array(0)
+
+        if (method === ZapMethod.AUTH) {
+          capturedToken = decoder.decode(cap)
+          this.deliver(buildZapResponseEnvelope(200, promiseId, encodeAuthAck({ version: 1, sessionId: 1n, org: 'hanzo', subject: 'u' })))
+          return
+        }
+        if (method === ZapMethod.SUBSCRIBE) {
+          const sub = decodeSubscribeReq(payload)
+          capturedTopic = sub.topic
+          this.deliver(buildZapResponseEnvelope(200, promiseId, encodeSubscribeAck({ version: 1, subId: sub.subId, latestSeq: 0n })))
+          const pushes = [
+            { seq: 1n, body: '{"kind":"rung1.10k.step","namespace":"gpu-jobs","activityId":"act-10k","message":"step 4000/10000"}' },
+            { seq: 2n, body: '{"kind":"matched4.done","namespace":"gpu-jobs","activityId":"act-bench"}' },
+            { seq: 3n, body: '{"kind":"other","namespace":"other-ns","activityId":"act-other"}' },
+          ]
+          for (const p of pushes) {
+            this.deliver(buildZapResponseEnvelope(200, 0, encodeEventPush({
+              opcode: ZapMethod.EVENT_PUSH,
+              version: 1,
+              seq: p.seq,
+              subId: sub.subId,
+              topic: 'workflow.events',
+              payload: encoder.encode(p.body),
+            })))
+          }
+          queueMicrotask(() => ctrl.abort())
+        } else if (method === ZapMethod.UNSUBSCRIBE) {
+          this.deliver(buildZapResponseEnvelope(200, promiseId, new Uint8Array([1, 1])))
+        }
+      }
+      close() {
+        this.readyState = 3
+        this.emit('close', {})
+      }
+      private deliver(frame: Uint8Array) {
+        const copy = new Uint8Array(frame.byteLength)
+        copy.set(frame)
+        this.emit('message', { data: copy.buffer })
+      }
+      private emit(type: string, ev: unknown) {
+        for (const cb of this.listeners.get(type) ?? []) cb(ev)
+      }
     }
 
     const received: WorkflowStreamEvent[] = []
     let opened = false
-    const ctrl = new AbortController()
     await subscribeWorkflowEvents(
       'https://api.hanzo.ai/',
       'iam-jwt-token-xyz',
       (ev) => received.push(ev),
       ctrl.signal,
-      { fetchImpl, onOpen: () => { opened = true } },
+      { WebSocketImpl: MockWs as unknown as typeof WebSocket, onOpen: () => { opened = true } },
     )
 
     expect(opened).toBe(true)
-    expect(capturedUrl).toBe('https://api.hanzo.ai/v1/workflow/events')
-    expect(capturedHeaders.Authorization).toBe('Bearer iam-jwt-token-xyz')
-    expect(capturedHeaders.Accept).toBe('text/event-stream')
-    expect('home_org' in capturedHeaders).toBe(false)
+    expect(capturedUrl).toBe(`wss://api.hanzo.ai${ZAP_WS_PATH}`)
+    expect(capturedToken).toBe('iam-jwt-token-xyz')
+    expect(capturedTopic).toBe('workflow.events')
     expect(received).toHaveLength(2)
-    expect(received[0]).toMatchObject({ kind: 'rung1.10k.step', activityId: 'act-10k', summary: 'step 4000/10000' })
-    expect(received[1]).toMatchObject({ kind: 'matched4.done', activityId: 'act-bench' })
+    expect(received[0]).toMatchObject({ id: '1', kind: 'rung1.10k.step', activityId: 'act-10k', summary: 'step 4000/10000' })
+    expect(received[1]).toMatchObject({ id: '2', kind: 'matched4.done', activityId: 'act-bench' })
     expect(setIntervalSpy).not.toHaveBeenCalled()
-    expect(setTimeoutSpy).not.toHaveBeenCalled()
 
     setIntervalSpy.mockRestore()
-    setTimeoutSpy.mockRestore()
   })
 })
 

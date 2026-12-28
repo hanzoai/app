@@ -2,6 +2,15 @@
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { mount, tap, type Mounted } from '../../vitest.real'
+import {
+  ZapMethod,
+  buildZapResponseEnvelope,
+  decodeSubscribeReq,
+  encodeAuthAck,
+  encodeEventPush,
+  encodeSubscribeAck,
+  resetSharedZapClients,
+} from '../lib/zap'
 import { sha256HexBytes } from './types'
 
 const state = vi.hoisted(() => ({
@@ -39,15 +48,83 @@ afterEach(async () => {
 
 describe('Hanzo Science native @hanzo/gui experience', () => {
   const originalFetch = globalThis.fetch
+  const originalWebSocket = globalThis.WebSocket
+  let activeZapSubs: Array<{ ws: MockGuiZapWs; subId: number }> = []
+  let seqCounter = 1n
+
+  class MockGuiZapWs {
+    binaryType = 'blob'
+    readyState = 0
+    private listeners = new Map<string, Set<(ev: unknown) => void>>()
+    constructor(_url: string) {
+      queueMicrotask(() => {
+        this.readyState = 1
+        this.emit('open', {})
+      })
+    }
+    addEventListener(type: string, cb: (ev: unknown) => void) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set())
+      this.listeners.get(type)!.add(cb)
+    }
+    send(raw: Uint8Array) {
+      const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength)
+      const method = dv.getUint32(16, true)
+      const promiseId = dv.getUint32(20, true)
+      const payOff = dv.getUint32(36, true)
+      const payLen = dv.getUint32(40, true)
+      const payload = payLen > 0 ? raw.subarray(36 + payOff, 36 + payOff + payLen) : new Uint8Array(0)
+      if (method === ZapMethod.AUTH) {
+        this.deliver(buildZapResponseEnvelope(200, promiseId, encodeAuthAck({ version: 1, sessionId: 1n, org: 'hanzo', subject: 'u' })))
+      } else if (method === ZapMethod.SUBSCRIBE) {
+        const sub = decodeSubscribeReq(payload)
+        activeZapSubs.push({ ws: this, subId: sub.subId })
+        this.deliver(buildZapResponseEnvelope(200, promiseId, encodeSubscribeAck({ version: 1, subId: sub.subId, latestSeq: seqCounter })))
+      } else if (method === ZapMethod.UNSUBSCRIBE) {
+        this.deliver(buildZapResponseEnvelope(200, promiseId, new Uint8Array([1, 1])))
+      }
+    }
+    pushWorkflowEvent(json: string) {
+      seqCounter += 1n
+      const subs = activeZapSubs.filter((s) => s.ws === this)
+      for (const s of subs) {
+        this.deliver(buildZapResponseEnvelope(200, 0, encodeEventPush({
+          opcode: ZapMethod.EVENT_PUSH,
+          version: 1,
+          seq: seqCounter,
+          subId: s.subId,
+          topic: 'workflow.events',
+          payload: new TextEncoder().encode(json),
+        })))
+      }
+    }
+    close() {
+      this.readyState = 3
+      this.emit('close', {})
+    }
+    private deliver(frame: Uint8Array) {
+      const copy = new Uint8Array(frame.byteLength)
+      copy.set(frame)
+      this.emit('message', { data: copy.buffer })
+    }
+    private emit(type: string, ev: unknown) {
+      for (const cb of this.listeners.get(type) ?? []) cb(ev)
+    }
+  }
 
   beforeEach(() => {
     state.path = '/science'
     state.hanzodOnline = false
     state.pushed = []
+    activeZapSubs = []
+    seqCounter = 1n
+    resetSharedZapClients()
+    ;(globalThis as unknown as { WebSocket: unknown }).WebSocket = MockGuiZapWs
   })
 
   afterEach(() => {
+    resetSharedZapClients()
     globalThis.fetch = originalFetch
+    ;(globalThis as unknown as { WebSocket: unknown }).WebSocket = originalWebSocket
   })
 
   test('renders exact header, 8 tabs, strict proven vs promising vs refuted separation, run compare, SHA-256 verification, and Desktop hanzod reconnect recovery', async () => {
@@ -648,28 +725,8 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
   test('a workflow event refreshes the job lanes without a polling timer', async () => {
     state.path = '/science'
     let released = false
-    // The stream is the only thing the client reads from the response: a status and a reader.
-    const frames: string[] = []
-    let wake: (() => void) | null = null
-    const push = (frame: string) => {
-      frames.push(frame)
-      wake?.()
-    }
-    const stream = {
-      ok: true,
-      status: 200,
-      body: {
-        getReader: () => ({
-          read: async () => {
-            while (frames.length === 0) await new Promise<void>((resolve) => { wake = resolve })
-            return { done: false, value: new TextEncoder().encode(frames.shift()!) }
-          },
-        }),
-      },
-    } as unknown as Response
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/workflow/events')) return stream
       if (url.includes('/activities/job-sse-1/')) return new Response('{}', { status: 404 })
       if (url.includes('/v1/workflow/namespaces/gpu-jobs/activities')) {
         const activities = released
@@ -684,14 +741,15 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: false }))
     const running = () => document.querySelector('[data-slot="science-lane-running"]')
     await vi.waitFor(() => expect(running()?.getAttribute('aria-label')).toBe('Running 0'))
-    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live SSE')
+    await vi.waitFor(() => expect(activeZapSubs.length).toBeGreaterThan(0))
+    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live ZAP')
 
     released = true
-    push('data: {"kind":"activity.started","namespace":"gpu-jobs","workflow_id":"job-sse-1"}\n\n')
+    activeZapSubs[0]!.ws.pushWorkflowEvent('{"kind":"activity.started","namespace":"gpu-jobs","workflow_id":"job-sse-1"}')
     await vi.waitFor(() => expect(running()?.getAttribute('aria-label')).toBe('Running 1'), { timeout: 8000 })
   })
 
-  test('renders the Live SSE toggle, /v1/science/programs, agent activity, Expected Runs, and Live Runs Explorer', async () => {
+  test('renders the Live ZAP toggle, /v1/science/programs, agent activity, Expected Runs, and Live Runs Explorer', async () => {
     let offline = false
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
@@ -771,7 +829,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     await at.draw(createElement(Science, { desktopHint: false }))
     await new Promise((r) => setTimeout(r, 150))
 
-    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live SSE')
+    expect(document.querySelector('[data-slot="science-live-watch-toggle"]')?.textContent).toContain('Live ZAP')
     expect(document.querySelector('[data-slot="science-programs-panel"]')?.textContent).toContain('Core Research Program')
     expect(document.querySelector('[data-slot="science-shootout-leaderboard"]')?.textContent).toContain('scientist-a/model-v1')
     expect(document.querySelector('[data-slot="science-expected-runs"]')?.textContent).toContain('expected-gate-run-01')
