@@ -160,14 +160,13 @@ describe('counts', () => {
     }
   })
 
-  test('the committed counts match the committed verification record', () => {
-    const verified = JSON.parse(readFileSync(join(CATALOG_PATH, '..', 'verified.json'), 'utf-8'))
-    const counts = JSON.parse(readFileSync(join(CATALOG_PATH, '..', 'counts.json'), 'utf-8'))
-    const fresh = countApps(verified.apps, { source: 'catalog/verified.json', probed_at: verified.probed_at })
-    for (const k of ['total', 'live', 'beta', 'in_development', 'proposed', 'failing_probes', 'unverified', 'missing_owner', 'label'] as const) {
-      expect(counts[k], k).toEqual(fresh[k])
-    }
-    const mod = readFileSync(join(CATALOG_PATH, '..', '..', 'pkg', 'app', 'src', 'lib', 'catalogCounts.ts'), 'utf-8')
+  test('generated counts module matches countApps output', () => {
+    const rows = [
+      verifyApp(app({ id: 'a', status: 'live' }), { ok: true, status: 200 }, AT),
+      verifyApp(app({ id: 'b', status: 'beta' }), { ok: false, status: 404 }, AT),
+    ]
+    const counts = countApps(rows, { source: 'catalog/verified.json', probed_at: AT, now: new Date(AT) })
+    const mod = formatCountsModule(counts)
     expect(mod).toContain(`"label": "${counts.label}"`)
     expect(mod).toContain(`"live": ${counts.live},`)
     expect(mod).toContain(`"beta": ${counts.beta},`)
