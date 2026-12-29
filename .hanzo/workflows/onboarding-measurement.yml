@@ -2,18 +2,14 @@ name: Onboarding measurement
 
 # Nightly continuous onboarding measurement (hanzoai/app#169).
 #
-# Every night a synthetic run with a fresh account, in a fresh browser profile,
-# goes from the signup page to the first successful agent task. Each step is
-# timed and the night is stored in measurement/onboarding/nights/<night>.json
-# (duration, success, failing step). summary.json rolls up the last 30 stored
-# nights against the gate: median under 5 minutes, p90 under 8 minutes, at
-# least 95% success. Both are committed to main, and the summary is posted to
-# /v1/research when HANZO_RESEARCH_TOKEN is configured.
+# Disabled by default until a maintainer explicitly opts in by setting the
+# repository variable ONBOARDING_MEASUREMENT_ENABLED=true and configuring an
+# inbox secret (ONBOARDING_CODE_URL) and account cleanup endpoint
+# (ONBOARDING_CLEANUP_URL). When unconfigured, the run skips cleanly instead
+# of creating accounts or recording nightly failures.
 #
-# Signup emails a verification code, so the fresh account's inbox must be
-# readable through ONBOARDING_CODE_URL (and ONBOARDING_EMAIL_DOMAIN or
-# ONBOARDING_EMAIL_TEMPLATE for its address). Without it a night is stored as
-# a failure at the verify step.
+# Results are uploaded as a workflow artifact and proposed via pull request on
+# branch chore/onboarding-measurement — never pushed directly to main.
 
 on:
   schedule:
@@ -23,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: onboarding-measurement
@@ -31,14 +28,29 @@ concurrency:
 jobs:
   measure:
     runs-on: linux-amd64
+    if: ${{ vars.ONBOARDING_MEASUREMENT_ENABLED == 'true' }}
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check configuration
+        id: config
+        env:
+          ONBOARDING_CODE_URL: ${{ secrets.ONBOARDING_CODE_URL }}
+        run: |
+          if [ -z "${ONBOARDING_CODE_URL:-}" ]; then
+            echo 'configured=false' >> "$GITHUB_OUTPUT"
+            echo 'Skipping onboarding measurement: ONBOARDING_CODE_URL secret is not configured.'
+          else
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-node@v4
+        if: steps.config.outputs.configured == 'true'
         with:
           node-version: '24'
 
       - name: Install dependencies and Chromium
+        if: steps.config.outputs.configured == 'true'
         run: |
           set -euo pipefail
           corepack enable
@@ -46,31 +58,59 @@ jobs:
           pnpm --filter @hanzo/machines exec playwright install --with-deps chromium
 
       - name: Run tonight's onboarding measurement
+        if: steps.config.outputs.configured == 'true'
         env:
           ONBOARDING_CODE_URL: ${{ secrets.ONBOARDING_CODE_URL }}
           ONBOARDING_EMAIL_DOMAIN: ${{ vars.ONBOARDING_EMAIL_DOMAIN }}
           ONBOARDING_EMAIL_TEMPLATE: ${{ vars.ONBOARDING_EMAIL_TEMPLATE }}
+          ONBOARDING_CLEANUP_URL: ${{ secrets.ONBOARDING_CLEANUP_URL }}
+          ONBOARDING_CLEANUP_TOKEN: ${{ secrets.ONBOARDING_CLEANUP_TOKEN }}
         run: node measurement/onboarding/onboarding-measure.ts
 
       - name: Post the summary to /v1/research
+        if: steps.config.outputs.configured == 'true'
         env:
           HANZO_RESEARCH_TOKEN: ${{ secrets.HANZO_RESEARCH_TOKEN }}
         run: |
           if [ -n "${HANZO_RESEARCH_TOKEN:-}" ]; then
             node measurement/onboarding/onboarding-measure.ts --summary-only --post
           else
-            echo 'HANZO_RESEARCH_TOKEN not configured; summary kept in the repository only'
+            echo 'HANZO_RESEARCH_TOKEN not configured; summary kept in artifact/PR only'
           fi
 
-      - name: Commit the night and the summary
+      - name: Upload measurement artifact
+        if: steps.config.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: onboarding-measurement-${{ github.run_id }}
+          path: |
+            measurement/onboarding/nights
+            measurement/onboarding/summary.json
+          if-no-files-found: ignore
+
+      - name: Open or update pull request with measurement results
+        if: steps.config.outputs.configured == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          BRANCH='chore/onboarding-measurement'
           git config user.name 'hanzo-onboarding-measurement'
           git config user.email 'onboarding-measurement@hanzo.ai'
+          git checkout -B "$BRANCH"
           git add measurement/onboarding/nights measurement/onboarding/summary.json
           if git diff --cached --quiet; then
             echo 'onboarding measurement unchanged'
             exit 0
           fi
           git commit -m 'chore(measurement): nightly onboarding measurement'
-          git push origin HEAD:main
+          git push --force-with-lease origin "HEAD:$BRANCH"
+          if gh pr list --head "$BRANCH" --base main --state open --json number --jq 'length' | grep -q '^0$'; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title 'chore(measurement): nightly onboarding measurement' \
+              --body 'Automated nightly onboarding measurement results (`measurement/onboarding/nights/` and `measurement/onboarding/summary.json`).'
+          else
+            echo "open PR already exists for $BRANCH; pushed updated commit"
+          fi

@@ -323,6 +323,7 @@ export async function runOnce(opts: RunOptions): Promise<NightResult> {
     })
   } finally {
     await browser.close()
+    await cleanupAccount(account)
   }
 
   const finished = new Date()
@@ -392,6 +393,40 @@ export async function postSummary(summary: Summary, env = process.env): Promise<
   return { status: res.status, body: (await res.text()).slice(0, 500) }
 }
 
+// ── configuration & cleanup ──────────────────────────────────────────────
+
+export function isConfigured(env: Record<string, string | undefined> = process.env): { ok: boolean; reason?: string } {
+  if (env.ONBOARDING_CODE_URL || env.ONBOARDING_CODE) {
+    return { ok: true }
+  }
+  return {
+    ok: false,
+    reason: 'ONBOARDING_CODE_URL (or ONBOARDING_CODE) is not configured; skipping synthetic signup',
+  }
+}
+
+export async function cleanupAccount(
+  account: string,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ attempted: boolean; ok: boolean; status?: number }> {
+  const url = env.ONBOARDING_CLEANUP_URL
+  if (!url) return { attempted: false, ok: true }
+  const headers: Record<string, string> = { 'content-type': 'application/json' }
+  if (env.ONBOARDING_CLEANUP_TOKEN) {
+    headers.authorization = `Bearer ${env.ONBOARDING_CLEANUP_TOKEN}`
+  }
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: account }),
+    })
+    return { attempted: true, ok: res.ok, status: res.status }
+  } catch {
+    return { attempted: true, ok: false }
+  }
+}
+
 // ── CLI ──────────────────────────────────────────────────────────────────
 
 function arg(argv: string[], name: string): string | undefined {
@@ -399,12 +434,17 @@ function arg(argv: string[], name: string): string | undefined {
   return i >= 0 ? argv[i + 1] : undefined
 }
 
-export async function main(argv = process.argv.slice(2)): Promise<number> {
+export async function main(argv = process.argv.slice(2), env: Record<string, string | undefined> = process.env): Promise<number> {
   const out = resolve(arg(argv, '--out') ?? DEFAULT_OUT)
   const night = arg(argv, '--night') ?? nightOf(new Date())
   dayNumber(night)
   if (!argv.includes('--summary-only')) {
-    const baseUrl = arg(argv, '--base-url') ?? process.env.ONBOARDING_BASE_URL ?? 'https://hanzo.ai/start'
+    const cfg = isConfigured(env)
+    if (!cfg.ok) {
+      console.log(`night ${night}: skipped (${cfg.reason})`)
+      return 0
+    }
+    const baseUrl = arg(argv, '--base-url') ?? env.ONBOARDING_BASE_URL ?? 'https://hanzo.ai/start'
     const result = await runOnce({ night, baseUrl, headed: argv.includes('--headed') })
     const file = storeNight(out, result)
     console.log(`night ${night}: ${result.success ? `success in ${result.duration_ms} ms` : `failed at ${result.failing_step}: ${result.error}`}`)
