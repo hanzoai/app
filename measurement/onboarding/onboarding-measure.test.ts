@@ -10,7 +10,10 @@ import {
   STEPS,
   consecutiveNights,
   extractCode,
+  cleanupAccount,
   freshAccount,
+  isConfigured,
+  main,
   nightOf,
   percentile,
   readNights,
@@ -159,5 +162,25 @@ describe('fresh accounts and codes', () => {
   test('night labels are UTC dates and the step list is the onboarding path', () => {
     expect(nightOf(new Date('2026-12-24T07:56:53Z'))).toBe('2026-12-24')
     expect([...STEPS]).toEqual(['open', 'signup', 'verify', 'workspace', 'first_task'])
+  })
+})
+
+describe('configuration guard and cleanup', () => {
+  test('isConfigured requires ONBOARDING_CODE_URL or ONBOARDING_CODE', () => {
+    expect(isConfigured({})).toMatchObject({ ok: false })
+    expect(isConfigured({ ONBOARDING_CODE_URL: 'https://inbox.example/{email}' })).toEqual({ ok: true })
+    expect(isConfigured({ ONBOARDING_CODE: '123456' })).toEqual({ ok: true })
+  })
+
+  test('main skips cleanly when unconfigured without recording a failure night', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'onboarding-skip-'))
+    const code = await main(['--out', out, '--night', '2026-12-28'], {})
+    expect(code).toBe(0)
+    expect(readNights(out)).toEqual([])
+  })
+
+  test('cleanupAccount is a no-op when ONBOARDING_CLEANUP_URL is unset', async () => {
+    const res = await cleanupAccount('fresh@example.com', {})
+    expect(res).toEqual({ attempted: false, ok: true })
   })
 })
