@@ -5,6 +5,8 @@ import { I18nProvider } from '@hanzo/i18n/react'
 import { IamProvider, useIam } from '@hanzo/iam/react'
 import { configure, Look, Rooms, type Link, type Router } from '@hanzo/app'
 import { App } from '@hanzo/app/App'
+import { Maximize } from '@hanzo/app/Maximize'
+import { cueOf } from '@hanzo/app/tour'
 import { DevOpenRoute, isDevOpenPath } from '@hanzo/app/DevOpen'
 import { PublicSigningView } from '@hanzo/app/esign/SignerStudio'
 import { parsePublicSignPath } from '@hanzo/app/esign/api'
@@ -364,6 +366,9 @@ function OssShell() {
   const [rawPath, rawQuery = ''] = withoutHash.split('?')
   const pathname = rawPath || '/'
   const search = rawQuery ? `?${rawQuery}` : ''
+  // Framed by another page (`?tour=…&embed=1`): the app alone, with its corner control
+  // that opens the same place in the whole window; the runtime bar is the host's and stays out.
+  const framed = Boolean(cueOf(search)?.embed)
 
   if (pathname === '/auth/callback') {
     return <OssAuthCallback />
@@ -446,8 +451,8 @@ function OssShell() {
       onHome={() => router.replace('/')}
     >
       <Rooms router={router} path={pathname} route={pathname} Link={Anchor}>
-        <OssPlacementBar placement={placement} caps={caps} onSwitchPlacement={handleSwitchPlacement} />
-        <App topRightInset={280} />
+        {framed ? <Maximize /> : <OssPlacementBar placement={placement} caps={caps} onSwitchPlacement={handleSwitchPlacement} />}
+        <App topRightInset={framed ? 56 : 280} />
       </Rooms>
     </AppErrorBoundary>
   )

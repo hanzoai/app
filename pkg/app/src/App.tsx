@@ -76,6 +76,7 @@ import { isPlans, leave, useDevHost } from './dev'
 import { useBuildSpend } from './Confirm'
 import { Gate } from './Gate'
 import { DevInterior, DevScope } from './DevPane'
+import { PaneLoading } from './PaneLoading'
 import { useHost } from './host'
 import { useKept } from './kept'
 import { CHEVRON } from './icons'
@@ -283,7 +284,8 @@ function Window({ bar, betas, topRightInset }: Hosted) {
     document.head.appendChild(tag)
   }, [])
   // The sidebar shut, kept per browser under the key the builder's rail kept it under.
-  const [closed, setClosed] = useKept('hanzo.build.rail', false)
+  // Shut until the reader opens it: the icon rail alone stands beside the pane.
+  const [closed, setClosed] = useKept('hanzo.build.rail', true)
   // The palette is open (the sidebar's search; ⌘K toggles it).
   const [finding, setFinding] = useState(false)
   const [listing, setListing] = useState(false)
@@ -870,7 +872,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : null}
                 {inSettings ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <SettingsPane id={settingsRow} />
                     </Suspense>
                   </YStack>
@@ -888,31 +890,31 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                   </YStack>
                 ) : mode === 'home' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <HomePane onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : at.mode === 'inbox' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <InboxPane focus={at.focus} itemId={at.itemId} onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'activity' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <ActivityPane onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'briefing' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <BriefingPane onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'schedule' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <SchedulePane onNavigate={move} />
                     </Suspense>
                   </YStack>
@@ -922,32 +924,32 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                   </Split>
                 ) : mode === 'tabs' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <Terminals />
                     </Suspense>
                   </YStack>
                 ) : mode === 'research' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <Science onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'memory' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <MemoryStudio onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'cyber' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <CyberPane path={here} onNavigate={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'design' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minW={0} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <DesignPane
                           apiBase={host.api}
                           org={host.org}
@@ -964,7 +966,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'studio' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <Studio host={studioMaker} mode="studio" rail={false} />
                       </Suspense>
                     </YStack>
@@ -972,7 +974,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'flow' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <FlowPane host={host} path={here} onNavigate={move} />
                       </Suspense>
                     </YStack>
@@ -980,7 +982,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'learn' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <LearnPane host={host} path={here} onNavigate={move} />
                       </Suspense>
                     </YStack>
@@ -988,7 +990,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'mail' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <MailPane onNavigate={move} />
                       </Suspense>
                     </YStack>
@@ -996,7 +998,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'dataroom' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <DataroomPane initialDataroomId={at.mode === 'dataroom' && at.at ? at.at : undefined} onNavigate={move} />
                       </Suspense>
                     </YStack>
@@ -1004,7 +1006,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'esign' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <EsignPane routeAt={at.mode === 'esign' ? at.at : ''} onNavigate={move} />
                       </Suspense>
                     </YStack>
@@ -1012,7 +1014,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'captable' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <CapTablePane onNavigate={move} />
                       </Suspense>
                     </YStack>
@@ -1020,21 +1022,21 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 ) : mode === 'defi' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
                     <YStack flex={1} minH={0} height="100%">
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <DefiStudioPane initialTab={at.mode === 'defi' ? at.tab ?? 'portfolio' : 'portfolio'} onNavigate={move} />
                       </Suspense>
                     </YStack>
                   </YStack>
                 ) : at.mode === 'hosted' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<PaneLoading />}>
                       <Hosted id={at.id} go={move} />
                     </Suspense>
                   </YStack>
                 ) : mode === 'beta' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflowY="auto" overflowX="hidden" flex={1} minW={0} minH={0} p="$4" $md={{ p: '$6' }}>
                     {betas ?? (
-                      <Suspense fallback={null}>
+                      <Suspense fallback={<PaneLoading />}>
                         <Betas go={move} app={at.mode === 'beta' ? at.app : undefined} />
                       </Suspense>
                     )}
@@ -1111,7 +1113,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
           {listing ? <Shortcuts onClose={() => setListing(false)} /> : null}
           {learning ? <Learning open onClose={() => setLearning(false)} onOpenScience={() => { setLearning(false); move(science('studies')) }} /> : null}
           {coScientistOpen && activeCatalogApp ? (
-            <Suspense fallback={null}>
+            <Suspense fallback={<PaneLoading />}>
               <CoScientist
                 open={coScientistOpen}
                 onOpenChange={setCoScientistOpen}
@@ -1121,7 +1123,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
             </Suspense>
           ) : null}
           {publishOpen && activeCatalogApp ? (
-            <Suspense fallback={null}>
+            <Suspense fallback={<PaneLoading />}>
               <PublishWithHanzo
                 open={publishOpen}
                 onOpenChange={setPublishOpen}

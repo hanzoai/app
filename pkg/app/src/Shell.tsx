@@ -193,6 +193,7 @@ import { useSidebar } from "./rail-open";
 import { cyclePanel, focusSidebar, useGlobalKeys } from "./keys";
 import { Shortcuts } from "./Shortcuts";
 import { useDevHost } from "./dev";
+import { PaneLoading } from "./PaneLoading";
 import { called } from "./team";
 import { checkoutUrl } from './lib/pay';
 import { dragWindow, toggleWindowMaximize, WindowControls } from './WindowControls';
@@ -3553,7 +3554,7 @@ function Frame({
             something else. What the workspace is holding — which thread, which
             run — lives in `open.ts`, above every component, so coming back
             opens the same work. */}
-        <Split swap={settingsPane ? <Suspense fallback={null}><SettingsPane id={settingsPane} /></Suspense> : undefined}>{children}</Split>
+        <Split swap={settingsPane ? <Suspense fallback={<PaneLoading />}><SettingsPane id={settingsPane} /></Suspense> : undefined}>{children}</Split>
 
         {finding ? (
           <Search

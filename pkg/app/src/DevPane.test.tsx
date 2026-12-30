@@ -15,7 +15,7 @@ const captured = vi.hoisted(() => ({
 
 vi.mock('@hanzo/tabs', () => ({ frameUrl: async () => '' }))
 vi.mock('@hanzo/i18n/react', () => ({ useI18n: () => ({ t: (s: string) => s }) }))
-vi.mock('@hanzo/ui', () => ({ Button: 'button', Text: 'span', XStack: 'div', YStack: 'div' }))
+vi.mock('@hanzo/ui', () => ({ Button: 'button', Spinner: 'span', Text: 'span', XStack: 'div', YStack: 'div' }))
 vi.mock('@hanzo/dev/builder', () => ({
   DEV_HANDOFF: 'hanzo.handoff.dev',
   Builder: ({ host }: { host?: { path?: string } }) =>

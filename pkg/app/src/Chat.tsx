@@ -53,6 +53,7 @@ import {
   type ChatMessage,
 } from "@hanzo/ai/react";
 import { Chat as ChatSurface, EFFORTS, Failure, Parts, Tune, useFamilies, words, type ComposerProps, type Said } from "@hanzo/ui/chat";
+import { cueOf, useTour } from "./tour";
 import { carriedIn, carrying, compose, partsOf, said as told, weigh } from "./lib/attach";
 import { download, dropped, fileOf, pct, readable, refOf, retrieve, type Api, type FileRef, type WorkFile } from "./lib/files";
 import { Followed } from "./view";
@@ -2625,6 +2626,16 @@ function Thread({
       window.setTimeout(() => setAnonGateOpen(true), 450);
     }
   }, []);
+  // THE TOUR (`?tour=<scene>`): the pane plays a scripted conversation through its own
+  // composer and transcript for a signed-out reader — hanzo.ai's hero frames it — and the
+  // first keystroke or send of their own stops it. The scripted turns are pushed whole, so
+  // none of them counts against the free lane's turns.
+  const cue = useMemo(() => (anonymous && typeof window !== "undefined" ? cueOf(window.location.search) : null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const tour = useTour(cue, anonymous && settled, {
+    type: (text) => setDraft(text),
+    said: (turns) => apply.current(() => turns as ChatMessage[]),
+    busy: setAnonBusy,
+  });
 
   // DICTATION through Hanzo's own ear: the mic records and each pause is
   // posted to /v1/audio/transcriptions (`zen-scribe`), and what was said lands
@@ -2990,6 +3001,7 @@ function Thread({
   }, [chat.streaming]);
   /** Stop, from the composer or from a slow turn: the person's stop, never the model's silence. */
   const stopTurn = () => {
+    if (tour.live) return tour.stop();
     stopping.current = true;
     stopAnon();
     stopDevice();
@@ -3391,6 +3403,7 @@ function Thread({
   }, [draft, choosing]);
 
   const submit = (ask: string = draft) => {
+    if (tour.live) tour.stop();
     const rawText = ask.trim();
     if (preparing || delivering.current || (!rawText && !files.length)) return;
     setUnsent([]);
@@ -3849,7 +3862,10 @@ function Thread({
 
   const composer: ComposerProps = {
       value: draft,
-      onChange: setDraft,
+      onChange: (next) => {
+        if (tour.live) tour.stop();
+        setDraft(next);
+      },
       onSend: () => submit(),
       onStop: stopTurn,
       busy: isBusy,

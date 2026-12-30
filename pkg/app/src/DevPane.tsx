@@ -20,6 +20,7 @@ import { useI18n } from '@hanzo/i18n/react'
 import { api } from './lib/api'
 import { bearer, hasSession } from './lib/session'
 import { cellOrThrow, machines, release, type RuntimeHost } from './devRuntime'
+import { PaneLoading } from './PaneLoading'
 import { Builder, DEV_HANDOFF, route, type Host } from '@hanzo/dev/builder'
 import { app, go, talk, TERMINALS } from './lib/host'
 import { createScrollAnchor, type ScrollAnchorHandle } from './lib/scrollAnchor'
@@ -238,7 +239,7 @@ export function DevScope({
   return (
     <Scope.Provider value={dev}>
       {runtime ? (
-        <Suspense fallback={<YStack flex={1} minH={0} bg="$background" />}>
+        <Suspense fallback={<PaneLoading fullScreen label="Connecting environment…" />}>
           <Provider runtime={runtime} onFail={dev.fail}>{children}</Provider>
         </Suspense>
       ) : (
@@ -271,7 +272,7 @@ export function DevList({ host: _host, path, onGo }: { host: Host; path: string;
   if (!dev?.runtime) return null
   const nav = onGo ?? ((address: string, replace?: boolean) => go(address, replace))
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<PaneLoading compact label="Loading threads…" />}>
       <List tools active={refOf(path)} onOpen={(ref) => nav(ref ? `/dev/thread/${encodeURIComponent(ref)}` : app(''))} />
     </Suspense>
   )
@@ -283,7 +284,7 @@ export function ChatList({ host: _host, path, onGo }: { host: Host; path: string
   const nav = onGo ?? ((address: string, replace?: boolean) => go(address, replace))
   return (
     <YStack data-slot="recents" data-mode="chat" flex={1} minH={0} overflow="scroll">
-      <Suspense fallback={null}>
+      <Suspense fallback={<PaneLoading compact label="Loading chats…" />}>
         <Chats cloud={cloud()} active={id ? decodeURIComponent(id) : null} onOpen={(ref) => nav(talk(ref ?? undefined))} />
       </Suspense>
     </YStack>
@@ -410,7 +411,7 @@ export function DevInterior({
     // surface answers on the free pool, and reads `?q=` for the landing's
     // question. Lazy, so the chat surface stays out of the signed-in bundle.
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<PaneLoading label="Loading chat…" />}>
         <Chat />
       </Suspense>
     )
@@ -429,14 +430,14 @@ export function DevInterior({
   if (mode === 'dev' && dev.runtime) {
     const dock = (ctx: { runtime: DevRuntime; thread: string | null }) => <Dock {...ctx} />
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<PaneLoading />}>
         <Core thread={thread} onNavigate={(ref) => nav(ref ? `/dev/thread/${encodeURIComponent(ref)}` : app(''))} dock={dock} />
       </Suspense>
     )
   }
   return (
     <YStack ref={chatWrapRef} flex={1} minH={0} minW={0} width="100%" height="100%">
-      <Suspense fallback={null}>
+      <Suspense fallback={<PaneLoading />}>
         <Home
           cloud={cloud()}
           mode={mode}

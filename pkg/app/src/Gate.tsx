@@ -178,6 +178,7 @@ function isAnonChat(): boolean {
     q.get('skip') === 'login' ||
     q.get('anon') === 'true' ||
     q.has('skip') ||
+    q.has('tour') ||
     Boolean(q.get('q')?.trim()) ||
     Boolean(win.__hanzoAnonChat)
   ) {
