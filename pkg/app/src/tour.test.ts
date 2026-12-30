@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { SCENES, address, after, cueOf, play, sceneOf, type Stage, type Turn } from './tour'
+import { READY, SCENES, address, after, announce, cueOf, play, sceneOf, type Stage, type Turn } from './tour'
 
 describe('the tour’s scenes', () => {
   test('four subjects, each a short conversation with distinct turn ids', () => {
@@ -119,5 +119,19 @@ describe('playing a scene', () => {
     await new Promise((r) => setTimeout(r, 20))
     expect(log.slice(before)).toEqual(['busy:false'])
     expect(log).not.toContain('ended')
+  })
+})
+
+describe('the word to the page holding the frame', () => {
+  test('a framed tour says it is ready, once, with nothing else in the word', () => {
+    const said: unknown[] = []
+    const parent = { postMessage: (m: unknown, origin: string) => said.push([m, origin]) }
+    expect(announce({ parent } as unknown as Window)).toBe(true)
+    expect(said).toEqual([[{ type: READY }, '*']])
+  })
+  test('a window that is nobody’s frame says nothing', () => {
+    const win = { parent: null as unknown } as { parent: unknown }
+    win.parent = win
+    expect(announce(win as unknown as Window)).toBe(false)
   })
 })

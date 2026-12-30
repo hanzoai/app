@@ -291,6 +291,21 @@ function note(cue: Cue) {
   window.history.replaceState(null, '', `${address(cue, pathname)}${hash}`)
 }
 
+/** The frame's word to the page holding it. */
+export const READY = 'hanzo:ready'
+
+/**
+ * Framed, the page that holds the frame is told the tour is up. The word carries
+ * nothing, so any holder may hear it; a holder checks the frame it came from.
+ * A window that is nobody's frame says nothing.
+ */
+export function announce(win: Pick<Window, 'parent'>): boolean {
+  const to = win.parent as Pick<Window, 'postMessage'> | null
+  if (!to || to === (win as unknown)) return false
+  to.postMessage({ type: READY }, '*')
+  return true
+}
+
 /**
  * The tour on a pane. `start` is read once from the address (`cueOf`); the
  * scenes play from there once `ready`, one after another while framed, and
@@ -303,6 +318,9 @@ export function useTour(start: Cue | null, ready: boolean, stage: Stage): { live
   const held = useRef(stage)
   held.current = stage
   const halt = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (cue?.embed && ready && typeof window !== 'undefined') announce(window)
+  }, [cue?.embed, ready])
   useEffect(() => {
     if (!cue || !ready || !live) return
     const stop = play(cue.scene, cue.at, {
