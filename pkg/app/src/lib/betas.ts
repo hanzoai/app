@@ -234,6 +234,7 @@ export const BETAS: readonly Beta[] = [
   { id: 'edge', name: 'Edge', line: phrase('Compute close to your users'), group: 'Build & run', href: `${PLATFORM}/edge` },
   { id: 'registry', name: 'Registry', line: phrase('A container registry signed in with Hanzo'), group: 'Build & run', href: `${PLATFORM}/registry` },
   { id: 'ci', name: 'CI', line: phrase('From source to a signed image'), group: 'Build & run', href: 'https://ci.hanzo.ai' },
+  { id: 'cluster', name: 'Cluster Status', line: phrase('Local cluster, fleet workers, and runtime health status'), group: 'Build & run', href: '/apps/cluster', embed: { mount: 'cluster' } },
 
   // Security (existing + Cyber)
   { id: 'kms', name: 'KMS', line: phrase('Secrets held per org, never in code'), group: 'Security', href: 'https://kms.hanzo.ai' },

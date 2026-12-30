@@ -1,28 +1,40 @@
 import { describe, expect, it } from 'vitest'
 import { BETAS, opens } from './betas'
 import { hosted, HOSTED, page, place } from './host'
-import { frameUrl, HOSTED_APPS, hostedApp, origin, pathOn } from './hosted'
+import { frameUrl, HOSTED_APPS, hostedApp, isMountedMod, origin, pathOn } from './hosted'
 
 const crm = hostedApp('crm')!
+const frameApps = HOSTED_APPS.filter((a) => !isMountedMod(a))
+const mountedMods = HOSTED_APPS.filter((a) => isMountedMod(a))
 
 describe('the apps that draw inside the app', () => {
   it('are the apps in beta that name an embed, once, in their own order', () => {
-    expect(HOSTED_APPS.map((a) => a.id)).toEqual(['crm', 'commerce', 'cms', 'analytics', 'insights'])
-    for (const a of HOSTED_APPS) {
+    expect(HOSTED_APPS.map((a) => a.id)).toEqual(['crm', 'commerce', 'cms', 'analytics', 'insights', 'cluster'])
+    for (const a of frameApps) {
       const beta = BETAS.find((b) => b.id === a.id)!
       expect(a).toMatchObject({ name: beta.name, href: beta.href, flag: `beta.${a.id}`, embed: 'frame' })
       expect(a.host).toBe(new URL(beta.href!).host)
       expect(typeof a.icon).toBe('object')
     }
+    expect(mountedMods.map((a) => a.id)).toEqual(['cluster'])
+    expect(mountedMods[0]).toMatchObject({
+      id: 'cluster',
+      name: 'Cluster Status',
+      host: '@hanzo/mod',
+      href: '/apps/cluster',
+      flag: 'beta.cluster',
+      embed: { mount: 'cluster' },
+    })
   })
 
-  it('live on the hosts they stand alone on', () => {
+  it('live on the hosts they stand alone on (or @hanzo/mod for mounted mods)', () => {
     expect(Object.fromEntries(HOSTED_APPS.map((a) => [a.id, a.host]))).toEqual({
       crm: 'crm.hanzo.ai',
       commerce: 'commerce-admin.hanzo.ai',
       cms: 'cms.hanzo.ai',
       analytics: 'analytics.hanzo.ai',
       insights: 'insights.hanzo.ai',
+      cluster: '@hanzo/mod',
     })
   })
 
@@ -38,7 +50,7 @@ describe('the apps that draw inside the app', () => {
 
 describe('the frame an app is drawn in', () => {
   it('is its own live host with embed=1, and no other host', () => {
-    for (const a of HOSTED_APPS) {
+    for (const a of frameApps) {
       const u = new URL(frameUrl(a))
       expect(u.origin).toBe(origin(a))
       expect(u.searchParams.get('embed')).toBe('1')
@@ -66,12 +78,14 @@ describe('the address of a hosted app', () => {
   it('is /apps/<id>, with the page inside it after', () => {
     expect(HOSTED).toBe('/apps')
     expect(hosted('crm')).toBe('/apps/crm')
+    expect(hosted('cluster')).toBe('/apps/cluster')
     expect(hosted('crm', '/companies?q=a b')).toBe('/apps/crm?at=%2Fcompanies%3Fq%3Da%20b')
   })
 
   it('is a place of the app for an app that draws inside it, and no other', () => {
     expect(place('/apps/crm')).toEqual({ mode: 'hosted', id: 'crm' })
     expect(place('/apps/crm/')).toEqual({ mode: 'hosted', id: 'crm' })
+    expect(place('/apps/cluster')).toEqual({ mode: 'hosted', id: 'cluster' })
     expect(place('/apps/erp')).toBeNull()
     expect(place('/apps/nothing')).toBeNull()
     expect(place('/apps')).toBeNull()
@@ -81,5 +95,6 @@ describe('the address of a hosted app', () => {
   it('counts as one page in analytics, whichever app', () => {
     expect(page('/apps/crm')).toBe('/apps/:id')
     expect(page('/apps/cms')).toBe('/apps/:id')
+    expect(page('/apps/cluster')).toBe('/apps/:id')
   })
 })
