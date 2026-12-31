@@ -7,7 +7,7 @@
 import { fetchNodeHealth, fetchNodeModels, fetchNodeStatus, getHanzodUrl } from '../localNode'
 
 export const ONE_LINE_LINK_COMMAND =
-  'curl -fsSL https://hanzo.sh | sh && hanzo login && hanzo link && hanzo mine start'
+  'curl -fsSL https://hanzo.sh | sh && hanzo login && hanzo devices link && hanzo mine start'
 
 export const DEFAULT_RESEARCH_ALLOCATION_PCT = 20
 

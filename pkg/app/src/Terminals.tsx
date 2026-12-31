@@ -632,7 +632,7 @@ export default function Terminals() {
                   >
                     <Laptop size={14} color="var(--muted-foreground)" aria-hidden />
                     <Text fontSize="$1" color="$soft">
-                      {t('Run hanzo link to add a local machine to Hanzo Link')}
+                      {t('Run hanzo devices link to add a local machine to Hanzo Link')}
                     </Text>
                   </XStack>
                 ) : null}

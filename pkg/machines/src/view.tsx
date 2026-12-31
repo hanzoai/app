@@ -185,7 +185,7 @@ function Ready({
         <YStack gap="$1.5">
           <Text fontSize="$4" fontWeight="600" color="$ink">{t('Nothing is linked yet')}</Text>
           <Text fontSize="$3" color="$soft">
-            {t('Download Hanzo Desktop (or run hanzo link on a server) to link a machine and report unified provider usage here.')}
+            {t('Download Hanzo Desktop (or run hanzo devices link on a server) to link a machine and report unified provider usage here.')}
           </Text>
         </YStack>
         <XStack gap="$2" flexWrap="wrap">

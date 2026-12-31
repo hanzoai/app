@@ -366,7 +366,7 @@ export function desktopLocal(): Local | null {
       if (ws) setActiveWorkspace(ws)
       else addLocalWorkspace(path)
     },
-    // The name `hanzo link` registers this computer under: the OS hostname, from the window's os plugin.
+    // The name `hanzo devices link` registers this computer under: the OS hostname, from the window's os plugin.
     host: async () => (await tauriInvoke<string | null>('plugin:os|hostname')) ?? '',
     // Stops the agent being fetched for the first run; the run's own call then answers `Setup was cancelled.` (@hanzo/build `failed`).
     cancel: async () => {

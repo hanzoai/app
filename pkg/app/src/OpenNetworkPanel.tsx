@@ -229,7 +229,7 @@ export function OpenNetworkPanel({
       return
     }
     if (!activeDeviceId.trim()) {
-      setBenchError(t('Link a machine first (`hanzo link`) so your benchmark is cryptographically bound to your device.'))
+      setBenchError(t('Link a machine first (`hanzo devices link`) so your benchmark is cryptographically bound to your device.'))
       return
     }
     setRunningBench(true)

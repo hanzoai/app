@@ -444,7 +444,7 @@ export function MachinesTab({
         {machines.length === 0 ? (
           <YStack p="$5" rounded="$4" borderWidth={1} borderColor="$edge" bg="$sunken" items="center" gap="$1">
             <Text fontSize="$2" color="$quiet">
-              {t('No linked machines registered in this org yet. Run `hanzo link` or start Hanzo Desktop (`hanzod`) to link GPU nodes.')}
+              {t('No linked machines registered in this org yet. Run `hanzo devices link` or start Hanzo Desktop (`hanzod`) to link GPU nodes.')}
             </Text>
           </YStack>
         ) : (

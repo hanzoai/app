@@ -29,7 +29,7 @@ describe('This computer for Dev (hanzo-inc/app issues 309 and 310)', () => {
     expect(desktopLocal()).toBeNull()
   })
 
-  it('names this computer by its OS hostname, as `hanzo link` registers it', async () => {
+  it('names this computer by its OS hostname, as `hanzo devices link` registers it', async () => {
     const invoke = vi.fn(async (cmd: string) => (cmd === 'plugin:os|hostname' ? 'daves-mbp.local' : null))
     desktop(invoke)
     await expect(desktopLocal()!.host!()).resolves.toBe('daves-mbp.local')
