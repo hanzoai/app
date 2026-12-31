@@ -4,27 +4,82 @@
   "description": "Hanzo's app SDK: @hanzo/app (the shell and the first-party apps) and @hanzo/mod (the contract every app is built on).",
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @hanzo/app-web dev",
-    "dev:build": "pnpm --filter @hanzo/app-web build",
-    "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck",
-    "test": "pnpm -r test",
-    "lint:design": "pnpm -r lint:design",
-    "probe:catalog": "node catalog/scripts/probe-catalog.ts --write",
+    "dev": "bun --filter @hanzo/app-web dev",
+    "dev:build": "bun --filter @hanzo/app-web build",
+    "build": "bun run --workspaces build",
+    "typecheck": "bun run --workspaces typecheck",
+    "test": "bun run --workspaces test",
+    "lint:design": "bun run --workspaces lint:design",
+    "probe:catalog": "bun catalog/scripts/probe-catalog.ts --write",
     "test:catalog": "vitest run --root catalog/scripts",
-    "measure:onboarding": "node measurement/onboarding/onboarding-measure.ts",
-    "test:measurement": "pnpm --filter @hanzo/app exec vitest run --root ../../measurement/onboarding"
+    "measure:onboarding": "bun measurement/onboarding/onboarding-measure.ts",
+    "test:measurement": "bun --filter @hanzo/app exec vitest run --root ../../measurement/onboarding"
   },
   "license": "Apache-2.0 OR MIT",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hanzoai/app.git"
   },
-  "packageManager": "pnpm@11.24.0",
+  "packageManager": "bun@1.3.9",
   "engines": {
     "node": ">=22.18"
   },
   "dependencies": {
     "ajv": "^8.20.0"
+  },
+  "workspaces": {
+    "packages": [
+      "pkg/*",
+      "web"
+    ],
+    "catalog": {
+      "@hanzo/ai": "0.7.0",
+      "@hanzo/appearance": "0.2.15",
+      "@hanzo/composer": "0.2.0",
+      "@hanzo/design": "0.5.45",
+      "@hanzo/event": "0.3.67",
+      "@hanzo/gui": "8.3.5",
+      "@hanzo/i18n": "0.5.5",
+      "@hanzo/iam": "0.21.35",
+      "@hanzo/logo": "1.0.26",
+      "@hanzo/personas": "1.3.3",
+      "@hanzo/products": "^0.3.0",
+      "@hanzo/ui": "8.35.1",
+      "@hanzo/usage": "0.1.18",
+      "@hanzo/studio": "0.2.5",
+      "@hanzo/tabs": "github:hanzo-inc/tabs#00a6c09de87ebf627a7210061d6ef27f4c4f4132",
+      "@hanzo/voice": "0.1.19",
+      "@hanzogui/config": "8.3.5",
+      "@hanzogui/core": "8.3.5",
+      "@hanzogui/lucide-icons-2": "8.3.5",
+      "@hanzogui/shell": "8.3.20",
+      "@hanzogui/web": "8.3.5",
+      "@types/node": "26.5.0",
+      "@types/react": "19.2.18",
+      "@types/react-dom": "19.2.7",
+      "happy-dom": "20.14.6",
+      "lucide-react": "1.42.0",
+      "marked": "18.0.12",
+      "react": "19.2.8",
+      "react-dom": "19.2.8",
+      "react-native-web": "0.21.2",
+      "simple-icons": "16.30.0",
+      "typescript": "7.0.2",
+      "vitest": "4.1.11"
+    }
+  },
+  "overrides": {
+    "@hanzo/font": "1.11.0",
+    "@hanzo/gui": "8.3.5",
+    "@hanzogui/animations-css": "8.3.5",
+    "@hanzogui/config": "8.3.5",
+    "@hanzogui/core": "8.3.5",
+    "@hanzogui/lucide-icons-2": "8.3.5",
+    "@hanzogui/next-theme": "8.3.5",
+    "@hanzogui/telemetry": "8.3.5",
+    "@hanzogui/toast": "8.3.5",
+    "@hanzogui/web": "8.3.5",
+    "@react-native/normalize-colors": "0.87.1",
+    "react-is": "19.2.8"
   }
 }
