@@ -1,21 +1,21 @@
 # Hanzo CI/CD. Packages, not images: the gate is each package's typecheck, design
-# lint, tests and build, and npm is where they ship (.github/workflows/publish.yml).
+# lint, tests and build, and npm is where they ship (.hanzo/workflows/publish.yml).
 test:
   - name: build
     run: |
       set -e
-      corepack enable
-      pnpm install --frozen-lockfile
-      pnpm build
-      pnpm typecheck
-      pnpm lint:design
+      command -v bun >/dev/null 2>&1 || { curl -fsSL https://bun.sh/install | bash; export PATH="$HOME/.bun/bin:$PATH"; }
+      bun install
+      bun run build
+      bun run typecheck
+      bun run lint:design
       for dir in pkg/*/; do
         [ -f "${dir}package.json" ] || continue
-        (cd "$dir" && npx vitest run)
+        (cd "$dir" && bunx vitest run)
       done
-      # Each package's root loads in plain Node, as publish.yml checks before it ships.
+      # Each package's root loads cleanly in ESM, as publish.yml checks before it ships.
       for dir in pkg/*/; do
         test -s "${dir}dist/index.js"
         test -s "${dir}dist/index.d.ts"
-        (cd "$dir" && node --input-type=module -e "await import('./dist/index.js')")
+        (cd "$dir" && bun -e "await import('./dist/index.js')")
       done

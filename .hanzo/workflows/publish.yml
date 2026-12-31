@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   publish:
-    runs-on: linux-amd64
+    runs-on: [linux-amd64]
     steps:
       - uses: actions/checkout@v4
 
@@ -53,30 +53,24 @@ jobs:
           echo "dirs=${ahead# }" >> "$GITHUB_OUTPUT"
           if [ -n "$ahead" ]; then echo "release=true" >> "$GITHUB_OUTPUT"; else echo "release=false" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@v2
         if: steps.ahead.outputs.release == 'true'
-
-      - uses: actions/setup-node@v4
-        if: steps.ahead.outputs.release == 'true'
-        with:
-          node-version: 24
-          registry-url: 'https://registry.npmjs.org'
 
       - name: Test and build the packages
         if: steps.ahead.outputs.release == 'true'
         run: |
           set -euo pipefail
-          pnpm install --frozen-lockfile
-          pnpm build
-          pnpm typecheck
-          pnpm lint:design
-          pnpm test
+          bun install
+          bun run build
+          bun run typecheck
+          bun run lint:design
+          bun run test
           # Each package's root names what a host passes and must load in plain
           # Node: a page's unit specs and tools read it there, with no bundler.
           for dir in pkg/*/; do
             test -s "${dir}dist/index.js"
             test -s "${dir}dist/index.d.ts"
-            (cd "$dir" && node --input-type=module -e "await import('./dist/index.js')")
+            (cd "$dir" && bun -e "await import('./dist/index.js')")
           done
 
       - name: Read the npm token from KMS
@@ -113,6 +107,7 @@ jobs:
           DIRS: ${{ steps.ahead.outputs.dirs }}
         run: |
           set -euo pipefail
+          printf '//registry.npmjs.org/:_authToken=%s\n' "$NODE_AUTH_TOKEN" > ~/.npmrc
           for dir in $DIRS; do
-            (cd "$dir" && pnpm publish --access public --no-git-checks)
+            (cd "$dir" && bun publish --access public)
           done

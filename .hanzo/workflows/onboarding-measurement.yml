@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   measure:
-    runs-on: linux-amd64
+    runs-on: [linux-amd64]
     if: ${{ vars.ONBOARDING_MEASUREMENT_ENABLED == 'true' }}
     steps:
       - uses: actions/checkout@v4
@@ -44,18 +44,15 @@ jobs:
             echo 'configured=true' >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         if: steps.config.outputs.configured == 'true'
-        with:
-          node-version: '24'
 
       - name: Install dependencies and Chromium
         if: steps.config.outputs.configured == 'true'
         run: |
           set -euo pipefail
-          corepack enable
-          pnpm install --frozen-lockfile
-          pnpm --filter @hanzo/machines exec playwright install --with-deps chromium
+          bun install
+          bunx playwright install --with-deps chromium
 
       - name: Run tonight's onboarding measurement
         if: steps.config.outputs.configured == 'true'
@@ -65,7 +62,7 @@ jobs:
           ONBOARDING_EMAIL_TEMPLATE: ${{ vars.ONBOARDING_EMAIL_TEMPLATE }}
           ONBOARDING_CLEANUP_URL: ${{ secrets.ONBOARDING_CLEANUP_URL }}
           ONBOARDING_CLEANUP_TOKEN: ${{ secrets.ONBOARDING_CLEANUP_TOKEN }}
-        run: node measurement/onboarding/onboarding-measure.ts
+        run: bun measurement/onboarding/onboarding-measure.ts
 
       - name: Post the summary to /v1/research
         if: steps.config.outputs.configured == 'true'
@@ -73,7 +70,7 @@ jobs:
           HANZO_RESEARCH_TOKEN: ${{ secrets.HANZO_RESEARCH_TOKEN }}
         run: |
           if [ -n "${HANZO_RESEARCH_TOKEN:-}" ]; then
-            node measurement/onboarding/onboarding-measure.ts --summary-only --post
+            bun measurement/onboarding/onboarding-measure.ts --summary-only --post
           else
             echo 'HANZO_RESEARCH_TOKEN not configured; summary kept in artifact/PR only'
           fi

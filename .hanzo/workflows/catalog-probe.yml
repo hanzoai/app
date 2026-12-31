@@ -25,16 +25,14 @@ concurrency:
 
 jobs:
   probe:
-    runs-on: linux-amd64
+    runs-on: [linux-amd64]
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
+      - uses: oven-sh/setup-bun@v2
 
       - name: Probe every app and regenerate the counts
-        run: node catalog/scripts/probe-catalog.ts --write
+        run: bun catalog/scripts/probe-catalog.ts --write
 
       - name: Open or update pull request with verification record
         env:
