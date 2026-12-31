@@ -65,16 +65,16 @@ describe('the apps in beta', () => {
 
   it('opens a granted app where it lives, over https or an in-app route, and names eSign clearly', () => {
     for (const b of BETAS) if (b.href) expect(b.href).toMatch(/^(https:\/\/|\/)/)
-    expect(BETAS.find((b) => b.id === 'sign')).toMatchObject({ name: 'eSign', href: 'https://esign.hanzo.ai' })
+    expect(BETAS.find((b) => b.id === 'sign')).toMatchObject({ name: 'eSign', href: '/esign' })
   })
 
-  it('points console modules (erp, company, search, models, cloud) to live console.hanzo.ai URLs and tasks to /board', () => {
+  it('points each app at the page it is served on', () => {
     const hrefOf = (id: string) => BETAS.find((b) => b.id === id)?.href
-    expect(hrefOf('erp')).toBe('https://console.hanzo.ai/erp')
-    expect(hrefOf('company')).toBe('https://console.hanzo.ai/company')
-    expect(hrefOf('search')).toBe('https://console.hanzo.ai/search')
-    expect(hrefOf('models')).toBe('https://console.hanzo.ai/models')
-    expect(hrefOf('cloud')).toBe('https://console.hanzo.ai')
+    expect(hrefOf('erp')).toBe('https://erp.hanzo.ai')
+    expect(hrefOf('company')).toBe('https://platform.hanzo.ai/company')
+    expect(hrefOf('search')).toBe('https://platform.hanzo.ai/search')
+    expect(hrefOf('models')).toBe('https://platform.hanzo.ai/models')
+    expect(hrefOf('cloud')).toBe('https://platform.hanzo.ai')
     expect(hrefOf('tasks')).toBe('/board')
   })
 })

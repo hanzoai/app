@@ -130,8 +130,8 @@ export function details(message: string, path: string): string {
 const INGEST_PATH_RE = /^\/v1\/event(?:\/|$)|^\/events(?:\/|$)/i
 const INGEST_QUERY_RE = /[?&]ingest_?key=/i
 const INGEST_ERROR_RE = /\/v1\/event(?:\/|\?|$|\b)|[?&]ingest_?key=|\/events\?ingest_?key=/i
-const PREF_PATH_RE = /^\/v1\/pref(?:\/|$)/i
-const TRANSIENT_PREF_HTTP_RE = /^(?:GET|PATCH)\s+\/v1\/pref(?:\/|\s)\s*answered\s+50[234]\b/i
+const PREF_PATH_RE = /^\/v1\/(?:pref|iam\/preferences)(?:\/|$)/i
+const TRANSIENT_PREF_HTTP_RE = /^(?:GET|PATCH|POST)\s+\/v1\/(?:pref|iam\/preferences)(?:\/|\s)\s*answered\s+50[234]\b/i
 const BILLING_TIER_PATH_RE = /^\/v1\/billing\/tier(?:\/|$)/i
 const TRANSIENT_BILLING_TIER_HTTP_RE = /^GET\s+\/v1\/billing\/tier(?:\/|\s)\s*answered\s+50[234]\b/i
 const PROVIDER_CATALOG_PATH_RE = /^\/v1\/(?:provider|connection)(?:\/|$)/i
@@ -140,7 +140,7 @@ const RESIZE_OBSERVER_NOISE_RE = /resizeobserver loop/i
 const ABORT_NOISE_RE = /signal is aborted|the user aborted a request/i
 const EXTENSION_FRAME_RE = /\b(?:chrome|moz|safari-web?)-extension:\/\//i
 
-/** True when a /v1/pref background sync hits a transient 502/503/504 (prefs stay persisted locally). */
+/** True when a /v1/pref or /v1/iam/preferences background sync hits a transient 502/503/504 (prefs stay persisted locally). */
 export function isTransientPrefSync(path: string, status: number): boolean {
   return PREF_PATH_RE.test(path) && (status === 502 || status === 503 || status === 504)
 }
@@ -253,10 +253,12 @@ export function listen(): void {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       const path = pathOf(url)
       const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase()
-      // Single quick retry on transient 502/503/504 for idempotent background catalog/tier GETs (e.g. plugin reload or SQL proxy fence).
-      const transientGet =
-        method === 'GET' && (isTransientBillingTier(path, res.status) || isTransientProviderCatalog(path, res.status))
-      if (transientGet && !init?.signal?.aborted) {
+      // Single quick retry on transient 502/503/504 for idempotent background calls: catalog/tier GETs, and the
+      // preferences merge, whose patch is the same patch twice (its body a string, so it can be sent again).
+      const repeatable =
+        (method === 'GET' && (isTransientBillingTier(path, res.status) || isTransientProviderCatalog(path, res.status))) ||
+        (isTransientPrefSync(path, res.status) && typeof input === 'string' && (init?.body == null || typeof init.body === 'string'))
+      if (repeatable && !init?.signal?.aborted) {
         await new Promise((r) => setTimeout(r, 400))
         if (!init?.signal?.aborted) {
           try {

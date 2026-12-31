@@ -143,7 +143,7 @@ const host = hostAt()
 const noop = () => {}
 /** Nothing pinned: the menu as it stands for someone who never pinned. */
 const pins: Pins = [[], noop, noop, noop]
-const PRIMARY = ['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
+const PRIMARY = ['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
 
 const column = (mode: Place['mode'], path = '', held: Pins = pins) => renderToStaticMarkup(createElement(Sidebar, { pins: held, host: hostAt(path), mode, thread: null, go: noop, onShut: noop, onBack: noop }))
 const drawerColumn = (mode: Place['mode'], path = '', held: Pins = pins) =>
@@ -229,10 +229,10 @@ describe('the folded rail', () => {
     expect(at(html, 'data-item="scheduled"')).toBeLessThan(at(html, 'data-item="customize"'))
     expect(at(html, 'data-item="ext-team"')).toBeGreaterThan(at(html, 'aria-label="More"'))
     // A beta the reader may open shows without Developer mode, as before; one they may not open does not.
-    expect(at(html, 'data-item="beta-finance"')).toBeGreaterThan(at(html, 'data-item="ext-team"'))
-    expect(html).not.toContain('data-item="beta-erp"')
+    expect(at(html, 'data-item="app-finance"')).toBeGreaterThan(at(html, 'aria-label="More"'))
+    expect(html).not.toContain('data-item="app-erp"')
     devState.on = true
-    expect(rail('chat')).toContain('data-item="beta-finance"')
+    expect(rail('chat')).toContain('data-item="app-finance"')
     for (const k of ['projects', 'templates', 'issues', 'machines', 'environments']) expect(html).not.toContain(`data-item="${k}"`)
     expect(html, 'nothing on the rail leaves for tabs.hanzo.ai').not.toContain(TABS)
     expect(TABS).toBe('https://tabs.hanzo.ai')
@@ -350,8 +350,8 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
       const html = drawerColumn('chat', '', held)
       return [...html.matchAll(/data-item="move-(up|down)"/g)].map((m) => m[1])
     }
-    // All ten primary apps are freely reorderable: first has down only, middle eight have up+down, last has up only.
-    const expected = ['down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up', 'down', 'up']
+    // Every primary app is freely reorderable: the first has down only, the last up only, the rest both.
+    const expected = PRIMARY.flatMap((_, i) => [...(i ? ['up'] : []), ...(i < PRIMARY.length - 1 ? ['down'] : [])])
     expect(moves(pins)).toEqual(expected)
     expect(moves([PRIMARY, noop, noop, noop])).toEqual(expected)
   })
@@ -381,7 +381,7 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
   test('mobile drawer More is one row under Recents that opens a menu: every other place in it, each pinnable, none listed inline', () => {
     const html = drawerColumn('chat')
     expect(html.match(/data-slot="place-more"/g)).toHaveLength(1)
-    for (const k of ['scheduled', 'customize', 'betas', 'ext-team', 'ext-bots', 'ext-market', 'beta-finance']) {
+    for (const k of ['scheduled', 'customize', 'betas', 'ext-team', 'ext-bots', 'ext-market', 'app-finance']) {
       expect(html, k).toContain(`data-item="${k}"`)
     }
     // One pin button per row, as the row's own control (no "Pin X to top" rows), named for the sidebar.
@@ -428,10 +428,10 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
 
   test('moreGroups: Workspace first, then Hanzo’s own group names in order, empty groups gone, every entry exactly once', () => {
     const entry = (id: string) => ({ id, slot: `rail-${id}`, label: id.toUpperCase(), href: `/${id}`, on: false, icon: null, onPress: () => {} })
-    const ids = ['scheduled', 'app-crm', 'beta-finance', 'ext-team', 'ext-bots', 'ext-market', 'beta-kms', 'betas', 'app-analytics']
+    const ids = ['scheduled', 'app-crm', 'app-finance', 'ext-team', 'ext-bots', 'ext-market', 'beta-kms', 'betas', 'app-analytics']
     const groups = moreGroups(ids.map(entry), (k) => k)
     expect(groups.map((g) => g.label)).toEqual(['Workspace', 'Business', 'Data', 'Agents', 'Security'])
-    expect(groups.map((g) => g.items.map((i) => i.id))).toEqual([['scheduled', 'betas'], ['app-crm', 'beta-finance', 'ext-team', 'ext-market'], ['app-analytics'], ['ext-bots'], ['beta-kms']])
+    expect(groups.map((g) => g.items.map((i) => i.id))).toEqual([['scheduled', 'betas'], ['app-crm', 'app-finance', 'ext-team', 'ext-market'], ['app-analytics'], ['ext-bots'], ['beta-kms']])
     expect(groups.flatMap((g) => g.items.map((i) => i.id)).sort()).toEqual([...ids].sort())
   })
 

@@ -332,12 +332,16 @@ describe('send to central collector', () => {
     const { isTransientPrefSync, catches: freshCatches } = await import('./fault')
     expect(isTransientPrefSync('/v1/pref', 503)).toBe(true)
     expect(isTransientPrefSync('/v1/pref', 502)).toBe(true)
+    expect(isTransientPrefSync('/v1/iam/preferences', 503)).toBe(true)
+    expect(isTransientPrefSync('/v1/iam/preferences', 401)).toBe(false)
     expect(isTransientPrefSync('/v1/pref', 504)).toBe(true)
     expect(isTransientPrefSync('/v1/pref', 500)).toBe(false)
     expect(isTransientPrefSync('/v1/chat/completions', 503)).toBe(false)
 
     expect(freshCatches('http', 'PATCH /v1/pref answered 503', '/chat')).toBeNull()
     expect(freshCatches('http', 'GET /v1/pref answered 502', '/chat')).toBeNull()
+    expect(freshCatches('http', 'POST /v1/iam/preferences answered 503', '/chat')).toBeNull()
+    expect(freshCatches('http', 'POST /v1/iam/preferences answered 500', '/chat')).not.toBeNull()
     expect(freshCatches('http', 'PATCH /v1/pref answered 504', '/chat')).toBeNull()
   })
 
