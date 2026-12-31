@@ -1,6 +1,6 @@
 /**
  * The apps that draw inside the Hanzo app: one table, derived from the apps in
- * beta (lib/betas) that name an `embed`, so an app is listed once.
+ * beta (lib/betas) that name a host, so an app is listed once.
  *
  * Each stays a standalone app on a host of its own and deploys on its own. The
  * pane at /apps/<id> frames that live host (`frame`), so a deploy of the
@@ -13,7 +13,7 @@
  */
 
 import { ChartColumn, ContactRound, Newspaper, ShoppingCart, Sparkles, Telescope, type LucideIcon } from 'lucide-react'
-import { BETAS, key, type Embed } from './betas'
+import { BETAS } from './betas'
 
 export interface Hosted {
   /** The app's id: `beta.<id>` is its switch, and /apps/<id> its address. */
@@ -24,10 +24,6 @@ export interface Hosted {
   /** Where it opens on its own: the host and the page it starts on. */
   href: string
   icon: LucideIcon
-  /** The principal switch, `beta.<id>`. */
-  flag: string
-  /** How it is drawn: a frame of its live host today; a row may name a module instead. */
-  embed: Embed
 }
 
 const ICON: Record<string, LucideIcon> = {
@@ -40,7 +36,7 @@ const ICON: Record<string, LucideIcon> = {
 
 /** The apps that draw inside the app, in the order the list holds them. */
 export const HOSTED_APPS: readonly Hosted[] = BETAS.flatMap((b) =>
-  b.embed !== undefined && b.href ? [{ id: b.id, name: b.name, host: new URL(b.href).host, href: b.href, icon: ICON[b.id] ?? Sparkles, flag: key(b.id), embed: b.embed }] : [],
+  b.href?.startsWith('https://') ? [{ id: b.id, name: b.name, host: new URL(b.href).host, href: b.href, icon: ICON[b.id] ?? Sparkles }] : [],
 )
 
 /** One hosted app by id. */

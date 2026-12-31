@@ -39,7 +39,6 @@ import {
   GitBranch,
   Globe,
   GraduationCap,
-  Home,
   Inbox,
   KeyRound,
   Landmark,
@@ -90,7 +89,6 @@ import {
 import { MoreMenu } from './MoreMenu'
 import { BetasDialog, useBetas } from './Betas'
 import { BETAS } from './lib/betas'
-import { HOSTED_APPS } from './lib/hosted'
 import { Account } from './Account'
 import { RailUsageButton } from './Usage'
 import { useDevMode } from './lib/dev-mode'
@@ -100,7 +98,7 @@ export { orgNavKey, readOrgNavDefaults, resolveNavSeed, saveOrgNavDefaults, useO
 import { HEAD, MARK, TOP_INSET, TOUCH_HEAD } from './ground'
 import { railKeys } from './keys'
 import { out } from './help'
-import { ACTIVITY, apex, app, BRIEFING, CYBER, design, flow, HOME, hosted, INBOX, LEARN, learn, MEMORY, SCHEDULE, SCIENCE, studio, talk, TERMINALS, WALLET, WORKSPACE, type Place } from './lib/host'
+import { ACTIVITY, apex, app, BRIEFING, CYBER, design, flow, hosted, INBOX, opened, LEARN, learn, MEMORY, SCHEDULE, SCIENCE, studio, talk, TERMINALS, WALLET, WORKSPACE, type Place } from './lib/host'
 import { site } from './where'
 
 export { MARK }
@@ -160,6 +158,9 @@ const BETA_ICONS: Record<string, ComponentType<{ size?: number; 'aria-hidden'?: 
   zen7: Sparkles,
 }
 
+/** The apps in beta the menu already holds as places of their own. */
+const PLACED = new Set(['flow', 'studio', 'science', 'memory', 'cyber', 'approvals'])
+
 function betaIcon(id: string): ReactNode {
   if (hasAppIcon(id)) return <AppIcon id={id} size={17} decorative />
   const Icon = BETA_ICONS[id] ?? Sparkles
@@ -174,8 +175,8 @@ export const NAV_PINNED_KEY = 'hanzo.nav.pinned'
 /** Where the reader's pins are kept, on the account (`usePref`), so they follow them to every device: only what they pinned, in their order. */
 export const NAV_PINS_KEY = 'hanzo.nav.pins'
 
-/** The menu as it stands when nothing is pinned, in its order: Home and Inbox lead per hanzo-inc/app issue 650. */
-export const DEFAULT_NAV: readonly string[] = ['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
+/** The menu as it stands when nothing is pinned, in its order. */
+export const DEFAULT_NAV: readonly string[] = ['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library']
 /** The old name of `DEFAULT_NAV`, for importers that still read it. */
 export const DEFAULT_PINNED_NAV = DEFAULT_NAV
 
@@ -187,7 +188,7 @@ export function cleanPinnedNav(list: readonly unknown[]): string[] {
     ...new Set(
       list
         .filter((id): id is string => typeof id === 'string' && id.length > 0)
-        .map((id) => (id === 'research' ? 'science' : id)),
+        .map((id) => (id === 'research' ? 'science' : id.replace(/^beta-/, 'app-'))),
     ),
   ]
 }
@@ -327,7 +328,6 @@ export function useNavEntries({
   mode,
   at,
   inside = null,
-  onHome,
   onInbox,
   onChat,
   onDev,
@@ -344,7 +344,6 @@ export function useNavEntries({
   at: string | null
   inside?: string | null
   pins: Pins
-  onHome?: () => void
   onInbox?: () => void
   onChat: () => void
   onDev: () => void
@@ -358,33 +357,21 @@ export function useNavEntries({
   const { t } = useI18n()
   const [devMode] = useDevMode()
   const [pinnedIds, togglePin] = pins
-  const { open: opened } = useBetas()
+  const { open } = useBetas()
 
   const anon = host.person === null
   const here = mode === 'dev' ? raised(at) : null
   const to = (p: string) => () => go(app(p))
   const team = mode !== 'design' && mode !== 'studio'
-  const rawGranted = BETAS.filter((b) => b.href && b.embed === undefined && b.id !== 'flow' && b.id !== 'studio' && b.id !== 'science' && b.id !== 'memory' && b.id !== 'cyber' && b.id !== 'approvals' && opened(b.id))
-  const cyberEnabled = !anon && opened('cyber')
-  const rawApps = HOSTED_APPS.filter((a) => opened(a.id))
+  // Every app in beta this reader may open, once: one on a host of its own is drawn inside the app, like any other.
+  const apps = anon ? [] : BETAS.filter((b) => b.href && !PLACED.has(b.id) && open(b.id))
+  const cyberEnabled = !anon && open('cyber')
   const reach = (address: string) => (address.startsWith('/') ? go(address) : out(address))
   const pinnedSet = new Set(pinnedIds)
-  // Everything Hanzo showed before stays reachable without Developer mode (unpinned ones sit in More).
-  const apps = rawApps
-  const granted = rawGranted
   const localTeamHref = typeof window !== 'undefined' && !apex(window.location.hostname) ? '/home' : WORKSPACE
   const localBotsHref = typeof window !== 'undefined' && !apex(window.location.hostname) ? '/bots' : 'https://hanzo.bot'
 
   const allEntries: NavEntry[] = [
-    {
-      id: 'home',
-      slot: 'rail-home',
-      label: t('Home'),
-      href: HOME,
-      on: mode === 'home',
-      icon: <Home size={17} aria-hidden />,
-      onPress: () => (onHome ? onHome() : go(HOME)),
-    },
     ...(anon
       ? []
       : [
@@ -571,17 +558,21 @@ export function useNavEntries({
                 } satisfies NavEntry,
               ]
             : []),
-          ...apps.map(
-            (a): NavEntry => ({
-              id: `app-${a.id}`,
-              slot: `rail-app-${a.id}`,
-              label: a.name,
-              href: hosted(a.id),
-              on: inside === a.id,
-              icon: <a.icon size={17} aria-hidden />,
-              onPress: () => go(hosted(a.id)),
-            }),
-          ),
+          ...apps.map((b): NavEntry => {
+            const to = opened(b) as string
+            return {
+              id: `app-${b.id}`,
+              slot: `rail-app-${b.id}`,
+              label: b.name,
+              href: to,
+              on:
+                to === hosted(b.id)
+                  ? inside === b.id
+                  : (b.id === 'dataroom' && mode === 'dataroom') || (b.id === 'sign' && mode === 'esign') || (b.id === 'captable' && mode === 'captable'),
+              icon: betaIcon(b.id),
+              onPress: () => go(to),
+            }
+          }),
         ]),
   ]
 
@@ -618,21 +609,6 @@ export function useNavEntries({
             icon: <Compass size={17} aria-hidden />,
             onPress: () => out('https://hanzo.market'),
           },
-          ...granted.map(
-            (b): NavEntry => ({
-              id: `beta-${b.id}`,
-              slot: `rail-beta-${b.id}`,
-              label: b.name,
-              href: b.href as string,
-              external: !(b.href as string).startsWith('/'),
-              on:
-                (b.id === 'dataroom' && mode === 'dataroom') ||
-                (b.id === 'sign' && mode === 'esign') ||
-                (b.id === 'captable' && mode === 'captable'),
-              icon: betaIcon(b.id),
-              onPress: () => reach(b.href as string),
-            }),
-          ),
         ]
       : []
 
@@ -671,7 +647,6 @@ export function useNavEntries({
     team,
     here,
     apps,
-    granted,
     pinnedIds,
     pinnedSet,
     togglePin,
@@ -770,7 +745,6 @@ export function Rail({
   onOpen,
   compact = false,
   inside = null,
-  onHome,
   onInbox,
   onChat,
   onDev,
@@ -800,8 +774,7 @@ export function Rail({
   compact?: boolean
   /** The hosted app (lib/hosted) the reader is in, if any. */
   inside?: string | null
-  /** To Home, Inbox, Chat, Dev, Design, Studio and Flow, each where the reader left it. */
-  onHome?: () => void
+  /** To Inbox, Chat, Dev, Design, Studio and Flow, each where the reader left it. */
   onInbox?: () => void
   onChat: () => void
   onDev: () => void
@@ -827,7 +800,6 @@ export function Rail({
     mode,
     at,
     inside,
-    onHome,
     onInbox,
     onChat,
     onDev,

@@ -27,7 +27,6 @@
 
 import { phrase } from '@hanzo/i18n'
 import { CHANGED } from './optin'
-import { home, named, orgs, superAdmin } from './session'
 
 export {
   BETA_APP_IDS,
@@ -83,14 +82,6 @@ export const HEADING: Record<Group, string> = {
   Models: phrase('Models'),
 }
 
-/**
- * How an app draws inside the Hanzo app, at /apps/<id>: its own live host in a
- * frame (`href`, with `?embed=1`), so a deploy of the standalone app reaches
- * hanzo.ai with no release here. A row may later name a module the app exports
- * instead (`mount`); nothing reads it yet.
- */
-export type Embed = 'frame' | { mount: string }
-
 export interface Beta {
   /** Stable, lowercase, one word: the switch is `beta.<id>`. */
   id: string
@@ -98,10 +89,13 @@ export interface Beta {
   /** What it is, in one line: authored English, drawn through `t`. */
   line: string
   group: Group
-  /** Where it opens once granted; absent while it is not built as an app. */
+  /**
+   * Where it opens once granted; absent while it is not built as an app. A path is a place of the
+   * app's own; a host is drawn inside the app at /apps/<id> (lib/hosted), never in its place.
+   */
   href?: string
-  /** Drawn inside the app as well, once granted (lib/hosted). */
-  embed?: Embed
+  /** In alpha: open to a SuperAdmin and to whom the one switch `alpha` is on for, and to no one else. */
+  alpha?: true
   /** HIP specification identifier when part of the HIP-1418 99-app catalog. */
   hip?: string
   /** Canonical hanzo.ai product page URL. */
@@ -110,15 +104,13 @@ export interface Beta {
 
 /** The developer platform, where a module in beta opens at its own address for anyone who has it. */
 const PLATFORM = 'https://platform.hanzo.ai'
-/** The Next.js App Router console, where live cloud/ERP/company/search/models modules run. */
-const CONSOLE = 'https://console.hanzo.ai'
 const SITE = 'https://hanzo.ai'
 
 export const BETAS: readonly Beta[] = [
   // Intelligence (HIP-1418)
   { id: 'agents', name: 'Agents', line: phrase('Multi-agent orchestration studio with tools, memory, and delegation'), group: 'Intelligence', hip: 'HIP-1210', siteUrl: `${SITE}/agents` },
-  { id: 'models', name: 'Models', line: phrase('Model playground, benchmarks, fine-tuning, and routing across 400+ models'), group: 'Intelligence', href: `${CONSOLE}/models`, hip: 'HIP-1422', siteUrl: `${SITE}/models` },
-  { id: 'memory', name: 'Memory', line: phrase('Persistent personal and organizational memory graph shared across all Hanzo apps'), group: 'Intelligence', hip: 'HIP-0526', siteUrl: `${SITE}/memory` },
+  { id: 'models', name: 'Models', line: phrase('Model playground, benchmarks, fine-tuning, and routing across 400+ models'), group: 'Intelligence', href: `${PLATFORM}/models`, hip: 'HIP-1422', siteUrl: `${SITE}/models` },
+  { id: 'memory', name: 'Memory', line: phrase('Persistent personal and organizational memory graph shared across all Hanzo apps'), group: 'Intelligence', href: '/memory', alpha: true, hip: 'HIP-0526', siteUrl: `${SITE}/memory` },
   { id: 'knowledge', name: 'Knowledge', line: phrase('Citation-backed knowledge base, wiki, and RAG corpus workspace'), group: 'Intelligence', hip: 'HIP-1260', siteUrl: `${SITE}/knowledge` },
   { id: 'voice', name: 'Voice', line: phrase('Real-time duplex voice assistant, speech synthesis, and live conversation'), group: 'Intelligence', hip: 'HIP-1420', siteUrl: `${SITE}/voice` },
   { id: 'translate', name: 'Translate', line: phrase('Document, live speech, and application translation across 100+ languages'), group: 'Intelligence', hip: 'HIP-0516', siteUrl: `${SITE}/translate` },
@@ -131,7 +123,7 @@ export const BETAS: readonly Beta[] = [
   { id: 'notes', name: 'Notes', line: phrase('Local-first personal and team notes with bidirectional links and Markdown'), group: 'Office', hip: 'HIP-1425', siteUrl: `${SITE}/notes` },
   { id: 'whiteboard', name: 'Whiteboard', line: phrase('Infinite collaborative canvas for diagrams, mind maps, and workshops'), group: 'Office', hip: 'HIP-1426', siteUrl: `${SITE}/whiteboard` },
   { id: 'forms', name: 'Forms', line: phrase('Surveys, intake forms, quizzes, and structured data collection'), group: 'Office', hip: 'HIP-1427', siteUrl: `${SITE}/forms` },
-  { id: 'publish', name: 'Publish', line: phrase('Desktop publishing and page layout for books, magazines, and brochures'), group: 'Office', hip: 'HIP-1428', siteUrl: `${SITE}/publish` },
+  { id: 'publish', name: 'Publish', line: phrase('Desktop publishing and page layout for books, magazines, and brochures'), group: 'Office', href: 'https://cms.hanzo.ai/admin', alpha: true, hip: 'HIP-1428', siteUrl: `${SITE}/publish` },
   { id: 'reader', name: 'Reader', line: phrase('Distraction-free reader for articles, RSS feeds, newsletters, and papers'), group: 'Office', hip: 'HIP-1429', siteUrl: `${SITE}/reader` },
 
   // Personal (HIP-1418)
@@ -140,7 +132,7 @@ export const BETAS: readonly Beta[] = [
   { id: 'contacts', name: 'Contacts', line: phrase('Unified address book with relationship context synced across personal and business'), group: 'Personal', href: '/contacts', hip: 'HIP-1432', siteUrl: `${SITE}/contacts` },
   { id: 'drive', name: 'Drive', line: phrase('Encrypted cloud file storage, sync, and team sharing across all devices'), group: 'Personal', href: '/drive', hip: 'HIP-1337', siteUrl: `${SITE}/drive` },
   { id: 'browser', name: 'Browser', line: phrase('Agent-native web browser with built-in AI assistant and privacy controls'), group: 'Personal', hip: 'HIP-1417', siteUrl: `${SITE}/browser` },
-  { id: 'passwords', name: 'Passwords', line: phrase('End-to-end encrypted password, passkey, and personal secret vault'), group: 'Personal', hip: 'HIP-1433', siteUrl: `${SITE}/passwords` },
+  { id: 'passwords', name: 'Passwords', line: phrase('End-to-end encrypted password, passkey, and personal secret vault'), group: 'Personal', href: 'https://kms.hanzo.ai', alpha: true, hip: 'HIP-1433', siteUrl: `${SITE}/passwords` },
   { id: 'journal', name: 'Journal', line: phrase('Private daily journal, reflection, and habit tracker stored locally'), group: 'Personal', hip: 'HIP-1434', siteUrl: `${SITE}/journal` },
   { id: 'budget', name: 'Budget', line: phrase('Personal budgeting, spending insights, and net-worth tracker'), group: 'Personal', hip: 'HIP-1435', siteUrl: `${SITE}/budget` },
 
@@ -165,33 +157,33 @@ export const BETAS: readonly Beta[] = [
   { id: 'transcribe', name: 'Transcribe', line: phrase('Fast audio/video transcription, diarization, subtitles, and dubbing'), group: 'Film & Music', hip: 'HIP-1445', siteUrl: `${SITE}/transcribe` },
 
   // Business (existing + HIP-1418 Sales, Commerce, Ops & Finance)
-  { id: 'crm', name: 'CRM', line: phrase('Companies, contacts and deals, per org'), group: 'Business', href: 'https://crm.hanzo.ai/', embed: 'frame', hip: 'HIP-1120', siteUrl: `${SITE}/crm` },
-  { id: 'erp', name: 'ERP', line: phrase('Items, sales, purchasing, accounting and HR'), group: 'Business', href: `${CONSOLE}/erp`, hip: 'HIP-1506', siteUrl: `${SITE}/erp` },
-  { id: 'commerce', name: 'Commerce', line: phrase('Catalog, cart, checkout and orders'), group: 'Business', href: 'https://commerce-admin.hanzo.ai/admin/', embed: 'frame', hip: 'HIP-1220', siteUrl: `${SITE}/commerce` },
+  { id: 'crm', name: 'CRM', line: phrase('Companies, contacts and deals, per org'), group: 'Business', href: 'https://crm.hanzo.ai/', hip: 'HIP-1120', siteUrl: `${SITE}/crm` },
+  { id: 'erp', name: 'ERP', line: phrase('Items, sales, purchasing, accounting and HR'), group: 'Business', href: 'https://erp.hanzo.ai', hip: 'HIP-1506', siteUrl: `${SITE}/erp` },
+  { id: 'commerce', name: 'Commerce', line: phrase('Catalog, cart, checkout and orders'), group: 'Business', href: 'https://commerce-admin.hanzo.ai/admin/', hip: 'HIP-1220', siteUrl: `${SITE}/commerce` },
   { id: 'pos', name: 'POS', line: phrase('Point-of-sale checkout, receipts, and inventory sync for physical retail'), group: 'Business', hip: 'HIP-1454', siteUrl: `${SITE}/pos` },
   { id: 'books', name: 'Books', line: phrase('Chart of accounts, ledger and bank reconciliation'), group: 'Business' },
   { id: 'accounting', name: 'Accounting', line: phrase('Double-entry bookkeeping, general ledger, invoicing, and tax reports'), group: 'Business', hip: 'HIP-1001', siteUrl: `${SITE}/accounting` },
-  { id: 'finance', name: 'Finance', line: phrase('One ledger for your money operations'), group: 'Business', href: 'https://finance.hanzo.ai', hip: 'HIP-1461', siteUrl: `${SITE}/finance` },
+  { id: 'finance', name: 'Finance', line: phrase('One ledger for your money operations'), group: 'Business', href: `${PLATFORM}/finance`, hip: 'HIP-1461', siteUrl: `${SITE}/finance` },
   { id: 'billing', name: 'Billing', line: phrase('Subscription, metered usage, and invoice billing for your customers'), group: 'Business', href: '/billing', hip: 'HIP-1462', siteUrl: `${SITE}/billing` },
   { id: 'payments', name: 'Payments', line: phrase('Payment acceptance, payouts, and reconciliation across fiat and crypto'), group: 'Business', hip: 'HIP-0018', siteUrl: `${SITE}/payments` },
   { id: 'treasury', name: 'Treasury & Ledger', line: phrase('Reserves, payouts and a double-entry journal'), group: 'Business', hip: 'HIP-1221', siteUrl: `${SITE}/treasury` },
   { id: 'supply', name: 'Supply', line: phrase('Inventory, warehouses, fulfillment, and supplier management'), group: 'Business', hip: 'HIP-1464', siteUrl: `${SITE}/supply` },
-  { id: 'dataroom', name: 'Data Room', line: phrase('Share documents and see who opened them'), group: 'Business', href: 'https://dataroom.hanzo.ai' },
-  { id: 'sign', name: 'eSign', line: phrase('Send a PDF, get it signed, keep the record'), group: 'Business', href: 'https://esign.hanzo.ai', hip: 'HIP-1125', siteUrl: `${SITE}/sign` },
-  { id: 'company', name: 'Company', line: phrase('Formation, documents and filings'), group: 'Business', href: `${CONSOLE}/company`, hip: 'HIP-1497', siteUrl: `${SITE}/company` },
+  { id: 'dataroom', name: 'Data Room', line: phrase('Share documents and see who opened them'), group: 'Business', href: '/dataroom' },
+  { id: 'sign', name: 'eSign', line: phrase('Send a PDF, get it signed, keep the record'), group: 'Business', href: '/esign', hip: 'HIP-1125', siteUrl: `${SITE}/sign` },
+  { id: 'company', name: 'Company', line: phrase('Formation, documents and filings'), group: 'Business', href: `${PLATFORM}/company`, hip: 'HIP-1497', siteUrl: `${SITE}/company` },
   { id: 'projects', name: 'Projects', line: phrase('Issue tracking, sprints, roadmaps, and milestone delivery'), group: 'Business', hip: 'HIP-1457', siteUrl: `${SITE}/projects` },
   { id: 'hr', name: 'HR', line: phrase('People directory, onboarding, time off, and payroll coordination'), group: 'Business', hip: 'HIP-1458', siteUrl: `${SITE}/hr` },
   { id: 'recruit', name: 'Recruit', line: phrase('Applicant tracking, candidate pipelines, and interview scorecards'), group: 'Business', hip: 'HIP-1459', siteUrl: `${SITE}/recruit` },
   { id: 'legal', name: 'Legal', line: phrase('Contract templates, redlining, compliance tracking, and legal review'), group: 'Business', hip: 'HIP-1135', siteUrl: `${SITE}/legal` },
-  { id: 'captable', name: 'CapTable', line: phrase('Equity management, SAFEs, option pools, and 409A tracking'), group: 'Business', hip: 'HIP-1111', siteUrl: `${SITE}/captable` },
+  { id: 'captable', name: 'CapTable', line: phrase('Equity management, SAFEs, option pools, and 409A tracking'), group: 'Business', href: '/captable', alpha: true, hip: 'HIP-1111', siteUrl: `${SITE}/captable` },
   { id: 'fundraise', name: 'Fundraise', line: phrase('Investor CRM, secure data rooms, deck analytics, and round closing'), group: 'Business', hip: 'HIP-1460', siteUrl: `${SITE}/fundraise` },
-  { id: 'cms', name: 'CMS', line: phrase('Pages, posts, media and navigation'), group: 'Business', href: 'https://cms.hanzo.ai/admin', embed: 'frame' },
+  { id: 'cms', name: 'CMS', line: phrase('Pages, posts, media and navigation'), group: 'Business', href: 'https://cms.hanzo.ai/admin' },
   { id: 'helpdesk', name: 'Help Center', line: phrase('Tickets, teams and SLAs'), group: 'Business', href: 'https://hanzo.help' },
   { id: 'support', name: 'Support', line: phrase('Omnichannel helpdesk, ticketing, live chat, and AI resolution'), group: 'Business', hip: 'HIP-1131', siteUrl: `${SITE}/support` },
   { id: 'booking', name: 'Booking', line: phrase('Appointment scheduling, reservations, and resource booking'), group: 'Business', hip: 'HIP-1455', siteUrl: `${SITE}/booking` },
-  { id: 'sales', name: 'Sales', line: phrase('Quotes, proposals, CPQ, deal rooms, and revenue forecasting'), group: 'Business', hip: 'HIP-1456', siteUrl: `${SITE}/sales` },
+  { id: 'sales', name: 'Sales', line: phrase('Quotes, proposals, CPQ, deal rooms, and revenue forecasting'), group: 'Business', href: 'https://crm.hanzo.ai/crm/sales', alpha: true, hip: 'HIP-1456', siteUrl: `${SITE}/sales` },
   { id: 'marketing', name: 'Marketing', line: phrase('Campaigns, audiences and email sequences'), group: 'Business', href: 'https://marketing.hanzo.ai', hip: 'HIP-1136', siteUrl: `${SITE}/marketing` },
-  { id: 'campaigns', name: 'Campaigns', line: phrase('Email, SMS, and drip marketing campaigns with attribution'), group: 'Business', hip: 'HIP-1110', siteUrl: `${SITE}/campaigns` },
+  { id: 'campaigns', name: 'Campaigns', line: phrase('Email, SMS, and drip marketing campaigns with attribution'), group: 'Business', href: 'https://ads.hanzo.ai', alpha: true, hip: 'HIP-1110', siteUrl: `${SITE}/campaigns` },
   { id: 'ads', name: 'Ads', line: phrase('Paid campaigns, launched and paused in one place'), group: 'Business', href: 'https://ads.hanzo.ai' },
   { id: 'social', name: 'Social', line: phrase('Schedule posts across your social accounts'), group: 'Business', href: 'https://social.hanzo.ai', hip: 'HIP-1153', siteUrl: `${SITE}/social` },
   { id: 'tel', name: 'Telecom', line: phrase('Phone numbers, calls and messages'), group: 'Business', href: `${PLATFORM}/tel` },
@@ -200,10 +192,10 @@ export const BETAS: readonly Beta[] = [
 
   // Data (existing + HIP-1418)
   { id: 'base', name: 'Base', line: phrase('Data, users, files and live updates per org'), group: 'Data', href: 'https://base.hanzo.ai' },
-  { id: 'analytics', name: 'Analytics', line: phrase('Privacy-first product analytics'), group: 'Data', href: 'https://analytics.hanzo.ai', embed: 'frame' },
-  { id: 'insights', name: 'Insights', line: phrase('Funnels, session replay, flags and experiments'), group: 'Data', href: 'https://insights.hanzo.ai', embed: 'frame', hip: 'HIP-1405', siteUrl: `${SITE}/insights` },
+  { id: 'analytics', name: 'Analytics', line: phrase('Privacy-first product analytics'), group: 'Data', href: 'https://analytics.hanzo.ai' },
+  { id: 'insights', name: 'Insights', line: phrase('Funnels, session replay, flags and experiments'), group: 'Data', href: 'https://insights.hanzo.ai', hip: 'HIP-1405', siteUrl: `${SITE}/insights` },
   { id: 'data', name: 'Data', line: phrase('Data warehouse, ETL pipelines, SQL workspace, and semantic metrics'), group: 'Data', hip: 'HIP-1465', siteUrl: `${SITE}/data` },
-  { id: 'search', name: 'Search', line: phrase('Keyword and meaning in one query'), group: 'Data', href: `${CONSOLE}/search`, hip: 'HIP-1424', siteUrl: `${SITE}/search` },
+  { id: 'search', name: 'Search', line: phrase('Keyword and meaning in one query'), group: 'Data', href: `${PLATFORM}/search`, hip: 'HIP-1424', siteUrl: `${SITE}/search` },
   { id: 'world', name: 'World', line: phrase('A live map of every model and AI workload'), group: 'Data', href: 'https://world.hanzo.ai' },
   { id: 'crawl', name: 'Crawl', line: phrase('Turn a website into clean Markdown'), group: 'Data', href: `${PLATFORM}/crawl` },
   { id: 'notebook', name: 'Notebook', line: phrase('Shared live Python, R and SQL notebooks connected to Hanzo Science agents'), group: 'Data', href: '/science?view=notebook', hip: 'HIP-1450', siteUrl: `${SITE}/notebook` },
@@ -213,27 +205,27 @@ export const BETAS: readonly Beta[] = [
   { id: 'science', name: 'Science', line: phrase('Research, discovery, experimentation and autonomous evolution'), group: 'Agents', href: '/science', hip: 'HIP-1403', siteUrl: `${SITE}/science` },
   { id: 'operative', name: 'Operative', line: phrase('A desktop in a container, driven by a model'), group: 'Agents' },
   { id: 'tasks', name: 'Tasks', line: phrase('Durable execution for long-running work'), group: 'Agents', href: '/board', hip: 'HIP-1160', siteUrl: `${SITE}/tasks` },
-  { id: 'auto', name: 'Auto', line: phrase('Event-driven automation rules connecting apps, webhooks, and schedules'), group: 'Agents', hip: 'HIP-1063', siteUrl: `${SITE}/auto` },
+  { id: 'auto', name: 'Auto', line: phrase('Event-driven automation rules connecting apps, webhooks, and schedules'), group: 'Agents', href: `${PLATFORM}/automations`, alpha: true, hip: 'HIP-1063', siteUrl: `${SITE}/auto` },
   { id: 'jobs', name: 'Jobs', line: phrase('Durable background job queues, cron schedules, and retry workflows'), group: 'Agents', hip: 'HIP-1062', siteUrl: `${SITE}/jobs` },
   { id: 'integrations', name: 'Integrations', line: phrase('Unified connector directory for OAuth, MCP servers, and third-party APIs'), group: 'Agents', hip: 'HIP-1250', siteUrl: `${SITE}/integrations` },
-  { id: 'mods', name: 'Mods', line: phrase('User-programmable app extensions, scripts, and safe UI modifications'), group: 'Agents', hip: 'HIP-0528', siteUrl: `${SITE}/mods` },
+  { id: 'mods', name: 'Mods', line: phrase('User-programmable app extensions, scripts, and safe UI modifications'), group: 'Agents', href: 'https://hanzo.market', alpha: true, hip: 'HIP-0528', siteUrl: `${SITE}/mods` },
   { id: 'builder', name: 'Builder', line: phrase('Visual internal tool and micro-app builder backed by Hanzo data'), group: 'Agents', hip: 'HIP-1451', siteUrl: `${SITE}/builder` },
-  { id: 'monitor', name: 'Monitor', line: phrase('Uptime checks, logs, traces, metrics, and alert routing'), group: 'Agents', hip: 'HIP-1240', siteUrl: `${SITE}/monitor` },
+  { id: 'monitor', name: 'Monitor', line: phrase('Uptime checks, logs, traces, metrics, and alert routing'), group: 'Agents', href: 'https://status.hanzo.ai', alpha: true, hip: 'HIP-1240', siteUrl: `${SITE}/monitor` },
   { id: 'approvals', name: 'Approvals', line: phrase('Human-in-the-loop review queues for agent actions, spend, and releases'), group: 'Agents', href: '/approvals', hip: 'HIP-1452', siteUrl: `${SITE}/approvals` },
   { id: 'scheduler', name: 'Scheduler', line: phrase('Autonomous recurring agent schedules and timed workflows'), group: 'Agents', hip: 'HIP-1453', siteUrl: `${SITE}/scheduler` },
 
   // Build & run (existing + HIP-1418 Development)
-  { id: 'editor', name: 'Editor', line: phrase('Fast native code editor with LSP, AI inline edits, and multi-file diffs'), group: 'Build & run', hip: 'HIP-1446', siteUrl: `${SITE}/editor` },
-  { id: 'git', name: 'Git', line: phrase('Git hosting, pull requests, code review, issues, and CI pipelines'), group: 'Build & run', hip: 'HIP-1232', siteUrl: `${SITE}/git` },
-  { id: 'api', name: 'API', line: phrase('HTTP, GraphQL, gRPC, and MCP client, mock server, and schema tester'), group: 'Build & run', hip: 'HIP-1448', siteUrl: `${SITE}/api` },
-  { id: 'database', name: 'Database', line: phrase('Visual SQL, document, and vector database explorer and query runner'), group: 'Build & run', hip: 'HIP-1449', siteUrl: `${SITE}/database` },
+  { id: 'editor', name: 'Editor', line: phrase('Fast native code editor with LSP, AI inline edits, and multi-file diffs'), group: 'Build & run', href: 'https://ide.hanzo.ai', alpha: true, hip: 'HIP-1446', siteUrl: `${SITE}/editor` },
+  { id: 'git', name: 'Git', line: phrase('Git hosting, pull requests, code review, issues, and CI pipelines'), group: 'Build & run', href: 'https://factory.hanzo.ai', alpha: true, hip: 'HIP-1232', siteUrl: `${SITE}/git` },
+  { id: 'api', name: 'API', line: phrase('HTTP, GraphQL, gRPC, and MCP client, mock server, and schema tester'), group: 'Build & run', href: 'https://api.hanzo.ai', alpha: true, hip: 'HIP-1448', siteUrl: `${SITE}/api` },
+  { id: 'database', name: 'Database', line: phrase('Visual SQL, document, and vector database explorer and query runner'), group: 'Build & run', href: 'https://base.hanzo.ai', alpha: true, hip: 'HIP-1449', siteUrl: `${SITE}/database` },
   { id: 'deploy', name: 'Deploy', line: phrase('One-click app, container, and static site deployments with preview URLs'), group: 'Build & run', hip: 'HIP-1122', siteUrl: `${SITE}/deploy` },
-  { id: 'cloud', name: 'Cloud', line: phrase('Compute, GPU, storage, networking, and managed infrastructure console'), group: 'Build & run', href: CONSOLE, hip: 'HIP-1230', siteUrl: `${SITE}/cloud` },
+  { id: 'cloud', name: 'Cloud', line: phrase('Compute, GPU, storage, networking, and managed infrastructure console'), group: 'Build & run', href: PLATFORM, hip: 'HIP-1230', siteUrl: `${SITE}/cloud` },
   { id: 'functions', name: 'Functions', line: phrase('Serverless functions, no servers to run'), group: 'Build & run', href: `${PLATFORM}/functions` },
   { id: 'visor', name: 'Visor', line: phrase('Provision and watch VMs and bare metal'), group: 'Build & run', href: 'https://visor.hanzo.ai' },
   { id: 'edge', name: 'Edge', line: phrase('Compute close to your users'), group: 'Build & run', href: `${PLATFORM}/edge` },
   { id: 'registry', name: 'Registry', line: phrase('A container registry signed in with Hanzo'), group: 'Build & run', href: `${PLATFORM}/registry` },
-  { id: 'ci', name: 'CI', line: phrase('From source to a signed image'), group: 'Build & run', href: 'https://ci.hanzo.ai' },
+  { id: 'ci', name: 'CI', line: phrase('From source to a signed image'), group: 'Build & run', href: 'https://factory.hanzo.ai' },
 
   // Security (existing + Cyber)
   { id: 'kms', name: 'KMS', line: phrase('Secrets held per org, never in code'), group: 'Security', href: 'https://kms.hanzo.ai' },
@@ -250,7 +242,7 @@ export const BETAS: readonly Beta[] = [
   { id: 'cad', name: 'CAD', line: phrase('Parametric 2D/3D mechanical and architectural CAD modeling'), group: 'Science & Eng', hip: 'HIP-1467', siteUrl: `${SITE}/cad` },
   { id: 'games', name: 'Games', line: phrase('2D/3D game editor, physics sandbox, and AI asset pipeline'), group: 'Science & Eng', hip: 'HIP-1468', siteUrl: `${SITE}/games` },
   { id: 'simulate', name: 'Simulate', line: phrase('Physics, circuit, systems, and multi-agent simulation studio'), group: 'Science & Eng', hip: 'HIP-1469', siteUrl: `${SITE}/simulate` },
-  { id: 'maps', name: 'Maps', line: phrase('Interactive GIS, geospatial analysis, and custom map styling'), group: 'Science & Eng', hip: 'HIP-1470', siteUrl: `${SITE}/maps` },
+  { id: 'maps', name: 'Maps', line: phrase('Interactive GIS, geospatial analysis, and custom map styling'), group: 'Science & Eng', href: 'https://world.hanzo.ai', alpha: true, hip: 'HIP-1470', siteUrl: `${SITE}/maps` },
 
   // Creative models (exact 6 creative models)
   { id: 'koma', name: 'Koma', line: phrase('Cinematic video with character continuity and shot-level control'), group: 'Creative' },
@@ -267,41 +259,26 @@ export const BETAS: readonly Beta[] = [
 /** The switch of one app in beta. */
 export const key = (id: string): string => `beta.${id}`
 
+/** Whether an app is in alpha: Hanzo's own team tests it, and no one is admitted to it by asking. */
+export const alpha = (id: string): boolean => BETAS.some((b) => b.id === id && b.alpha)
+
+/** The switch of an app: its own, or the one the apps in alpha share. */
+const gate = (id: string): string => (alpha(id) ? 'alpha' : key(id))
+
 /**
  * THE predicate: whether a reader may open the app `id`. `flags` is what
  * GET /v1/flag/platform answered for them; `sudo` is a SuperAdmin (who sees every
- * app) or a page served off a developer's own machine. Nothing else opens one.
+ * app, and may turn one off or on for themselves to see it as others do) or a page
+ * served off a developer's own machine. Nothing else opens one: an organization a
+ * person joined or an address they typed says nothing about what they were given.
  */
 export const opens = (id: string, flags: Record<string, boolean>, sudo: boolean, local = false): boolean => {
-  const override = getAdminBetaFlag(id)
-  if (override !== null) return override
-  const all = getAdminBetaAll()
-  if (all === 'on') return true
-  if (all === 'off') return false
-  if (flags?.[key(id)] === true) return true
-  if (local) return true
-  if ((id === 'science' || id === 'notebook') && hanzoAdmin()) return true
-  // Studio (Design) and Flow are primary apps open to every signed-in reader, not beta-gated.
-  return Boolean(sudo || hanzoAdmin())
+  if (sudo) return getAdminBetaFlag(id) ?? getAdminBetaAll() !== 'off'
+  return local || flags?.[gate(id)] === true
 }
 
 const ADMIN_BETA_ALL_KEY = 'hz_beta_admin_all'
 const ADMIN_BETA_FLAG_PREFIX = 'hz_beta_admin_flag_'
-const HANZO_ADMIN_ORGS = new Set(['admin', 'hanzo', 'hanzoai', 'hanzo-inc', 'hanzo-apps', 'platform'])
-
-export function hanzoAdmin(): boolean {
-  if (typeof window === 'undefined') return false
-  if (superAdmin()) return true
-  const h = home()
-  if (h && HANZO_ADMIN_ORGS.has(h.toLowerCase())) return true
-  for (const o of orgs()) {
-    if (HANZO_ADMIN_ORGS.has(o.toLowerCase())) return true
-  }
-  const email = (named()?.email ?? '').trim().toLowerCase()
-  if (email.endsWith('@hanzo.ai') || email.endsWith('@hanzo.team') || email.endsWith('@hanzo.inc')) return true
-  return false
-}
-
 export function getAdminBetaAll(): 'on' | 'off' | null {
   if (typeof window === 'undefined') return null
   try {

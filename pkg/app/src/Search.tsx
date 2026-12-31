@@ -107,7 +107,7 @@ import { openModelPicker } from './lib/model-picker'
 import { useSignOut, useSigningOut } from './lib/signout'
 import { choose } from './lib/session'
 import { getDevMode, rememberSettingsReturn, setDevMode, useDevMode } from './lib/dev-mode'
-import { ACTIVITY, app, APPROVALS, BRIEFING, design, flow, HOME, hosted, INBOX, learn, paged, SCHEDULE, science, settings, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
+import { ACTIVITY, app, APPROVALS, BRIEFING, design, flow, HOME, INBOX, learn, opened as placeOf, paged, SCHEDULE, science, settings, studio, talk, TERMINALS, WORKSPACE, type Place } from './lib/host'
 import { BETAS } from './lib/betas'
 import { useBetas } from './Betas'
 import { tidy } from './lib/title'
@@ -401,8 +401,7 @@ export function Search({
       icon: <Sparkles {...ICON} />,
       where: t('Beta'),
       keywords: ['beta', b.line],
-      // One that draws inside the app opens there; any other at its own host.
-      run: () => (b.embed !== undefined ? go(hosted(b.id)) : (b.href as string).startsWith('/') ? go(b.href as string) : out(b.href as string)),
+      run: () => go(placeOf(b) as string),
     }))
     const here = [...top.map(swap), ...frame.filter((b) => !top.some((a) => a.id === b.id)), ...granted]
     const baseDoing = actions(host, go, () => void signOut(), () => (setQuery(''), setKeys(true)), t, signingOut)

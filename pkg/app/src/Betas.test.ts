@@ -76,8 +76,7 @@ vi.mock('./lib/tags', () => ({
     state.events.push({ name, params })
   },
 }))
-// A reader who is not Hanzo's own: no home org, no orgs, no name. `hanzoAdmin()` reads all
-// three, and a Hanzo admin has every beta open, which is not what these tests ask about.
+// A reader who is not Hanzo's own: no home org, no orgs, no name.
 vi.mock('./lib/session', () => ({
   bearer: () => state.token,
   scope: () => ({ Authorization: `Bearer ${state.token}` }),
@@ -187,13 +186,13 @@ describe('the Betas list', () => {
 })
 
 describe('opening an app from the list', () => {
-  test('one that draws inside the app opens there, at /apps/<id>; any other at its own host', async () => {
+  test('one that draws inside the app opens there, at /apps/<id>, whichever host draws it', async () => {
     state.token = 't3'
     vi.stubGlobal('fetch', cloud({ 'beta.crm': true, 'beta.finance': true }, { on: false, blocked: false, public: [] }).fn)
     const went: string[] = []
     const done = await draws((href) => went.push(href))
     for (const id of ['crm', 'finance']) await act(async () => void (document.querySelector(`[data-beta="${id}"] [data-slot="beta-open"]`) as HTMLElement).click())
-    expect(went).toEqual(['/apps/crm', 'https://finance.hanzo.ai'])
+    expect(went).toEqual(['/apps/crm', '/apps/finance'])
     await done()
   })
 })
@@ -261,7 +260,7 @@ describe('canonical app catalog (HIP-1418)', () => {
     expect(catalogLaunchUrl(catalogApp('bot')!)).toBe('/bots')
     expect(catalogLaunchUrl(catalogApp('team')!)).toBe('https://hanzo.team')
     expect(catalogLaunchUrl(catalogApp('docs')!)).toBe('/beta?app=docs')
-    expect(catalogLaunchUrl(catalogApp('commerce')!, { embed: true })).toBe('/apps/commerce')
+    expect(catalogLaunchUrl(catalogApp('commerce')!, { href: '/apps/commerce' })).toBe('/apps/commerce')
     expect(catalogLaunchUrl(catalogApp('finance')!, { href: 'https://finance.hanzo.ai' })).toBe('https://finance.hanzo.ai')
 
     expect(catalogAppForRoute('/chat')?.id).toBe('chat')

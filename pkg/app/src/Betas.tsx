@@ -39,6 +39,7 @@ import {
   CATALOG_SUITE_HEADING,
   CATALOG_SUITES,
   GROUPS,
+  alpha,
   HEADING,
   catalogApp,
   catalogLaunchUrl,
@@ -47,7 +48,7 @@ import {
   type CatalogApp,
   type CatalogSuite,
 } from './lib/betas'
-import { hosted } from './lib/host'
+import { opened } from './lib/host'
 import { useHydrated } from './lib/hydrated'
 import { CHANGED, optin } from './lib/optin'
 import { payUrl } from './lib/pay'
@@ -296,7 +297,7 @@ export function useBetas(): {
   }, [token])
   const said = token && now?.token === token ? now.said : NONE
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const open = useCallback((id: string) => said.unlocked.includes(id) || opens(id, said.flags, sudo, local), [said, sudo, local, adminRev])
+  const open = useCallback((id: string) => (!alpha(id) && said.unlocked.includes(id)) || opens(id, said.flags, sudo, local), [said, sudo, local, adminRev])
   const asked = useCallback((id: string) => said.asked.includes(id), [said])
   const promoted = useCallback((id: string) => said.public.includes(id), [said])
 
@@ -451,7 +452,7 @@ export function Ask({ beta, go }: { beta: Beta; go?: (href: string) => void }) {
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState<string | null>(null)
   if (open(beta.id)) {
-    const to = beta.embed !== undefined ? hosted(beta.id) : beta.href
+    const to = opened(beta)
     return to && go ? (
       <Button
         size="sm"
@@ -1013,8 +1014,7 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
     (entry: CatalogApp) => {
       const legacy = BETA_BY_ID.get(entry.id)
       const target = catalogLaunchUrl(entry, {
-        href: legacy?.href,
-        embed: legacy?.embed !== undefined,
+        href: legacy && opened(legacy),
       })
       track('app.launched', {
         appId: entry.id,
@@ -1217,7 +1217,7 @@ export function BetasPane({ go, app: focusedProp }: { go?: (href: string) => voi
           <XStack items="center" gap="$2.5" flexWrap="wrap">
             {isAppUnlocked(focusedApp) ? (
               <>
-                {focusedApp.status === 'live' || BETA_BY_ID.get(focusedApp.id)?.href || BETA_BY_ID.get(focusedApp.id)?.embed ? (
+                {focusedApp.status === 'live' || BETA_BY_ID.get(focusedApp.id)?.href ? (
                   <Button
                     size="sm"
                     variant="secondary"

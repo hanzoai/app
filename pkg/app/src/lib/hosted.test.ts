@@ -1,35 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { BETAS, opens } from './betas'
-import { hosted, HOSTED, page, place } from './host'
+import { alpha, BETAS, opens } from './betas'
+import { hosted, HOSTED, opened, page, place } from './host'
 import { frameUrl, HOSTED_APPS, hostedApp, origin, pathOn } from './hosted'
 
 const crm = hostedApp('crm')!
 
 describe('the apps that draw inside the app', () => {
-  it('are the apps in beta that name an embed, once, in their own order', () => {
-    expect(HOSTED_APPS.map((a) => a.id)).toEqual(['crm', 'commerce', 'cms', 'analytics', 'insights'])
+  it('are every app in beta on a host of its own, once, in their own order', () => {
+    const named = BETAS.filter((b) => b.href?.startsWith('https://'))
+    expect(HOSTED_APPS.map((a) => a.id)).toEqual(named.map((b) => b.id))
+    expect(new Set(HOSTED_APPS.map((a) => a.id)).size).toBe(HOSTED_APPS.length)
     for (const a of HOSTED_APPS) {
       const beta = BETAS.find((b) => b.id === a.id)!
-      expect(a).toMatchObject({ name: beta.name, href: beta.href, flag: `beta.${a.id}`, embed: 'frame' })
+      expect(a).toMatchObject({ name: beta.name, href: beta.href })
       expect(a.host).toBe(new URL(beta.href!).host)
       expect(typeof a.icon).toBe('object')
     }
   })
 
-  it('live on the hosts they stand alone on', () => {
-    expect(Object.fromEntries(HOSTED_APPS.map((a) => [a.id, a.host]))).toEqual({
-      crm: 'crm.hanzo.ai',
-      commerce: 'commerce-admin.hanzo.ai',
-      cms: 'cms.hanzo.ai',
-      analytics: 'analytics.hanzo.ai',
-      insights: 'insights.hanzo.ai',
-    })
+  it('never send the reader out of the app: each opens at a path of this one', () => {
+    for (const b of BETAS) if (b.href) expect(opened(b)).toMatch(/^\/(?!\/)/)
+    expect(opened(BETAS.find((b) => b.id === 'crawl')!)).toBe('/apps/crawl')
+    expect(opened(BETAS.find((b) => b.id === 'mail')!)).toBe('/mail')
   })
 
   it('open by the one predicate: the switch, or a SuperAdmin', () => {
     for (const a of HOSTED_APPS) {
+      const own = { [`beta.${a.id}`]: true }
       expect(opens(a.id, {}, false)).toBe(false)
-      expect(opens(a.id, { [a.flag]: true }, false)).toBe(true)
+      expect(opens(a.id, own, false)).toBe(!alpha(a.id))
+      expect(opens(a.id, { alpha: true }, false)).toBe(alpha(a.id))
       expect(opens(a.id, {}, true)).toBe(true)
     }
     expect(opens('commerce', { 'beta.crm': true }, false)).toBe(false)
@@ -72,7 +72,8 @@ describe('the address of a hosted app', () => {
   it('is a place of the app for an app that draws inside it, and no other', () => {
     expect(place('/apps/crm')).toEqual({ mode: 'hosted', id: 'crm' })
     expect(place('/apps/crm/')).toEqual({ mode: 'hosted', id: 'crm' })
-    expect(place('/apps/erp')).toBeNull()
+    expect(place('/apps/crawl')).toEqual({ mode: 'hosted', id: 'crawl' })
+    expect(place('/apps/mail')).toBeNull()
     expect(place('/apps/nothing')).toBeNull()
     expect(place('/apps')).toBeNull()
     expect(place('/apps/crm/deep')).toBeNull()

@@ -217,6 +217,8 @@ export function formatTopRightInset(inset?: number | string): string | undefined
 export interface Hosted {
   bar?: Titlebar
   betas?: React.ReactNode
+  /** A page of the host's own, drawn in the pane where the app's would be, beside the same rail. */
+  page?: React.ReactNode
   /**
    * Width (px or CSS length) occupied by floating top-right shell controls over
    * the main pane (e.g. web pane-toggle icons). Applied as
@@ -231,16 +233,16 @@ export interface Hosted {
 /** Where each mode was last, so the rail goes back to it. */
 const last: Record<string, string> = { home: '', inbox: '', mail: '', activity: '', briefing: '', schedule: '', chat: '', dev: '', design: '', studio: '', flow: '', learn: '', tabs: '', research: '', memory: '', cyber: '', defi: '' }
 
-export function App({ bar, betas, topRightInset }: Hosted = {}) {
+export function App({ bar, betas, page, topRightInset }: Hosted = {}) {
   return (
     <Gate>
-      <Window bar={bar} betas={betas} topRightInset={topRightInset} />
+      <Window bar={bar} betas={betas} page={page} topRightInset={topRightInset} />
     </Gate>
   )
 }
 
 /** The window itself, drawn once the organization is settled. */
-function Window({ bar, betas, topRightInset }: Hosted) {
+function Window({ bar, betas, page, topRightInset }: Hosted) {
   const { t } = useI18n()
   const drawer = useDrawer()
   const { close: shut, depart, exit } = drawer
@@ -333,7 +335,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
   const activeCatalogApp = useMemo(() => catalogAppForRoute(here), [here])
   // Mail, Dataroom, eSign, CapTable, Memory, and Wallet & DeFi draw their own dedicated internal navigation/tabs,
   // so the outer shell sidebar collapses to prevent duplicated chrome.
-  const alone = mode === 'mail' || mode === 'dataroom' || mode === 'esign' || mode === 'captable' || mode === 'memory' || mode === 'defi'
+  const alone = Boolean(page) || mode === 'mail' || mode === 'dataroom' || mode === 'esign' || mode === 'captable' || mode === 'memory' || mode === 'defi'
   // The hosted app the address names (lib/hosted), for the rail to light.
   const inside = at.mode === 'hosted' ? at.id : null
   const where = at.mode === 'dev' ? at.at : null
@@ -500,7 +502,6 @@ function Window({ bar, betas, topRightInset }: Hosted) {
     }
     move(settingsPathFor(row.id))
   }
-  const toHome = () => move(HOME_ROUTE)
   const toInbox = () => move(last.inbox || INBOX)
   const toChat = () => move(last.chat || talk())
   const toDev = () => move(mode === 'dev' && !inPlace ? app('') : last.dev || app(''))
@@ -515,7 +516,7 @@ function Window({ bar, betas, topRightInset }: Hosted) {
     window.location.assign(mode === 'home' ? HOME_ROUTE : mode === 'inbox' ? INBOX : mode === 'mail' ? MAIL : mode === 'dataroom' ? DATAROOM : mode === 'esign' ? ESIGN : mode === 'captable' ? CAPTABLE : mode === 'defi' ? WALLET : mode === 'activity' ? ACTIVITY : mode === 'briefing' ? BRIEFING : mode === 'schedule' ? SCHEDULE : mode === 'dev' ? app('') : mode === 'design' ? design('') : mode === 'studio' ? studio('') : mode === 'flow' ? flow('') : mode === 'learn' ? LEARN : mode === 'tabs' ? TERMINALS : mode === 'research' ? SCIENCE : mode === 'memory' ? MEMORY : mode === 'cyber' ? CYBER : inside ? hosted(inside) : talk())
   }
   const sidebar =
-    mode === 'beta' || mode === 'hosted' || mode === 'mail' || mode === 'dataroom' || mode === 'esign' || mode === 'captable' || mode === 'memory' || mode === 'defi'
+    page || mode === 'beta' || mode === 'hosted' || mode === 'mail' || mode === 'dataroom' || mode === 'esign' || mode === 'captable' || mode === 'memory' || mode === 'defi'
       ? []
       : mode === 'home' || mode === 'inbox' || mode === 'activity' || mode === 'briefing' || mode === 'schedule'
         ? pulseNav(mode, move, t)
@@ -679,7 +680,6 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                 inside={inside}
                 open={!closed}
                 onOpen={bar ? undefined : flip}
-                onHome={toHome}
                 onInbox={toInbox}
                 onChat={toChat}
                 onDev={toDev}
@@ -887,6 +887,10 @@ function Window({ bar, betas, topRightInset }: Hosted) {
                         }
                       }}
                     />
+                  </YStack>
+                ) : page ? (
+                  <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>
+                    {page}
                   </YStack>
                 ) : mode === 'home' ? (
                   <YStack id="main-content" tabIndex={-1} render="main" data-slot="pane" {...pane()} overflow="hidden" flex={1} minW={0} minH={0}>

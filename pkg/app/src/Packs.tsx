@@ -28,7 +28,7 @@ import { Box, Button, Text, XStack, YStack } from '@hanzo/ui'
 import { Ask, useBetas } from './Betas'
 import { Confirm } from './Confirm'
 import { BaseError, install, modules as readModules } from './lib/base'
-import { hosted, visit } from './lib/host'
+import { opened as placed, visit } from './lib/host'
 import { betaOf, missing, PACKS, stateOf, type Member, type Modules, type Opens, type Pack, type State } from './lib/packs'
 import { tap } from './lib/tap'
 import { useTierAnswer } from './lib/tiers'
@@ -145,8 +145,8 @@ function Chosen({ t }: { t: T }) {
     }
     const beta = betaOf(member.opens.beta)
     if (!beta) return
-    if (beta.embed) visit(router, hosted(beta.id))
-    else if (beta.href) go(beta.href)
+    const to = placed(beta)
+    if (to) visit(router, to)
   }
 
   /** What a confirm names: each module's own title and description, as Base listed it. */

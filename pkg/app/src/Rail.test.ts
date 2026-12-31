@@ -95,8 +95,8 @@ beforeEach(() => {
 })
 
 describe('persistent 52px icons-only rail with monochrome chrome', () => {
-  test('defaults primary apps to Home, Inbox, Chat, Dev, Tabs, Design, Studio, Flow, Learn, Library without captions or duplicate + button', () => {
-    expect(DEFAULT_PINNED_NAV).toEqual(['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+  test('defaults primary apps to Inbox, Chat, Dev, Tabs, Design, Studio, Flow, Learn, Library without captions or duplicate + button', () => {
+    expect(DEFAULT_PINNED_NAV).toEqual(['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
     const html = draw5()
     expect(html).toContain('data-expanded="false"')
     expect(html).toContain('data-slot="rail-head"')
@@ -104,7 +104,6 @@ describe('persistent 52px icons-only rail with monochrome chrome', () => {
     expect(html).not.toContain('data-slot="rail-new"')
     expect(html).not.toContain('data-slot="rail-caption"')
     expect(html).not.toContain('data-slot="rail-fold-toggle"')
-    expect(html).toContain('aria-label="Home"')
     expect(html).toContain('aria-label="Inbox"')
     expect(html).toContain('aria-label="Chat"')
     expect(html).toContain('aria-label="Dev"')
@@ -131,7 +130,7 @@ describe('persistent 52px icons-only rail with monochrome chrome', () => {
     const offMenu = menuOf()
     expect(offMenu).toContain('scheduled,customize,betas')
     expect(offMenu).toContain('app-crm,app-commerce')
-    expect(offMenu).toContain('beta-finance')
+    expect(offMenu).toContain('app-finance')
     // Every place appears exactly once, under headings, and pinning is a button on the row, not a second row.
     const ids = offMenu.split(',')
     expect(new Set(ids).size).toBe(ids.length)
@@ -153,25 +152,27 @@ describe('persistent 52px icons-only rail with monochrome chrome', () => {
     expect(DEFAULT_PINNED_NAV).toBe(DEFAULT_NAV)
     const withCrm = toggledPinnedNav([], 'app-crm')
     expect(withCrm).toEqual(['app-crm'])
-    // Pinning one extra app appends it to the normal list instead of hoisting it above Home.
-    expect(unifiedNavOrder(withCrm)).toEqual(['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'app-crm'])
+    // Pinning one extra app appends it to the normal list instead of hoisting it above Inbox.
+    expect(unifiedNavOrder(withCrm)).toEqual(['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'app-crm'])
     expect(toggledPinnedNav(withCrm, 'app-crm')).toEqual([])
+    // One name for an app: a pin made while some opened elsewhere is the same app's.
+    expect(unifiedNavOrder(['beta-crawl'])).toContain('app-crawl')
     // Dragging ANY app onto ANY other app reorders the entire unified rail freely, including moving the top item down.
-    expect(reorderedPinnedNav(withCrm, 'app-crm', 'home')).toEqual(['app-crm', 'home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
-    expect(reorderedPinnedNav([], 'home', 'inbox')).toEqual(['inbox', 'home', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
-    expect(reorderedPinnedNav([], 'home', 'library', 'after')).toEqual(['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'home'])
-    expect(reorderedPinnedNav([], 'tabs', 'home', 'before')).toEqual(['tabs', 'home', 'inbox', 'chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library'])
-    expect(reorderedPinnedNav([], 'flow', 'home')).toEqual(['flow', 'home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'learn', 'library'])
-    expect(reorderedPinnedNav(['home', 'inbox', 'flow', 'chat', 'dev', 'design', 'studio', 'learn', 'library', 'tabs'], 'tabs', 'dev')).toEqual(['home', 'inbox', 'flow', 'chat', 'tabs', 'dev', 'design', 'studio', 'learn', 'library'])
-    expect(shiftedPinnedNav([], 'dev', -1)).toEqual(['home', 'inbox', 'dev', 'chat', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
-    expect(shiftedPinnedNav([], 'home', -1)).toEqual(['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(reorderedPinnedNav(withCrm, 'app-crm', 'inbox')).toEqual(['app-crm', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(reorderedPinnedNav([], 'inbox', 'chat')).toEqual(['chat', 'inbox', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(reorderedPinnedNav([], 'inbox', 'library', 'after')).toEqual(['chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'inbox'])
+    expect(reorderedPinnedNav([], 'tabs', 'inbox', 'before')).toEqual(['tabs', 'inbox', 'chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(reorderedPinnedNav([], 'flow', 'inbox')).toEqual(['flow', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'learn', 'library'])
+    expect(reorderedPinnedNav(['inbox', 'flow', 'chat', 'dev', 'design', 'studio', 'learn', 'library', 'tabs'], 'tabs', 'dev')).toEqual(['inbox', 'flow', 'chat', 'tabs', 'dev', 'design', 'studio', 'learn', 'library'])
+    expect(shiftedPinnedNav([], 'dev', -1)).toEqual(['inbox', 'dev', 'chat', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(shiftedPinnedNav([], 'inbox', -1)).toEqual(['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
     // A hidden item is stepped over when shifting among visible items.
-    const kept = ['home', 'inbox', 'chat', 'dev', 'ghost', 'design', 'studio', 'flow', 'learn', 'library', 'tabs']
+    const kept = ['inbox', 'chat', 'dev', 'ghost', 'design', 'studio', 'flow', 'learn', 'library', 'tabs']
     const seen = kept.filter((id) => id !== 'ghost')
-    expect(shiftedPinnedNav(kept, 'design', -1, seen)).toEqual(['home', 'inbox', 'chat', 'design', 'ghost', 'dev', 'studio', 'flow', 'learn', 'library', 'tabs'])
+    expect(shiftedPinnedNav(kept, 'design', -1, seen)).toEqual(['inbox', 'chat', 'design', 'ghost', 'dev', 'studio', 'flow', 'learn', 'library', 'tabs'])
     // Legacy carry-over keeps extra pins from More.
-    expect(carriedPinnedNav(['home', 'inbox', 'chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs', 'app-crm', 'scheduled'])).toEqual(['app-crm', 'scheduled'])
-    expect(carriedPinnedNav(['home', 'inbox', 'dev', 'chat', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])).toEqual([])
+    expect(carriedPinnedNav(['inbox', 'chat', 'dev', 'design', 'studio', 'flow', 'learn', 'library', 'tabs', 'app-crm', 'scheduled'])).toEqual(['app-crm', 'scheduled'])
+    expect(carriedPinnedNav(['inbox', 'dev', 'chat', 'design', 'studio', 'flow', 'learn', 'library', 'tabs'])).toEqual([])
     expect(carriedPinnedNav(null)).toEqual([])
     expect(carriedPinnedNav('chat')).toEqual([])
   })
@@ -179,24 +180,24 @@ describe('persistent 52px icons-only rail with monochrome chrome', () => {
   test('the rail stays strictly icon-only (no visible text captions under marks; full names live in aria-label and tooltip)', () => {
     const html = draw5()
     expect(html).not.toContain('data-slot="rail-caption"')
-    for (const label of ['Home', 'Inbox', 'Chat', 'Dev', 'Tabs', 'Design', 'Studio', 'Flow', 'Learn', 'Library', 'More']) {
+    for (const label of ['Inbox', 'Chat', 'Dev', 'Tabs', 'Design', 'Studio', 'Flow', 'Learn', 'Library', 'More']) {
       expect(html).toContain(`aria-label="${label}"`)
     }
   })
 
   test('pinning an app adds it to the normal rail list without splitting pinned apps above everything, and custom drag order is preserved', () => {
     const order = (html: string) => [...html.matchAll(/data-nav-id="([^"]+)"/g)].map((m) => m[1])
-    expect(order(draw5())).toEqual(['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(order(draw5())).toEqual(['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
     expect(draw5()).not.toContain('data-slot="rail-pins-end"')
     const withOne = draw5({ pinned: ['scheduled'] })
-    expect(order(withOne)).toEqual(['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'scheduled'])
+    expect(order(withOne)).toEqual(['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library', 'scheduled'])
     expect(withOne).not.toContain('data-slot="rail-pins-end"')
     // A custom full drag order (from dragging any icon onto any other) is honored verbatim.
-    const reordered = draw5({ pinned: ['scheduled', 'home', 'inbox', 'design', 'studio', 'chat', 'dev', 'flow', 'learn', 'library', 'tabs'] })
-    expect(order(reordered)).toEqual(['scheduled', 'home', 'inbox', 'design', 'studio', 'chat', 'dev', 'flow', 'learn', 'library', 'tabs'])
+    const reordered = draw5({ pinned: ['scheduled', 'inbox', 'design', 'studio', 'chat', 'dev', 'flow', 'learn', 'library', 'tabs'] })
+    expect(order(reordered)).toEqual(['scheduled', 'inbox', 'design', 'studio', 'chat', 'dev', 'flow', 'learn', 'library', 'tabs'])
     expect(reordered).not.toContain('data-slot="rail-pins-end"')
     // Unpinned, Scheduled tasks returns to More.
-    expect(order(draw5({ pinned: [] }))).toEqual(['home', 'inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
+    expect(order(draw5({ pinned: [] }))).toEqual(['inbox', 'chat', 'dev', 'tabs', 'design', 'studio', 'flow', 'learn', 'library'])
   })
 })
 
@@ -216,10 +217,10 @@ describe('hosted apps never auto-inject into Pinned', () => {
     expect(html).toContain('eSign')
     const menuItems = [...html.matchAll(/data-item="((?!pin-)[^"]*)"/g)].map((m) => m[1]).join(',')
     for (const id of ['app-crm', 'app-commerce', 'app-cms', 'app-analytics', 'app-insights']) expect(menuItems).toContain(id)
-    expect(menuItems).toContain('beta-finance')
-    expect(menuItems).toContain('beta-sign')
+    expect(menuItems).toContain('app-finance')
+    expect(menuItems).toContain('app-sign')
     // ERP is an ordinary granted beta like Finance (Hanzo's main lists it too), not a gated stub.
-    expect(menuItems).toContain('beta-erp')
+    expect(menuItems).toContain('app-erp')
   })
 
   test('when a hosted app is active, its mark appears lit in monochrome on the folded rail', () => {

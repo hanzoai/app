@@ -380,13 +380,11 @@ export function catalogAppForRoute(pathname: string, search = ''): CatalogApp | 
 /**
  * Resolve where clicking Open on a catalog app navigates:
  * - Live apps open their real workspace route (e.g. /chat, /bots, /tabs, https://hanzo.team).
- * - Unlocked beta apps with an embedded hosted surface open `/apps/<id>`.
- * - Unlocked beta apps with an external/in-app href open that href.
+ * - Unlocked beta apps with a place (`href`: inside the app, whichever host draws it) open there.
  * - All other unlocked beta apps open their focused beta workspace `/beta?app=<id>`.
  */
-export function catalogLaunchUrl(app: CatalogApp, options?: { href?: string; embed?: boolean }): string {
+export function catalogLaunchUrl(app: CatalogApp, options?: { href?: string }): string {
   if (app.status === 'live') return app.workspaceRoute ?? app.route
-  if (options?.embed) return `/apps/${app.id}`
   if (options?.href) return options.href
   return `/beta?app=${encodeURIComponent(app.id)}`
 }

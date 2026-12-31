@@ -204,7 +204,10 @@ export const HOSTED = '/apps'
 export const hosted = (id: string, at?: string): string => `${HOSTED}/${id}${at ? `?at=${encodeURIComponent(at)}` : ''}`
 
 /** Whether `id` is an app in beta that draws inside the app. */
-const inside = (id: string): boolean => BETAS.some((b) => b.id === id && b.embed !== undefined)
+const inside = (id: string): boolean => BETAS.some((b) => b.id === id && b.href?.startsWith('https://'))
+
+/** Where an app in beta opens: inside the app, for one on a host of its own, else its own place in it. */
+export const opened = (b: { id: string; href?: string }): string | undefined => (b.href?.startsWith('https://') ? hosted(b.id) : b.href)
 
 /** Design at an address of its own (@hanzo/studio `route`): '' is New, /design. */
 export const design = (at: string): string => (at ? `${DESIGN}/${at.replace(/^\/+/, '')}` : DESIGN)
