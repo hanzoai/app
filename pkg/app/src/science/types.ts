@@ -451,7 +451,7 @@ export interface EvidenceRecord {
   by?: string
 }
 
-/** `GET /v1/research/hypotheses`: pre-registered, falsifiable, newest first. It carries no state or result. */
+/** `GET /v1/science/hypotheses`: pre-registered, falsifiable, newest first. It carries no state or result. */
 export interface HypothesisRecord {
   id: string
   proposer: string
@@ -461,7 +461,7 @@ export interface HypothesisRecord {
   seq: number
 }
 
-/** `GET /v1/research/claims`. */
+/** `GET /v1/science/claims`. */
 export interface ClaimRecord {
   id: string
   proposer: string

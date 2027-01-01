@@ -83,7 +83,7 @@ export function ScienceLabPanel({
           <XStack gap="$2" flexWrap="wrap">
             <Button size="sm" variant="outline" data-slot="science-lab-refresh" disabled={loading} onPress={() => void reload()}>
               <RefreshCw size={13} aria-hidden />
-              {loading ? t('Syncing…') : t('Sync /v1/research')}
+              {loading ? t('Syncing…') : t('Sync /v1/science')}
             </Button>
             <Button size="sm" variant="outline" data-slot="science-jump-studies" onPress={() => onNavigate('/science/studies')}>
               <Atom size={13} aria-hidden />
@@ -110,7 +110,7 @@ export function ScienceLabPanel({
         >
           <Text fontSize="$1" fontFamily="$mono" color="$ink">
             {source === 'live'
-              ? `LIVE TELEMETRY · GET /v1/research/experiments (${liveCount} org records)`
+              ? `LIVE TELEMETRY · GET /v1/science/experiments (${liveCount} org records)`
               : 'ILLUSTRATIVE BENCHMARK PREVIEW · Sign in or record an experiment in /science to load live org telemetry'}
           </Text>
           <Text fontSize="$1" fontFamily="$mono" color="$soft">

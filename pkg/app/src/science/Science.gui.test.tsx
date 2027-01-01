@@ -167,17 +167,17 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
             { status: 200 },
           )
         }
-        if (url.endsWith('/v1/research/health')) {
+        if (url.endsWith('/v1/science/health')) {
           return new Response(JSON.stringify({ ok: true, sandbox: 'hanzo-vm', hanzo_vm_available: true }), {
             status: 200,
           })
         }
-        if (url.endsWith('/v1/research/runs')) {
+        if (url.endsWith('/v1/science/runs')) {
           return new Response(JSON.stringify({ data: [] }), { status: 200 })
         }
       }
 
-      if (url.includes('/v1/research/studies')) {
+      if (url.includes('/v1/science/studies')) {
         return new Response(
           JSON.stringify({
             data: [{ id: 'decode-throughput', title: 'Decode Throughput Scaling', runs: ['run-a', 'run-b'] }],
@@ -185,7 +185,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/benchmarks')) {
+      if (url.includes('/v1/science/benchmarks')) {
         return new Response(
           JSON.stringify({
             data: [{ id: 'enso-decode-32k', title: 'Enso 32k Decode', metric: 'tok_s', splits: [] }],
@@ -193,7 +193,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/runs')) {
+      if (url.includes('/v1/science/runs')) {
         return new Response(
           JSON.stringify({
             data: [
@@ -204,7 +204,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/experiments') && !url.includes('/versions')) {
+      if (url.includes('/v1/science/experiments') && !url.includes('/versions')) {
         return new Response(
           JSON.stringify({
             data: [
@@ -266,7 +266,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/experiments') && url.includes('versions')) {
+      if (url.includes('/v1/science/experiments') && url.includes('versions')) {
         return new Response(
           JSON.stringify({
             versions: [{ seq: 1, status: 'complete', revision: 'original', value: 312.4, n: 128, content_hash: reportSha }],
@@ -274,7 +274,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/compare')) {
+      if (url.includes('/v1/science/compare')) {
         return new Response(
           JSON.stringify({
             comparable: true,
@@ -285,13 +285,13 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes(`/v1/research/artifacts/${reportSha}`)) {
+      if (url.includes(`/v1/science/artifacts/${reportSha}`)) {
         return new Response(reportBytes, { status: 200, headers: { 'content-type': 'application/json' } })
       }
-      if (url.includes('/v1/research/artifacts')) {
+      if (url.includes('/v1/science/artifacts')) {
         return new Response(JSON.stringify({ data: [] }), { status: 200 })
       }
-      if (url.includes('/v1/research/evidence')) {
+      if (url.includes('/v1/science/evidence')) {
         return new Response(JSON.stringify({ data: [] }), { status: 200 })
       }
       if (url.includes('/v1/fleet/workers')) {
@@ -454,7 +454,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     const versionReads: string[] = []
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/research/experiments') && url.includes('versions')) {
+      if (url.includes('/v1/science/experiments') && url.includes('versions')) {
         versionReads.push(url)
         return new Response(
           JSON.stringify({
@@ -466,7 +466,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/experiments')) {
+      if (url.includes('/v1/science/experiments')) {
         return new Response(
           JSON.stringify({
             data: [
@@ -539,10 +539,10 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     expect(second).toContain('noisy')
   })
 
-  test('renders executive 2x2 KPI briefing, before/after comparison bars, canonical ledger table, and release gates from live /v1/research records', async () => {
+  test('renders executive 2x2 KPI briefing, before/after comparison bars, canonical ledger table, and release gates from live /v1/science records', async () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/research/experiments') && !url.includes('/versions')) {
+      if (url.includes('/v1/science/experiments') && !url.includes('/versions')) {
         return new Response(
           JSON.stringify({
             data: [
@@ -617,8 +617,8 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
   })
 
   test.each([
-    ['/science', '/v1/research/runs', 'science-overview', 'Runs'],
-    ['/science/serving', '/v1/research/experiments', 'science-serving', 'Experiments'],
+    ['/science', '/v1/science/runs', 'science-overview', 'Runs'],
+    ['/science/serving', '/v1/science/experiments', 'science-serving', 'Experiments'],
   ])('shows a retryable failure instead of an empty %s dashboard', async (path, source, panel, label) => {
     state.path = path
     let available = false
@@ -648,9 +648,9 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     state.path = '/science/studies'
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/research/experiments')) return new Response('{}', { status: 403 })
+      if (url.includes('/v1/science/experiments')) return new Response('{}', { status: 403 })
       return new Response(JSON.stringify({
-        data: url.includes('/v1/research/runs') ? [{ id: 'available-run', completion: 'complete' }] : [],
+        data: url.includes('/v1/science/runs') ? [{ id: 'available-run', completion: 'complete' }] : [],
       }), { status: 200 })
     }) as typeof fetch
 
@@ -663,9 +663,9 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
   })
 
   test.each([
-    ['/v1/research/artifacts', 'Artifacts', ['science-scoreboard', 'science-benchmarks', 'science-latest-runs']],
-    ['/v1/research/claims', 'Claims', ['science-scoreboard']],
-    ['/v1/research/hypotheses', 'Hypotheses', ['science-scoreboard', 'science-hypotheses']],
+    ['/v1/science/artifacts', 'Artifacts', ['science-scoreboard', 'science-benchmarks', 'science-latest-runs']],
+    ['/v1/science/claims', 'Claims', ['science-scoreboard']],
+    ['/v1/science/hypotheses', 'Hypotheses', ['science-scoreboard', 'science-hypotheses']],
   ])('names a failed %s read and hides the evidence panels that would read it as empty', async (source, label, hidden) => {
     state.path = '/science'
     let available = false
@@ -673,7 +673,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
       const url = String(input)
       if (url.includes('/v1/workflow/events')) return new Response(null, { status: 404 })
       if (!available && url.includes(source)) return new Response('{}', { status: 401 })
-      if (url.includes('/v1/research/runs')) {
+      if (url.includes('/v1/science/runs')) {
         return new Response(JSON.stringify({ data: [{ id: 'ledger-run', benchmark: 'gpqa', system: 'zen', when: '2026-12-19T00:00:00Z', completion: 'complete' }] }), { status: 200 })
       }
       return new Response(JSON.stringify({ data: [], activities: [] }), { status: 200 })
@@ -763,7 +763,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/expected-runs')) {
+      if (url.includes('/v1/science/expected-runs')) {
         if (offline) return new Response('Unavailable', { status: 503 })
         return new Response(
           JSON.stringify({
@@ -789,7 +789,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/research/runs')) {
+      if (url.includes('/v1/science/runs')) {
         return new Response(
           JSON.stringify({
             data: [

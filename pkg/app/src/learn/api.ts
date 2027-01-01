@@ -1,7 +1,7 @@
 /**
  * Live `/v1/` API clients, persistent per-org progress helpers, KAI 301 schema
  * validators, Lab Terminal sandbox lease (`/v1/dev/sessions`), Science comparison
- * loader (`/v1/research/*`), AI Faculty Tutor (`/v1/chat/completions`), and
+ * loader (`/v1/science/*`), AI Faculty Tutor (`/v1/chat/completions`), and
  * W3C Verifiable Credential v2.0 capstone preview builder.
  *
  * Strict Hanzo rules:
@@ -344,7 +344,7 @@ export async function releaseLabSandbox(sessionId: string): Promise<boolean> {
   }
 }
 
-// ── Science Experiment Comparison (`/v1/research/experiments`) ───────────────
+// ── Science Experiment Comparison (`/v1/science/experiments`) ───────────────
 
 export const ILLUSTRATIVE_SCIENCE_ROWS: readonly ScienceComparisonRow[] = [
   {
@@ -392,7 +392,7 @@ export async function fetchCourseScienceExperiments(
     return { source: 'preview', rows: [...ILLUSTRATIVE_SCIENCE_ROWS], liveCount: 0 }
   }
   try {
-    const res = await fetch(`${api()}/v1/research/experiments`, {
+    const res = await fetch(`${api()}/v1/science/experiments`, {
       method: 'GET',
       headers: learnHeaders(false),
       cache: 'no-store',

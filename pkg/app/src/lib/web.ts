@@ -3,8 +3,8 @@
  *
  * A turn on an Enso or Zen model carries the two web tools (`WEB`) as its mark
  * that it may use the web. `researched` is the client's fetch that acts on the
- * mark: it looks the turn up BEFORE the model is asked — POST /v1/websearch and
- * POST /v1/crawl, the platform's own operations, run with the reader's own
+ * mark: it looks the turn up BEFORE the model is asked — POST /v1/search/web and
+ * POST /v1/search/crawl, the platform's own operations, run with the reader's own
  * credential so they are admitted, metered and refused exactly as for every
  * other caller — and then asks the model once, WITHOUT tools, with what was
  * found in its system turn.
@@ -258,7 +258,7 @@ for (const [lang, list] of Object.entries(LATIN)) for (const w of list.split(' '
 const reader = (): readonly string[] => (typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language]))
 
 /**
- * The language a question is written in, as /v1/websearch reads it ("ru",
+ * The language a question is written in, as /v1/search/web reads it ("ru",
  * "en", "ja"), or '' when its words do not say. `spoken` is the reader's own
  * languages, which pick among the languages a script is shared by.
  */
@@ -361,7 +361,7 @@ export function excerpt(markdown: string, words: string[], max: number): string 
   return all.filter((_, i) => keep.has(i)).join('\n')
 }
 
-/** A web result as /v1/websearch answers it. */
+/** A web result as /v1/search/web answers it. */
 interface Result {
   url: string
   title?: string
@@ -547,7 +547,7 @@ const withheld = (url: string) =>
 async function search(call: Call, q: string, lang: string, now: Date): Promise<string> {
   let found: { results?: Result[] }
   try {
-    found = await call('/v1/websearch', lang ? { q, language: lang } : { q }, SEARCH_MS)
+    found = await call('/v1/search/web', lang ? { q, language: lang } : { q }, SEARCH_MS)
   } catch (e) {
     return unavailable(e)
   }
@@ -557,7 +557,7 @@ async function search(call: Call, q: string, lang: string, now: Date): Promise<s
   if (!ranked.length) return `${head}\nNothing was found.`
   const pages = await Promise.all(
     ranked.slice(0, READ).map((r) =>
-      call('/v1/crawl', { url: r.url }, SKIM_MS)
+      call('/v1/search/crawl', { url: r.url }, SKIM_MS)
         .then((d: { success?: boolean; data?: { markdown?: string } }) => (d?.success ? excerpt(d.data?.markdown ?? '', words, PAGE_CHARS) : ''))
         .catch(() => ''),
     ),
@@ -573,7 +573,7 @@ async function search(call: Call, q: string, lang: string, now: Date): Promise<s
 /** Reads one page the person named. */
 async function read(call: Call, url: string, words: string[]): Promise<string> {
   try {
-    const d: { success?: boolean; error?: string; data?: { markdown?: string } } = await call('/v1/crawl', { url }, READ_MS)
+    const d: { success?: boolean; error?: string; data?: { markdown?: string } } = await call('/v1/search/crawl', { url }, READ_MS)
     if (!d?.success) return `Could not read ${url}${d?.error ? `: ${d.error}` : ''}.`
     return `Page text of ${url}:\n${excerpt(d.data?.markdown ?? '', words, CRAWL_CHARS)}`
   } catch (e) {

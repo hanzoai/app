@@ -6,7 +6,7 @@
  * Drive bidirectional sync, hierarchical folder/file browsing, gated share
  * links, and native visitor link preview.
  *
- * Canonical first-party API only (`/v1/dataroom/*`).
+ * Canonical first-party API only (`/v1/legal/dataroom/*`).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -1560,7 +1560,7 @@ export function Dataroom({ requestContext, initialDataroomId }: DataroomProps = 
                                   {link.name || link.id}
                                 </Text>
                                 <Text fontSize="$1" fontFamily="$mono" color="$faint">
-                                  {link.url || `/v1/dataroom/view/${link.id}`}
+                                  {link.url || `/v1/legal/dataroom/view/${link.id}`}
                                 </Text>
                               </YStack>
                               <XStack items="center" gap="$2">

@@ -347,7 +347,7 @@ describe('Hanzo Cloud live Embeddings, Knowledge Base, and Vector RAG execution'
   test('executes Knowledge Ingestion live (URL crawl -> split -> zen-embedding-3 -> /v1/knowledge/import with auto kb module install)', async () => {
     let importAttempts = 0
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-      if (url.includes('/v1/crawl')) {
+      if (url.includes('/v1/search/crawl')) {
         return new Response(
           JSON.stringify({
             success: true,
@@ -744,7 +744,7 @@ describe('Flow execution, SSE streaming, live API Request tools, branching, and 
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
-        if (url.includes('/v1/crawl')) {
+        if (url.includes('/v1/search/crawl')) {
           return new Response(
             JSON.stringify({
               success: true,

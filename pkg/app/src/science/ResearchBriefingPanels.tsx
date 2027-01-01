@@ -79,7 +79,7 @@ function deriveComparisonBars(experiments: readonly ExperimentRecord[]): {
   if (live.length === 0) {
     return {
       title: 'Experimental progression — baseline vs. latest',
-      caption: 'Derived live from /v1/research records when before/after series or repeated measurements exist.',
+      caption: 'Derived live from /v1/science records when before/after series or repeated measurements exist.',
       items: [],
     }
   }
@@ -156,7 +156,7 @@ function deriveComparisonBars(experiments: readonly ExperimentRecord[]): {
   if (paired.length > 0) {
     return {
       title: 'Experimental progression — baseline vs. latest',
-      caption: 'Derived live from chronological /v1/research records sharing a subject and metric.',
+      caption: 'Derived live from chronological /v1/science records sharing a subject and metric.',
       items: paired.slice(0, 4),
     }
   }
@@ -168,7 +168,7 @@ function deriveComparisonBars(experiments: readonly ExperimentRecord[]): {
   const refuted = live.filter((e) => classifyVerdict(e) === 'refuted').length
   return {
     title: 'Verification funnel — recorded canonical experiments',
-    caption: 'Live distribution across /v1/research verdicts (exploratory lifts never counted as proven wins).',
+    caption: 'Live distribution across /v1/science verdicts (exploratory lifts never counted as proven wins).',
     items: [
       {
         id: 'funnel-proven',
@@ -199,7 +199,7 @@ function deriveComparisonBars(experiments: readonly ExperimentRecord[]): {
 }
 
 /**
- * Derive confirmatory criteria strictly from live `/v1/research/experiments` records.
+ * Derive confirmatory criteria strictly from live `/v1/science/experiments` records.
  * Returns an empty list when no criteria exist in the backend — never fabricates a fallback checklist.
  */
 function deriveQualificationCriteria(experiments: readonly ExperimentRecord[]): {
@@ -442,7 +442,7 @@ export function ResearchBriefingPanels({
         </XStack>
 
         <Text fontSize="$1" color="$faint">
-          {t('Private org-scoped /v1/research ledger. Exploratory feasibility results are never promoted as release-qualified benchmarks.')}
+          {t('Private org-scoped /v1/science ledger. Exploratory feasibility results are never promoted as release-qualified benchmarks.')}
         </Text>
       </YStack>
 
@@ -685,7 +685,7 @@ export function ResearchBriefingPanels({
 
         {criteria.items.length === 0 ? (
           <Text fontSize="$2" color="$faint">
-            {t('No confirmatory qualification criteria recorded in /v1/research/experiments yet.')}
+            {t('No confirmatory qualification criteria recorded in /v1/science/experiments yet.')}
           </Text>
         ) : (
           <YStack>

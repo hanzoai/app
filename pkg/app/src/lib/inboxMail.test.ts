@@ -583,7 +583,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
       { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchDraft },
     )
     expect(saved.id).toBe('drf-1')
-    expect(fetchDraft.mock.calls[0]?.[0]).toBe('https://api.test/v1/mail/drafts')
+    expect(fetchDraft.mock.calls[0]?.[0]).toBe('https://api.test/v1/notify/mail/drafts')
 
     const key202 = createIdempotencyKey()
     const fetch202 = mockFetch({
@@ -619,7 +619,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
     }
   })
 
-  test('fetchAgentAddresses, createAgentAddress, and fetchMailThreads call canonical /v1/mail endpoints', async () => {
+  test('fetchAgentAddresses, createAgentAddress, and fetchMailThreads call canonical /v1/notify/mail endpoints', async () => {
     const fetchList = mockFetch({
       status: 200,
       body: { addresses: [{ id: 'ag-1', handle: 'sales', address: 'sales@acme.com', autonomy_policy: 'approve_external' }] },
@@ -638,7 +638,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
       { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchCreate },
     )
     expect(created.address).toBe('support@acme.com')
-    expect(fetchCreate.mock.calls[0]?.[0]).toBe('https://api.test/v1/mail/agent-addresses')
+    expect(fetchCreate.mock.calls[0]?.[0]).toBe('https://api.test/v1/notify/mail/agent-addresses')
 
     const fetchThreads = mockFetch({
       status: 200,
@@ -649,6 +649,6 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
       { baseUrl: 'https://api.test', token: 'tok', fetchImpl: fetchThreads },
     )
     expect(threads.threads).toHaveLength(1)
-    expect(String(fetchThreads.mock.calls[0]?.[0])).toContain('/v1/mail/threads?mailbox=inbox&agent_address=sales%40acme.com')
+    expect(String(fetchThreads.mock.calls[0]?.[0])).toContain('/v1/notify/mail/threads?mailbox=inbox&agent_address=sales%40acme.com')
   })
 })

@@ -1,26 +1,26 @@
 /**
- * Hanzo CapTable (`/v1/captable/*`) clean-room typed API client (HIP-1111).
+ * Hanzo CapTable (`/v1/legal/captable/*`) clean-room typed API client (HIP-1111).
  *
  * Canonical first-party API paths matching `hanzoai/cloud/apps/captable` (31 routes):
- *   - GET/PUT           /v1/captable/company
- *   - GET               /v1/captable/summary
- *   - GET/POST          /v1/captable/stakeholders
- *   - PATCH/DELETE      /v1/captable/stakeholders/:id
- *   - GET/POST          /v1/captable/classes
- *   - PATCH             /v1/captable/classes/:id
- *   - GET/POST          /v1/captable/plans
- *   - GET/POST          /v1/captable/shares
- *   - DELETE            /v1/captable/shares/:id
- *   - POST              /v1/captable/shares/transfer
- *   - GET/POST          /v1/captable/options
- *   - DELETE            /v1/captable/options/:id
- *   - GET/POST          /v1/captable/safes
- *   - DELETE            /v1/captable/safes/:id
- *   - GET/POST          /v1/captable/convertibles
- *   - DELETE            /v1/captable/convertibles/:id
- *   - GET/POST          /v1/captable/rounds
- *   - POST              /v1/captable/rounds/:id/investments
- *   - POST              /v1/captable/rounds/:id/close
+ *   - GET/PUT           /v1/legal/captable/company
+ *   - GET               /v1/legal/captable/summary
+ *   - GET/POST          /v1/legal/captable/stakeholders
+ *   - PATCH/DELETE      /v1/legal/captable/stakeholders/:id
+ *   - GET/POST          /v1/legal/captable/classes
+ *   - PATCH             /v1/legal/captable/classes/:id
+ *   - GET/POST          /v1/legal/captable/plans
+ *   - GET/POST          /v1/legal/captable/shares
+ *   - DELETE            /v1/legal/captable/shares/:id
+ *   - POST              /v1/legal/captable/shares/transfer
+ *   - GET/POST          /v1/legal/captable/options
+ *   - DELETE            /v1/legal/captable/options/:id
+ *   - GET/POST          /v1/legal/captable/safes
+ *   - DELETE            /v1/legal/captable/safes/:id
+ *   - GET/POST          /v1/legal/captable/convertibles
+ *   - DELETE            /v1/legal/captable/convertibles/:id
+ *   - GET/POST          /v1/legal/captable/rounds
+ *   - POST              /v1/legal/captable/rounds/:id/investments
+ *   - POST              /v1/legal/captable/rounds/:id/close
  */
 
 import { api } from '../lib/api'
@@ -954,7 +954,7 @@ function normalizeRound(raw: unknown): FundingRound {
 // ── Company ───────────────────────────────────────────────────────────────
 
 export async function getCompany(ctx: CapTableRequestContext = {}): Promise<CapTableCompany> {
-  const data = await requestJson<Record<string, unknown>>('/v1/captable/company', { method: 'GET' }, ctx)
+  const data = await requestJson<Record<string, unknown>>('/v1/legal/captable/company', { method: 'GET' }, ctx)
   const payload = data.company && typeof data.company === 'object' ? data.company : data
   return normalizeCompany(payload)
 }
@@ -964,7 +964,7 @@ export async function updateCompany(
   ctx: CapTableRequestContext = {},
 ): Promise<CapTableCompany> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/company',
+    '/v1/legal/captable/company',
     { method: 'PUT', body: input },
     ctx,
   )
@@ -975,7 +975,7 @@ export async function updateCompany(
 // ── Summary ───────────────────────────────────────────────────────────────
 
 export async function getCapTableSummary(ctx: CapTableRequestContext = {}): Promise<CapTableSummary> {
-  const data = await requestJson<Record<string, unknown>>('/v1/captable/summary', { method: 'GET' }, ctx)
+  const data = await requestJson<Record<string, unknown>>('/v1/legal/captable/summary', { method: 'GET' }, ctx)
   const payload = data.summary && typeof data.summary === 'object' ? data.summary : data
   return normalizeSummary(payload)
 }
@@ -983,7 +983,7 @@ export async function getCapTableSummary(ctx: CapTableRequestContext = {}): Prom
 // ── Stakeholders ──────────────────────────────────────────────────────────
 
 export async function listStakeholders(ctx: CapTableRequestContext = {}): Promise<Stakeholder[]> {
-  const data = await requestJson<unknown>('/v1/captable/stakeholders', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/stakeholders', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['stakeholders', 'items', 'data']).map(normalizeStakeholder)
 }
 
@@ -992,7 +992,7 @@ export async function createStakeholder(
   ctx: CapTableRequestContext = {},
 ): Promise<Stakeholder> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/stakeholders',
+    '/v1/legal/captable/stakeholders',
     { method: 'POST', body: input },
     ctx,
   )
@@ -1006,7 +1006,7 @@ export async function updateStakeholder(
   ctx: CapTableRequestContext = {},
 ): Promise<Stakeholder> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/captable/stakeholders/${encodeURIComponent(id)}`,
+    `/v1/legal/captable/stakeholders/${encodeURIComponent(id)}`,
     { method: 'PATCH', body: input },
     ctx,
   )
@@ -1016,16 +1016,16 @@ export async function updateStakeholder(
 
 export async function deleteStakeholder(id: string, ctx: CapTableRequestContext = {}): Promise<void> {
   await requestJson<unknown>(
-    `/v1/captable/stakeholders/${encodeURIComponent(id)}`,
+    `/v1/legal/captable/stakeholders/${encodeURIComponent(id)}`,
     { method: 'DELETE' },
     ctx,
   )
 }
 
-// ── Share Classes (`/v1/captable/classes`) ────────────────────────────────
+// ── Share Classes (`/v1/legal/captable/classes`) ────────────────────────────────
 
 export async function listShareClasses(ctx: CapTableRequestContext = {}): Promise<ShareClass[]> {
-  const data = await requestJson<unknown>('/v1/captable/classes', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/classes', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['classes', 'shareClasses', 'share_classes', 'items', 'data']).map(normalizeShareClass)
 }
 
@@ -1034,7 +1034,7 @@ export async function createShareClass(
   ctx: CapTableRequestContext = {},
 ): Promise<ShareClass> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/classes',
+    '/v1/legal/captable/classes',
     { method: 'POST', body: input },
     ctx,
   )
@@ -1053,7 +1053,7 @@ export async function updateShareClass(
   ctx: CapTableRequestContext = {},
 ): Promise<ShareClass> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/captable/classes/${encodeURIComponent(id)}`,
+    `/v1/legal/captable/classes/${encodeURIComponent(id)}`,
     { method: 'PATCH', body: input },
     ctx,
   )
@@ -1066,10 +1066,10 @@ export async function updateShareClass(
   return normalizeShareClass(payload)
 }
 
-// ── Option Plans (`/v1/captable/plans`) ───────────────────────────────────
+// ── Option Plans (`/v1/legal/captable/plans`) ───────────────────────────────────
 
 export async function listOptionPlans(ctx: CapTableRequestContext = {}): Promise<OptionPlan[]> {
-  const data = await requestJson<unknown>('/v1/captable/plans', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/plans', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['plans', 'optionPlans', 'items', 'data']).map(normalizeOptionPlan)
 }
 
@@ -1078,7 +1078,7 @@ export async function createOptionPlan(
   ctx: CapTableRequestContext = {},
 ): Promise<OptionPlan> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/plans',
+    '/v1/legal/captable/plans',
     { method: 'POST', body: input },
     ctx,
   )
@@ -1086,10 +1086,10 @@ export async function createOptionPlan(
   return normalizeOptionPlan(payload)
 }
 
-// ── Shares (`/v1/captable/shares`) ────────────────────────────────────────
+// ── Shares (`/v1/legal/captable/shares`) ────────────────────────────────────────
 
 export async function listShares(ctx: CapTableRequestContext = {}): Promise<EquityCertificate[]> {
-  const data = await requestJson<unknown>('/v1/captable/shares', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/shares', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['shares', 'certificates', 'issuances', 'items', 'data']).map((entry) =>
     normalizeCertificate(entry, 'SHARE_CERTIFICATE'),
   )
@@ -1100,7 +1100,7 @@ export async function issueShares(
   ctx: CapTableRequestContext = {},
 ): Promise<EquityCertificate> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/shares',
+    '/v1/legal/captable/shares',
     { method: 'POST', body: input },
     ctx,
   )
@@ -1114,7 +1114,7 @@ export async function issueShares(
 }
 
 export async function deleteShares(id: string, ctx: CapTableRequestContext = {}): Promise<void> {
-  await requestJson<unknown>(`/v1/captable/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }, ctx)
+  await requestJson<unknown>(`/v1/legal/captable/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }, ctx)
 }
 
 export async function transferShares(
@@ -1122,7 +1122,7 @@ export async function transferShares(
   ctx: CapTableRequestContext = {},
 ): Promise<{ transferred: boolean; shares: number }> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/shares/transfer',
+    '/v1/legal/captable/shares/transfer',
     { method: 'POST', body: input },
     ctx,
   )
@@ -1132,10 +1132,10 @@ export async function transferShares(
   }
 }
 
-// ── Options (`/v1/captable/options`) ──────────────────────────────────────
+// ── Options (`/v1/legal/captable/options`) ──────────────────────────────────────
 
 export async function listOptions(ctx: CapTableRequestContext = {}): Promise<EquityCertificate[]> {
-  const data = await requestJson<unknown>('/v1/captable/options', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/options', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['options', 'grants', 'items', 'data']).map((entry) =>
     normalizeCertificate(entry, 'OPTION_GRANT'),
   )
@@ -1146,7 +1146,7 @@ export async function grantOptions(
   ctx: CapTableRequestContext = {},
 ): Promise<EquityCertificate> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/options',
+    '/v1/legal/captable/options',
     { method: 'POST', body: input },
     ctx,
   )
@@ -1160,10 +1160,10 @@ export async function grantOptions(
 }
 
 export async function deleteOption(id: string, ctx: CapTableRequestContext = {}): Promise<void> {
-  await requestJson<unknown>(`/v1/captable/options/${encodeURIComponent(id)}`, { method: 'DELETE' }, ctx)
+  await requestJson<unknown>(`/v1/legal/captable/options/${encodeURIComponent(id)}`, { method: 'DELETE' }, ctx)
 }
 
-/** Combined shares + options ledger view using the canonical `/v1/captable/shares` & `/v1/captable/options` endpoints. */
+/** Combined shares + options ledger view using the canonical `/v1/legal/captable/shares` & `/v1/legal/captable/options` endpoints. */
 export async function listCertificates(ctx: CapTableRequestContext = {}): Promise<EquityCertificate[]> {
   const [shares, options] = await Promise.all([
     listShares(ctx),
@@ -1172,10 +1172,10 @@ export async function listCertificates(ctx: CapTableRequestContext = {}): Promis
   return [...shares, ...options]
 }
 
-// ── SAFEs (`/v1/captable/safes`) & Convertible Notes (`/v1/captable/convertibles`) ──
+// ── SAFEs (`/v1/legal/captable/safes`) & Convertible Notes (`/v1/legal/captable/convertibles`) ──
 
 export async function listSafes(ctx: CapTableRequestContext = {}): Promise<ConvertibleInstrument[]> {
-  const data = await requestJson<unknown>('/v1/captable/safes', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/safes', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['safes', 'items', 'data']).map((entry) =>
     normalizeConvertible(entry, 'SAFE_POST_MONEY'),
   )
@@ -1186,7 +1186,7 @@ export async function createSafe(
   ctx: CapTableRequestContext = {},
 ): Promise<ConvertibleInstrument> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/safes',
+    '/v1/legal/captable/safes',
     {
       method: 'POST',
       body: {
@@ -1202,11 +1202,11 @@ export async function createSafe(
 }
 
 export async function deleteSafe(id: string, ctx: CapTableRequestContext = {}): Promise<void> {
-  await requestJson<unknown>(`/v1/captable/safes/${encodeURIComponent(id)}`, { method: 'DELETE' }, ctx)
+  await requestJson<unknown>(`/v1/legal/captable/safes/${encodeURIComponent(id)}`, { method: 'DELETE' }, ctx)
 }
 
 export async function listConvertibles(ctx: CapTableRequestContext = {}): Promise<ConvertibleInstrument[]> {
-  const data = await requestJson<unknown>('/v1/captable/convertibles', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/convertibles', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['convertibles', 'notes', 'safes', 'items', 'data']).map((entry) =>
     normalizeConvertible(entry, 'CONVERTIBLE_NOTE'),
   )
@@ -1217,7 +1217,7 @@ export async function createConvertible(
   ctx: CapTableRequestContext = {},
 ): Promise<ConvertibleInstrument> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/convertibles',
+    '/v1/legal/captable/convertibles',
     {
       method: 'POST',
       body: {
@@ -1238,16 +1238,16 @@ export async function createConvertible(
 
 export async function deleteConvertible(id: string, ctx: CapTableRequestContext = {}): Promise<void> {
   await requestJson<unknown>(
-    `/v1/captable/convertibles/${encodeURIComponent(id)}`,
+    `/v1/legal/captable/convertibles/${encodeURIComponent(id)}`,
     { method: 'DELETE' },
     ctx,
   )
 }
 
-// ── Funding Rounds (`/v1/captable/rounds`) ────────────────────────────────
+// ── Funding Rounds (`/v1/legal/captable/rounds`) ────────────────────────────────
 
 export async function listFundingRounds(ctx: CapTableRequestContext = {}): Promise<FundingRound[]> {
-  const data = await requestJson<unknown>('/v1/captable/rounds', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/captable/rounds', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['rounds', 'items', 'data']).map(normalizeRound)
 }
 
@@ -1268,7 +1268,7 @@ export async function createFundingRound(
         ? input.amountRaisedCents / 100
         : 0
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/captable/rounds',
+    '/v1/legal/captable/rounds',
     {
       method: 'POST',
       body: {
@@ -1293,7 +1293,7 @@ export async function addRoundInvestment(
   ctx: CapTableRequestContext = {},
 ): Promise<RoundInvestment> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/captable/rounds/${encodeURIComponent(roundId)}/investments`,
+    `/v1/legal/captable/rounds/${encodeURIComponent(roundId)}/investments`,
     { method: 'POST', body: input },
     ctx,
   )
@@ -1307,7 +1307,7 @@ export async function closeFundingRound(
   ctx: CapTableRequestContext = {},
 ): Promise<FundingRound> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/captable/rounds/${encodeURIComponent(roundId)}/close`,
+    `/v1/legal/captable/rounds/${encodeURIComponent(roundId)}/close`,
     { method: 'POST', body: input },
     ctx,
   )

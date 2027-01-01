@@ -740,7 +740,7 @@ export function Science({
             </XStack>
             <Text fontSize="$2" color="$ink" flex={1} minW={0}>
               {t('Reconnecting to local hanzod')} ({hanzod.origin}, attempt #{Math.max(1, hanzod.reconnectAttempts)}) —{' '}
-              {t('Cloud /v1/research and hanzoai/tasks remain live and your session state is preserved.')}
+              {t('Cloud /v1/science and hanzoai/tasks remain live and your session state is preserved.')}
             </Text>
           </XStack>
           <Button

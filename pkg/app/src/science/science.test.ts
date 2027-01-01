@@ -421,7 +421,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     expect(nights.map((n) => n.sha)).toEqual(['harness1', 'feedfacecafe', 'harness3'])
   })
 
-  test('pages GET /v1/research/runs at limit=200 by its next cursor, and stops after 5 pages', async () => {
+  test('pages GET /v1/science/runs at limit=200 by its next cursor, and stops after 5 pages', async () => {
     const urls: string[] = []
     let pages = 3
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
@@ -440,9 +440,9 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     const runs = await listRuns({ benchmark: 'serve' })
     expect(runs.map((r) => r.id)).toEqual(['run-1a', 'run-1b', 'run-2a', 'run-2b', 'run-3a', 'run-3b'])
     expect(urls).toEqual([
-      'https://api.hanzo.ai/v1/research/runs?benchmark=serve&limit=200',
-      'https://api.hanzo.ai/v1/research/runs?benchmark=serve&limit=200&cursor=cur1',
-      'https://api.hanzo.ai/v1/research/runs?benchmark=serve&limit=200&cursor=cur2',
+      'https://api.hanzo.ai/v1/science/runs?benchmark=serve&limit=200',
+      'https://api.hanzo.ai/v1/science/runs?benchmark=serve&limit=200&cursor=cur1',
+      'https://api.hanzo.ai/v1/science/runs?benchmark=serve&limit=200&cursor=cur2',
     ])
 
     urls.length = 0
@@ -472,7 +472,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
       seen.push({ url, method, headers, body })
 
-      if (url.startsWith('https://api.hanzo.ai/v1/research/compare')) {
+      if (url.startsWith('https://api.hanzo.ai/v1/science/compare')) {
         return new Response(
           JSON.stringify({
             comparable: true,
@@ -483,19 +483,19 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           { status: 200 },
         )
       }
-      if (url.startsWith(`https://api.hanzo.ai/v1/research/artifacts/${realHash}`)) {
+      if (url.startsWith(`https://api.hanzo.ai/v1/science/artifacts/${realHash}`)) {
         return new Response(artifactBytes, {
           status: 200,
           headers: { 'content-type': 'application/json' },
         })
       }
-      if (url.startsWith('https://api.hanzo.ai/v1/research/artifacts/00000000')) {
+      if (url.startsWith('https://api.hanzo.ai/v1/science/artifacts/00000000')) {
         return new Response(artifactBytes, {
           status: 200,
           headers: { 'content-type': 'application/json' },
         })
       }
-      if (url === 'https://api.hanzo.ai/v1/research/evidence' && method === 'POST') {
+      if (url === 'https://api.hanzo.ai/v1/science/evidence' && method === 'POST') {
         const b = body as Record<string, unknown>
         return new Response(
           JSON.stringify({
@@ -511,7 +511,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           { status: 200 },
         )
       }
-      if (url.startsWith('https://api.hanzo.ai/v1/research/experiments')) {
+      if (url.startsWith('https://api.hanzo.ai/v1/science/experiments')) {
         return new Response(
           JSON.stringify({
             data: [
@@ -531,7 +531,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           { status: 200 },
         )
       }
-      if (url.startsWith('https://api.hanzo.ai/v1/research/evidence?uri=')) {
+      if (url.startsWith('https://api.hanzo.ai/v1/science/evidence?uri=')) {
         return new Response(JSON.stringify({ data: [] }), { status: 200 })
       }
       return new Response(JSON.stringify({}), { status: 404 })
@@ -631,7 +631,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           { status: 200 },
         )
       }
-      if (url === 'http://127.0.0.1:3690/v1/research/health') {
+      if (url === 'http://127.0.0.1:3690/v1/science/health') {
         return new Response(JSON.stringify({ ok: true, sandbox: 'hanzo-vm', hanzo_vm_available: true }), {
           status: 200,
         })
@@ -987,7 +987,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
 
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/research/expected-runs')) {
+      if (url.includes('/v1/science/expected-runs')) {
         return new Response(
           JSON.stringify({
             total: 1,

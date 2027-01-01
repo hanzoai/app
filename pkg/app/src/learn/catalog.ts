@@ -220,7 +220,7 @@ export const KAI_301_LAB_STEPS: readonly CourseLabStep[] = [
     stepNumber: 7,
     title: 'Evaluate Calibration & Pre-Registered Threshold',
     objective: 'Verify the candidate checkpoint beats baseline accuracy AND stays below the pre-registered ECE ceiling on the untouched holdout set.',
-    endpoint: 'POST /v1/research/compare',
+    endpoint: 'POST /v1/science/compare',
     snippetLanguage: 'bash',
     snippet: `hanzo kai eval --capability acme-lead-triage \\\n  --checkpoint cand_v1 --compare ./evals/baseline.json`,
     verificationHint: 'Do not celebrate throughput gains until accuracy >= min_accuracy and ECE <= max_ece pass simultaneously.',
@@ -387,7 +387,7 @@ export const ADVENTURE_GOALS: readonly AdventureGoal[] = [
     id: 'autonomous-science',
     title: 'Run Autonomous Science Loops',
     subtitle: 'Pre-register hypotheses, automate GPU benchmarks, and compound verified discoveries.',
-    stackTag: 'Hanzo Science · /v1/research',
+    stackTag: 'Hanzo Science · /v1/science',
     starterSlug: 'continuous-improvement',
     coreSlugs: ['science-discovery', 'autonomous-research', 'research-autopilot', 'recursive-improvement'],
     certificationId: 'cert-autonomous-science',
@@ -466,7 +466,7 @@ export const FACULTY_BOTS: readonly FacultyBot[] = [
     avatar: '/agents/sci.png',
     quickPrompts: [
       'Audit my baseline vs candidate comparison for leakage or underpowering',
-      'Help me write a falsifiable pre-registered study spec for /v1/research',
+      'Help me write a falsifiable pre-registered study spec for /v1/science',
       'Explain Expected Calibration Error (ECE) and Brier score trade-offs',
     ],
     systemStyle:
@@ -668,7 +668,7 @@ function buildStandardLabSteps(seed: CourseSeed): CourseLabStep[] {
       stepNumber: 4,
       title: 'Run Regression Audit & Package Capstone Evidence',
       objective: 'Compare candidate vs baseline metrics, verify zero regressions, and export receipts for Capstone verification.',
-      endpoint: 'POST /v1/research/compare',
+      endpoint: 'POST /v1/science/compare',
       snippetLanguage: 'bash',
       snippet: `hanzo science compare --baseline ./evals/${seed.slug}-baseline.json --candidate ./evals/${seed.slug}-cand.json`,
       verificationHint: 'Confirm pre-registered threshold passed before submitting on the Capstone tab.',
@@ -692,7 +692,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     objectives: [
       'Formulate falsifiable improvement hypotheses with pre-registered metrics before changing code or prompts',
       'Instrument deterministic evaluation suites that separate real capability gains from variance',
-      'Automate weekly improvement loops with Hanzo Flow and /v1/research experiment tracking',
+      'Automate weekly improvement loops with Hanzo Flow and /v1/science experiment tracking',
     ],
     capstoneDeliverable: 'Baseline-vs-candidate improvement report with locked dataset SHA-256 and verified metric delta.',
     defaultFaculty: 'edu',
@@ -706,7 +706,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     ],
     docsSlug: 'university/continuous-improvement',
     docsTopic: 'Continuous Improvement',
-    endpoint: 'POST /v1/research/studies',
+    endpoint: 'POST /v1/science/studies',
     moduleTitles: [
       'The Closed-Loop Improvement Method',
       'Pre-Registered Thresholds & Baseline Discipline',
@@ -888,14 +888,14 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     objectives: [
       'Prepare deduplicated SFT and preference corpora with contamination checks',
       'Run LoRA and GRPO post-training jobs with automated verifier rewards',
-      'Publish checkpoint lineage and benchmark deltas directly to /v1/research',
+      'Publish checkpoint lineage and benchmark deltas directly to /v1/science',
     ],
     capstoneDeliverable: 'Fine-tuned Zen adapter/checkpoint beating base Zen on a domain verifier benchmark without general-task regression.',
     defaultFaculty: 'sci',
     certificationTracks: ['cert-model-eng'],
     docsSlug: 'zen/training',
     docsTopic: 'Zen Native Post-Training',
-    endpoint: 'POST /v1/research/runs',
+    endpoint: 'POST /v1/science/runs',
     moduleTitles: [
       'Corpus Filtering, Deduplication & Decontamination',
       'Parameter-Efficient Fine-Tuning (LoRA / DoRA)',
@@ -926,7 +926,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     certificationTracks: ['cert-model-eng'],
     docsSlug: 'compute/ml-systems',
     docsTopic: 'ML Systems & GPU Serving',
-    endpoint: 'GET /v1/research/machines',
+    endpoint: 'GET /v1/science/machines',
     moduleTitles: [
       'Roofline Modeling & GPU Memory Hierarchy',
       'Continuous Batching & Paged KV-Cache Engines',
@@ -988,7 +988,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     certificationTracks: ['cert-model-eng'],
     docsSlug: 'university/reinforcement-learning',
     docsTopic: 'Reinforcement Learning',
-    endpoint: 'POST /v1/research/experiments',
+    endpoint: 'POST /v1/science/experiments',
     moduleTitles: [
       'MDPs, Policies & Verifiable Reward Design',
       'Policy Gradients, PPO & Group-Relative Optimization',
@@ -1040,10 +1040,10 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     duration: '4 hours',
     pricingTier: '$99',
     summary: 'Design falsifiable studies, pin dataset digests, compare baseline vs candidate runs, and log reproducible evidence on Hanzo Science.',
-    architectureFit: 'Directly backed by `/science` Studies, Benchmarks, and `/v1/research/*` immutable evidence ledgers.',
+    architectureFit: 'Directly backed by `/science` Studies, Benchmarks, and `/v1/science/*` immutable evidence ledgers.',
     prerequisites: ['continuous-improvement'],
     objectives: [
-      'Author pre-registered studies in /v1/research/studies with explicit success criteria',
+      'Author pre-registered studies in /v1/science/studies with explicit success criteria',
       'Compare baseline vs candidate runs with confidence intervals and overlap checks',
       'Attach content-addressed artifacts (SHA-256) so every claim is independently reproducible',
     ],
@@ -1052,7 +1052,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     certificationTracks: ['cert-autonomous-science'],
     docsSlug: 'science',
     docsTopic: 'Hanzo Science Studies',
-    endpoint: 'GET /v1/research/studies',
+    endpoint: 'GET /v1/science/studies',
     labKind: 'science',
     moduleTitles: [
       'Falsifiability & Pre-Registered Study Specs',
@@ -1072,7 +1072,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     duration: '6 hours',
     pricingTier: '$199',
     summary: 'Orchestrate research agents that read papers, formulate testable hypotheses, generate experiment code, and verify results without hallucinated citations.',
-    architectureFit: 'Bridges `/science` Autonomy opportunities with `/v1/research` experiment execution and Hanzo Knowledge RAG.',
+    architectureFit: 'Bridges `/science` Autonomy opportunities with `/v1/science` experiment execution and Hanzo Knowledge RAG.',
     prerequisites: ['science-discovery'],
     objectives: [
       'Ground hypothesis generation in verified corpus retrieval and citation checking',
@@ -1084,7 +1084,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     certificationTracks: ['cert-autonomous-science'],
     docsSlug: 'science/autonomous-research',
     docsTopic: 'Autonomous Research Agents',
-    endpoint: 'POST /v1/research/experiments',
+    endpoint: 'POST /v1/science/experiments',
     labKind: 'science',
     moduleTitles: [
       'Grounded Literature Ingestion & Citation Graphs',
@@ -1116,7 +1116,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     certificationTracks: ['cert-autonomous-science'],
     docsSlug: 'science/autopilot',
     docsTopic: 'Research Autopilot & Fleets',
-    endpoint: 'GET /v1/research/runs',
+    endpoint: 'GET /v1/science/runs',
     labKind: 'science',
     moduleTitles: [
       'Hybrid Fleet Topology: hanzod & Cloud Leases',
@@ -1148,7 +1148,7 @@ const COURSE_SEEDS: readonly CourseSeed[] = [
     certificationTracks: ['cert-autonomous-science'],
     docsSlug: 'science/recursive-improvement',
     docsTopic: 'Recursive Improvement Loops',
-    endpoint: 'POST /v1/research/compare',
+    endpoint: 'POST /v1/science/compare',
     labKind: 'science',
     moduleTitles: [
       'Immutable Evaluators vs Mutable Policies',

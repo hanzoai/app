@@ -53,7 +53,7 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
         await gate
         return json({ error: 'CapTable ledger unreachable' }, 503)
       }
-      if (path === '/v1/captable/summary') {
+      if (path === '/v1/legal/captable/summary') {
         return json({
           totals: { outstandingShares: 0, grantedOptions: 0, fullyDilutedShares: 0, stakeholders: 0, shareClasses: 0 },
           byShareClass: [],
@@ -131,11 +131,11 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ method, path, body })
 
-      if (method === 'GET' && path === '/v1/captable/company') {
+      if (method === 'GET' && path === '/v1/legal/captable/company') {
         return json({ id: 'co_1', name: 'Hanzo AI Inc.', jurisdiction: 'DE', currency: 'USD' })
       }
 
-      if (method === 'GET' && path === '/v1/captable/summary') {
+      if (method === 'GET' && path === '/v1/legal/captable/summary') {
         return json({
           company: { name: 'Hanzo AI Inc.' },
           totals: {
@@ -158,8 +158,8 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
         })
       }
 
-      if (method === 'GET' && path === '/v1/captable/stakeholders') return json({ stakeholders })
-      if (method === 'POST' && path === '/v1/captable/stakeholders') {
+      if (method === 'GET' && path === '/v1/legal/captable/stakeholders') return json({ stakeholders })
+      if (method === 'POST' && path === '/v1/legal/captable/stakeholders') {
         const created = {
           id: 'sh_new',
           name: body.name,
@@ -174,18 +174,18 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
         return json(created, 201)
       }
 
-      if (method === 'GET' && path === '/v1/captable/classes') return json({ classes })
-      if (method === 'POST' && path === '/v1/captable/classes') {
+      if (method === 'GET' && path === '/v1/legal/captable/classes') return json({ classes })
+      if (method === 'POST' && path === '/v1/legal/captable/classes') {
         const created = { id: 'sc_new', ...body, issuedShares: 0 }
         classes.push(created)
         return json(created, 201)
       }
 
-      if (method === 'GET' && path === '/v1/captable/plans') {
+      if (method === 'GET' && path === '/v1/legal/captable/plans') {
         return json({ plans: [{ id: 'pl_1', name: '2026 Plan', authorizedShares: 2_000_000, grantedShares: 550_000, availableShares: 1_450_000 }] })
       }
 
-      if (method === 'GET' && path === '/v1/captable/shares') {
+      if (method === 'GET' && path === '/v1/legal/captable/shares') {
         return json({
           shares: [
             { id: 'cert_1', certificateNumber: 'CS-001', stakeholderId: 'sh_1', stakeholderName: 'Founder Holdings LLC', shareClassId: 'sc_common', shareClassName: 'Common Stock', shares: 8_000_000, status: 'ACTIVE' },
@@ -193,7 +193,7 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
         })
       }
 
-      if (method === 'GET' && path === '/v1/captable/options') {
+      if (method === 'GET' && path === '/v1/legal/captable/options') {
         return json({
           options: [
             { id: 'grant_1', grantNumber: 'OPT-014', stakeholderId: 'sh_emp', stakeholderName: 'Senior Engineer', shareClassName: '2026 Equity Incentive Pool', shares: 550_000, vestedShares: 137_500, status: 'ACTIVE' },
@@ -201,7 +201,7 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
         })
       }
 
-      if (method === 'GET' && path === '/v1/captable/safes') {
+      if (method === 'GET' && path === '/v1/legal/captable/safes') {
         return json({
           safes: [
             { id: 'safe_1', kind: 'SAFE_POST_MONEY', stakeholderName: 'Frontier Syndicate', principal: 500_000, valuationCap: 25_000_000, discountPct: 20, status: 'OUTSTANDING' },
@@ -209,10 +209,10 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
         })
       }
 
-      if (method === 'GET' && path === '/v1/captable/convertibles') return json({ convertibles: [] })
+      if (method === 'GET' && path === '/v1/legal/captable/convertibles') return json({ convertibles: [] })
 
-      if (method === 'GET' && path === '/v1/captable/rounds') return json({ rounds })
-      if (method === 'POST' && path === '/v1/captable/rounds') {
+      if (method === 'GET' && path === '/v1/legal/captable/rounds') return json({ rounds })
+      if (method === 'POST' && path === '/v1/legal/captable/rounds') {
         const created = {
           id: 'rd_a',
           name: body.name,
@@ -224,7 +224,7 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
         rounds.unshift(created)
         return json(created, 201)
       }
-      if (method === 'POST' && path === '/v1/captable/rounds/rd_a/close') {
+      if (method === 'POST' && path === '/v1/legal/captable/rounds/rd_a/close') {
         return json({ id: 'rd_a', name: 'Series A', preMoneyValuation: 40_000_000, amountRaised: 10_000_000, postMoneyValuation: 50_000_000, status: 'CLOSED' })
       }
 
@@ -244,11 +244,11 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
     expect(document.querySelector('[data-slot="captable-toolbar"]')).not.toBeNull()
 
     // Verify canonical routes were hit (never /share-classes or /certificates)
-    expect(calls.some((c) => c.path === '/v1/captable/classes')).toBe(true)
-    expect(calls.some((c) => c.path === '/v1/captable/shares')).toBe(true)
-    expect(calls.some((c) => c.path === '/v1/captable/options')).toBe(true)
-    expect(calls.some((c) => c.path === '/v1/captable/safes')).toBe(true)
-    expect(calls.some((c) => c.path === '/v1/captable/share-classes' || c.path === '/v1/captable/certificates')).toBe(false)
+    expect(calls.some((c) => c.path === '/v1/legal/captable/classes')).toBe(true)
+    expect(calls.some((c) => c.path === '/v1/legal/captable/shares')).toBe(true)
+    expect(calls.some((c) => c.path === '/v1/legal/captable/options')).toBe(true)
+    expect(calls.some((c) => c.path === '/v1/legal/captable/safes')).toBe(true)
+    expect(calls.some((c) => c.path === '/v1/legal/captable/share-classes' || c.path === '/v1/legal/captable/certificates')).toBe(false)
 
     // Summary metrics & ownership breakdown (real USD dollars parsed accurately — never $0.00)
     const summaryText = document.querySelector('[data-slot="captable-summary"]')?.textContent ?? ''
@@ -266,7 +266,7 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
     await typeInto(document.querySelector<HTMLInputElement>('input[aria-label="Stakeholder email"]')!, 'deals@quantum.vc')
     await tap(document.querySelector('[data-slot="captable-add-stakeholder-submit"]')!)
     await settle(160)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/captable/stakeholders')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/captable/stakeholders')).toBe(true)
     expect(document.body.textContent).toContain('Quantum Capital')
 
     // Share Classes tab
@@ -294,7 +294,7 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
     await tap(document.querySelector('[data-slot="captable-create-round-submit"]')!)
     await settle(160)
 
-    const roundCall = calls.find((c) => c.method === 'POST' && c.path === '/v1/captable/rounds')
+    const roundCall = calls.find((c) => c.method === 'POST' && c.path === '/v1/legal/captable/rounds')
     expect(roundCall?.body).toMatchObject({
       name: 'Series A',
       preMoneyValuation: 40_000_000,
@@ -304,7 +304,7 @@ describe('Hanzo CapTable (@hanzo/gui workspace)', () => {
 
     await tap(document.querySelector('[data-slot="captable-round-close-btn"]')!)
     await settle(140)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/captable/rounds/rd_a/close')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/captable/rounds/rd_a/close')).toBe(true)
 
     // Modeling tab: Vesting Calculator + Exit Waterfall Simulator
     await tap(document.querySelector('[data-slot="captable-tab-modeling"]')!)

@@ -184,7 +184,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export async function listHypotheses(project?: string): Promise<HypothesisRecord[]> {
   const q = project ? `?project=${encodeURIComponent(project)}` : ''
-  const out = await requestJson<{ data?: HypothesisRecord[] }>(`${api()}/v1/research/hypotheses${q}`, {
+  const out = await requestJson<{ data?: HypothesisRecord[] }>(`${api()}/v1/science/hypotheses${q}`, {
     headers: authHeaders(),
   })
   return out.data ?? []
@@ -197,7 +197,7 @@ export async function registerHypothesis(input: {
   dataset_refs?: string[]
   budget?: HypothesisBudget
 }): Promise<HypothesisRecord> {
-  return requestJson<HypothesisRecord>(`${api()}/v1/research/hypotheses`, {
+  return requestJson<HypothesisRecord>(`${api()}/v1/science/hypotheses`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({
@@ -211,14 +211,14 @@ export async function registerHypothesis(input: {
 }
 
 export async function listResearchRuns(): Promise<ResearchRun[]> {
-  const out = await requestJson<{ data?: ResearchRun[] }>(`${api()}/v1/research/runs`, {
+  const out = await requestJson<{ data?: ResearchRun[] }>(`${api()}/v1/science/runs`, {
     headers: authHeaders(),
   })
   return out.data ?? []
 }
 
 export async function recordResearchRun(run: ResearchRun): Promise<{ recorded: number; canonical: number }> {
-  return requestJson<{ recorded: number; canonical: number }>(`${api()}/v1/research/runs`, {
+  return requestJson<{ recorded: number; canonical: number }>(`${api()}/v1/science/runs`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({ runs: [run] }),
@@ -226,7 +226,7 @@ export async function recordResearchRun(run: ResearchRun): Promise<{ recorded: n
 }
 
 export async function listClaims(): Promise<ResearchClaim[]> {
-  const out = await requestJson<{ data?: ResearchClaim[] }>(`${api()}/v1/research/claims`, {
+  const out = await requestJson<{ data?: ResearchClaim[] }>(`${api()}/v1/science/claims`, {
     headers: authHeaders(),
   })
   return out.data ?? []
@@ -240,7 +240,7 @@ export async function fileClaim(input: {
   metric: string
   effect_size: number
 }): Promise<ResearchClaim> {
-  return requestJson<ResearchClaim>(`${api()}/v1/research/claims`, {
+  return requestJson<ResearchClaim>(`${api()}/v1/science/claims`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify(input),
@@ -248,7 +248,7 @@ export async function fileClaim(input: {
 }
 
 export async function replicateClaim(claimId: string, runId: string): Promise<ResearchClaim> {
-  return requestJson<ResearchClaim>(`${api()}/v1/research/claims/${encodeURIComponent(claimId)}/replicate`, {
+  return requestJson<ResearchClaim>(`${api()}/v1/science/claims/${encodeURIComponent(claimId)}/replicate`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({ run_id: runId }),
@@ -256,7 +256,7 @@ export async function replicateClaim(claimId: string, runId: string): Promise<Re
 }
 
 export async function retractClaim(claimId: string, evidenceRef: string, summary: string): Promise<ResearchClaim> {
-  return requestJson<ResearchClaim>(`${api()}/v1/research/claims/${encodeURIComponent(claimId)}/retract`, {
+  return requestJson<ResearchClaim>(`${api()}/v1/science/claims/${encodeURIComponent(claimId)}/retract`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({ evidence_ref: evidenceRef, summary }),
@@ -264,14 +264,14 @@ export async function retractClaim(claimId: string, evidenceRef: string, summary
 }
 
 export async function listCandidates(): Promise<EvolutionCandidate[]> {
-  const out = await requestJson<{ data?: EvolutionCandidate[] }>(`${api()}/v1/research/candidates`, {
+  const out = await requestJson<{ data?: EvolutionCandidate[] }>(`${api()}/v1/science/candidates`, {
     headers: authHeaders(),
   })
   return out.data ?? []
 }
 
 export async function listCandidateFrontier(): Promise<EvolutionCandidate[]> {
-  const out = await requestJson<{ data?: EvolutionCandidate[] }>(`${api()}/v1/research/candidates/frontier`, {
+  const out = await requestJson<{ data?: EvolutionCandidate[] }>(`${api()}/v1/science/candidates/frontier`, {
     headers: authHeaders(),
   })
   return out.data ?? []
@@ -285,7 +285,7 @@ export async function proposeCandidate(input: {
   gate_ref: string
   product_fitness?: ProductFitness
 }): Promise<EvolutionCandidate> {
-  return requestJson<EvolutionCandidate>(`${api()}/v1/research/candidates`, {
+  return requestJson<EvolutionCandidate>(`${api()}/v1/science/candidates`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({
@@ -303,7 +303,7 @@ export async function qualifyCandidate(
     promote?: boolean
   },
 ): Promise<EvolutionCandidate> {
-  return requestJson<EvolutionCandidate>(`${api()}/v1/research/candidates/${encodeURIComponent(candidateId)}/qualify`, {
+  return requestJson<EvolutionCandidate>(`${api()}/v1/science/candidates/${encodeURIComponent(candidateId)}/qualify`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify(input),
@@ -312,14 +312,14 @@ export async function qualifyCandidate(
 
 export async function fetchXP(domain?: string): Promise<XPResponse> {
   const q = domain ? `?domain=${encodeURIComponent(domain)}` : ''
-  return requestJson<XPResponse>(`${api()}/v1/research/xp${q}`, {
+  return requestJson<XPResponse>(`${api()}/v1/science/xp${q}`, {
     headers: authHeaders(),
   })
 }
 
 export async function probeLocalHanzod(origin = DEFAULT_LOCAL_HANZOD, signal?: AbortSignal): Promise<HanzodResearchHealth | null> {
   try {
-    const res = await fetch(`${origin.replace(/\/+$/, '')}/v1/research/health`, { cache: 'no-store', signal })
+    const res = await fetch(`${origin.replace(/\/+$/, '')}/v1/science/health`, { cache: 'no-store', signal })
     if (!res.ok) return null
     return (await res.json()) as HanzodResearchHealth
   } catch {
@@ -341,7 +341,7 @@ export async function executeOnLocalHanzod(
   },
   origin = DEFAULT_LOCAL_HANZOD,
 ): Promise<LocalExecutionResult> {
-  return requestJson<LocalExecutionResult>(`${origin.replace(/\/+$/, '')}/v1/research/runs`, {
+  return requestJson<LocalExecutionResult>(`${origin.replace(/\/+$/, '')}/v1/science/runs`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({

@@ -1,7 +1,7 @@
 'use client'
 
 /**
- * Create / Provision Agent Mailbox modal (`POST /v1/mail/agent-addresses`).
+ * Create / Provision Agent Mailbox modal (`POST /v1/notify/mail/agent-addresses`).
  *
  * Offers the six canonical Hanzo agent mailbox presets (`research@`, `sales@`,
  * `support@`, `engineering@`, `assistant@`, `finance@`) as well as custom

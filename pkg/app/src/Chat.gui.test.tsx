@@ -269,7 +269,7 @@ describe('Web search', () => {
 
   test('searches the web for this conversation, and is not Deep research', async () => {
     catalog()
-    api.on('POST /v1/websearch', { status: 200, body: { results: [{ title: 'Dublin Marathon 2026 results', url: 'https://news.test/marathon', content: 'Kipchoge Jr won in 2:06:41.' }] } })
+    api.on('POST /v1/search/web', { status: 200, body: { results: [{ title: 'Dublin Marathon 2026 results', url: 'https://news.test/marathon', content: 'Kipchoge Jr won in 2:06:41.' }] } })
     at = await drawChat()
     await settle(60)
     await plus('plus-web-search')
@@ -281,7 +281,7 @@ describe('Web search', () => {
     await key('Escape')
     await ask('Who won the Dublin marathon this year?')
     const turn = await api.turn()
-    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/v1/websearch')).toBe(true)
+    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/v1/search/web')).toBe(true)
     // The lookup ran in the client, before the model was asked: what it found is in what the
     // model reads, and the model is asked without tools.
     expect(turn.asked.tools).toBeUndefined()
@@ -293,13 +293,13 @@ describe('Web search', () => {
 
   test('on, it searches every turn, even one the web would skip by its shape', async () => {
     catalog()
-    api.on('POST /v1/websearch', { status: 200, body: { results: [{ title: 'Node 26 release notes', url: 'https://news.test/node', content: 'Node 26 ships Temporal.' }] } })
+    api.on('POST /v1/search/web', { status: 200, body: { results: [{ title: 'Node 26 release notes', url: 'https://news.test/node', content: 'Node 26 ships Temporal.' }] } })
     at = await drawChat()
     await settle(60)
     await plus('plus-web-search')
     await ask('const when = Temporal.Now.instant()')
     const turn = await api.turn()
-    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/v1/websearch')).toBe(true)
+    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/v1/search/web')).toBe(true)
     expect(String(turn.asked.messages?.[0]?.content)).toContain('Node 26 ships Temporal.')
     await turn.end()
   })
@@ -310,7 +310,7 @@ describe('Web search', () => {
     await settle(60)
     await ask('Who won the Dublin marathon this year?')
     const turn = await api.turn()
-    expect(api.calls.some((c) => c.path === '/v1/websearch')).toBe(false)
+    expect(api.calls.some((c) => c.path === '/v1/search/web')).toBe(false)
     await turn.end()
   })
 })

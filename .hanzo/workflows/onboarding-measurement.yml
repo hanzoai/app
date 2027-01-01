@@ -64,7 +64,7 @@ jobs:
           ONBOARDING_CLEANUP_TOKEN: ${{ secrets.ONBOARDING_CLEANUP_TOKEN }}
         run: bun measurement/onboarding/onboarding-measure.ts
 
-      - name: Post the summary to /v1/research
+      - name: Post the summary to /v1/science
         if: steps.config.outputs.configured == 'true'
         env:
           HANZO_RESEARCH_TOKEN: ${{ secrets.HANZO_RESEARCH_TOKEN }}

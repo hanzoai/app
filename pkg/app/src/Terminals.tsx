@@ -649,7 +649,7 @@ export default function Terminals() {
           onStop={fleet.stop}
           agent={fleet.agent}
           account={fleet.account}
-          // The plan's cap on tabs streaming at once (GET /v1/entitlements): null enforces nothing.
+          // The plan's cap on tabs streaming at once (GET /v1/billing/entitlement): null enforces nothing.
           streams={fleet.streams}
           {...where().tabs}
         />

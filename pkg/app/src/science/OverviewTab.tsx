@@ -563,7 +563,7 @@ export function OverviewTab({
               {t('Research progress & qualification truth')}
             </Text>
             <Text fontSize="$1" color="$faint">
-              {t('Live counts from Hanzo Cloud (/v1/research, /v1/science, /v1/workflow) · retracted runs excluded from verified totals')}
+              {t('Live counts from Hanzo Cloud (/v1/science, /v1/science, /v1/workflow) · retracted runs excluded from verified totals')}
             </Text>
           </YStack>
           <XStack items="center" gap="$1.5" flexWrap="wrap" maxW="100%">

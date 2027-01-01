@@ -1383,7 +1383,7 @@ export function clearSessionVectors(collection?: string): void {
   sessionVectorStore.delete(collection.trim().toLowerCase())
 }
 
-// ── Native Hanzo Cloud Knowledge Base (`/v1/knowledge/*` & `/v1/crawl`) ─────
+// ── Native Hanzo Cloud Knowledge Base (`/v1/knowledge/*` & `/v1/search/crawl`) ─────
 
 export interface KnowledgeFile {
   id: string
@@ -1483,13 +1483,13 @@ export interface CrawlDocumentResult {
   markdown: string
 }
 
-/** Fetches a single URL via Hanzo Cloud `POST /v1/crawl` and returns clean Markdown. */
+/** Fetches a single URL via Hanzo Cloud `POST /v1/search/crawl` and returns clean Markdown. */
 export async function crawlUrl(url: string, signal?: AbortSignal): Promise<CrawlDocumentResult> {
   const target = url.trim()
   if (!/^https?:\/\//i.test(target)) {
     throw new Error('URL must start with http:// or https://')
   }
-  const res = await fetch(`${api()}/v1/crawl`, {
+  const res = await fetch(`${api()}/v1/search/crawl`, {
     method: 'POST',
     headers: flowHeaders(true),
     body: JSON.stringify({ url: target }),
@@ -1497,7 +1497,7 @@ export async function crawlUrl(url: string, signal?: AbortSignal): Promise<Crawl
   })
   if (!res.ok) {
     const errText = await res.text().catch(() => '')
-    throw formatCloudError('Hanzo Crawl (/v1/crawl)', res.status, errText)
+    throw formatCloudError('Hanzo Crawl (/v1/search/crawl)', res.status, errText)
   }
   const body = (await res.json()) as {
     success?: boolean
@@ -2198,7 +2198,7 @@ export interface ExecuteFlowOptions {
 
 /**
  * Executes a workflow graph topologically (skipping Sticky Note documentation cards).
- * - Data Source `api_request` and `url_fetch` nodes execute live HTTP / `/v1/crawl` calls.
+ * - Data Source `api_request` and `url_fetch` nodes execute live HTTP / `/v1/search/crawl` calls.
  * - `embeddings` nodes invoke `POST ${api()}/v1/embeddings` live with `zen-embedding-3` / `zen-embedding`.
  * - `knowledge_ingestion`, `knowledge_retrieval`, and `vector_store` nodes execute live against
  *   `${api()}/v1/knowledge/*` + real cosine similarity vector scoring via Hanzo IAM.

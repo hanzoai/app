@@ -3,8 +3,8 @@
 /**
  * Hanzo Mail Compose / Reply Drawer (HIP-1430).
  *
- * Saves drafts via `POST /v1/mail/drafts` and sends via
- * `POST /v1/mail/drafts/{id}/send` with a stable per-attempt UUID
+ * Saves drafts via `POST /v1/notify/mail/drafts` and sends via
+ * `POST /v1/notify/mail/drafts/{id}/send` with a stable per-attempt UUID
  * `Idempotency-Key` header. Explicitly handles HTTP 202 Pending Approval
  * responses with a direct link to the Inbox Approvals queue.
  */

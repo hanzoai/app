@@ -40,13 +40,13 @@ describe('Hanzo Dō research routes & typed client', () => {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
       calls.push({ url, method, body, headers: init?.headers })
 
-      if (url === 'http://127.0.0.1:3690/v1/research/health') {
+      if (url === 'http://127.0.0.1:3690/v1/science/health') {
         return new Response(
           JSON.stringify({ ok: true, sandbox: 'hanzo-vm', hanzo_vm_available: true, runs_total: 1, runs_running: 0 }),
           { status: 200 },
         )
       }
-      if (url === 'https://api.hanzo.ai/v1/research/hypotheses' && method === 'POST') {
+      if (url === 'https://api.hanzo.ai/v1/science/hypotheses' && method === 'POST') {
         return new Response(
           JSON.stringify({
             project: 'default',
@@ -63,7 +63,7 @@ describe('Hanzo Dō research routes & typed client', () => {
           { status: 200 },
         )
       }
-      if (url === 'http://127.0.0.1:3690/v1/research/runs' && method === 'POST') {
+      if (url === 'http://127.0.0.1:3690/v1/science/runs' && method === 'POST') {
         return new Response(
           JSON.stringify({
             id: 'exp-local-1',
@@ -83,7 +83,7 @@ describe('Hanzo Dō research routes & typed client', () => {
           { status: 200 },
         )
       }
-      if (url === 'https://api.hanzo.ai/v1/research/claims' && method === 'POST') {
+      if (url === 'https://api.hanzo.ai/v1/science/claims' && method === 'POST') {
         return new Response(
           JSON.stringify({
             project: 'default',
@@ -117,10 +117,10 @@ describe('Hanzo Dō research routes & typed client', () => {
           { status: 200 },
         )
       }
-      if (url === 'https://api.hanzo.ai/v1/research/candidates/frontier') {
+      if (url === 'https://api.hanzo.ai/v1/science/candidates/frontier') {
         return new Response(JSON.stringify({ data: [], total: 0 }), { status: 200 })
       }
-      if (url === 'https://api.hanzo.ai/v1/research/xp') {
+      if (url === 'https://api.hanzo.ai/v1/science/xp') {
         return new Response(
           JSON.stringify({
             rule_version: '1.0.0',

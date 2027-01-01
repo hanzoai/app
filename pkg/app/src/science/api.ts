@@ -275,7 +275,7 @@ export async function probeHanzodState(
   const [manifestRes, workerRes, researchRes] = await Promise.all([
     probeOne('/v1/node'),
     probeOne('/v1/node/worker'),
-    probeOne('/v1/research/health'),
+    probeOne('/v1/science/health'),
   ])
 
   if (!manifestRes.ok && !workerRes.ok && !researchRes.ok) {
@@ -547,7 +547,7 @@ function parseRunMetadata(r: Record<string, unknown>): Pick<
 export async function listLocalHanzodRuns(origin = resolveLocalHanzodOrigin()): Promise<RunRecord[]> {
   try {
     const cleanOrigin = origin.replace(/\/+$/, '')
-    const res = await fetch(`${cleanOrigin}/v1/research/runs`, {
+    const res = await fetch(`${cleanOrigin}/v1/science/runs`, {
       headers: scienceHeaders(),
       cache: 'no-store',
     })
@@ -594,10 +594,10 @@ export async function listLocalHanzodRuns(origin = resolveLocalHanzodOrigin()): 
   }
 }
 
-// ── Cloud /v1/research Record & Experiment Planes ────────────────────────────
+// ── Cloud /v1/science Record & Experiment Planes ────────────────────────────
 
 export async function listStudies(project?: string, signal?: AbortSignal): Promise<StudyRecord[]> {
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/research/studies', {
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/studies', {
     query: { project },
     signal,
   })
@@ -620,7 +620,7 @@ export async function listStudies(project?: string, signal?: AbortSignal): Promi
 }
 
 export async function listBenchmarks(project?: string, signal?: AbortSignal): Promise<BenchmarkRecord[]> {
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/research/benchmarks', {
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/benchmarks', {
     query: { project },
     signal,
   })
@@ -653,7 +653,7 @@ export async function listBenchmarks(project?: string, signal?: AbortSignal): Pr
   })
 }
 
-/** `GET /v1/research/runs` serves pages of at most 200; defaults to 5 pages (1,000 runs), overridable via `maxPages`. */
+/** `GET /v1/science/runs` serves pages of at most 200; defaults to 5 pages (1,000 runs), overridable via `maxPages`. */
 const RUNS_PAGE = 200
 const RUNS_PAGES = 5
 
@@ -666,7 +666,7 @@ async function listCloudRuns(
   const seen = new Set<string>()
   let cursor: string | undefined
   for (let page = 0; page < maxPages; page++) {
-    const out = await requestScienceJson<{ data?: unknown[]; next?: unknown }>('/v1/research/runs', {
+    const out = await requestScienceJson<{ data?: unknown[]; next?: unknown }>('/v1/science/runs', {
       query: { ...query, limit: RUNS_PAGE, cursor },
       signal,
     })
@@ -876,7 +876,7 @@ export async function listExpectedRuns(
   project?: string,
   signal?: AbortSignal,
 ): Promise<ExpectedRunsSummary> {
-  const out = await requestScienceJson<Record<string, unknown>>('/v1/research/expected-runs', {
+  const out = await requestScienceJson<Record<string, unknown>>('/v1/science/expected-runs', {
     query: { project },
     signal,
   })
@@ -1279,7 +1279,7 @@ export function buildShootoutLeaderboard(runs: readonly RunRecord[]): AgentShoot
 }
 
 export async function compareRuns(a: string, b: string, project?: string): Promise<ComparisonResult> {
-  const out = await requestScienceJson<Record<string, unknown>>('/v1/research/compare', {
+  const out = await requestScienceJson<Record<string, unknown>>('/v1/science/compare', {
     query: { a: a.trim(), b: b.trim(), project },
   })
   return {
@@ -1365,7 +1365,7 @@ export function filterExperiments(
 
 export async function listExperiments(options: ExperimentFilterOptions = {}): Promise<ExperimentRecord[]> {
   const serverKind = options.kind && options.kind !== 'all' ? options.kind : undefined
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/research/experiments', {
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/experiments', {
     query: { project: options.project, kind: serverKind },
     signal: options.signal,
   })
@@ -1429,7 +1429,7 @@ export async function listExperiments(options: ExperimentFilterOptions = {}): Pr
 
 export async function listExperimentVersions(id: string, project?: string): Promise<ExperimentVersionRecord[]> {
   try {
-    const out = await requestScienceJson<{ versions?: unknown[] }>('/v1/research/experiments/versions', {
+    const out = await requestScienceJson<{ versions?: unknown[] }>('/v1/science/experiments/versions', {
       query: { id, project },
     })
     return asArr(out.versions).map((v) => {
@@ -1451,7 +1451,7 @@ export async function listExperimentVersions(id: string, project?: string): Prom
     })
   } catch {
     const out = await requestScienceJson<{ versions?: unknown[] }>(
-      `/v1/research/experiments/${encodeURIComponent(id)}/versions`,
+      `/v1/science/experiments/${encodeURIComponent(id)}/versions`,
       { query: { project } },
     )
     return asArr(out.versions).map((v) => {
@@ -1500,7 +1500,7 @@ function parseEvidenceRow(raw: unknown): EvidenceRecord {
 }
 
 export async function listEvidenceByUri(uri: string, signal?: AbortSignal): Promise<EvidenceRecord[]> {
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/research/evidence', {
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/evidence', {
     query: { uri: uri.trim() },
     signal,
   })
@@ -1508,7 +1508,7 @@ export async function listEvidenceByUri(uri: string, signal?: AbortSignal): Prom
 }
 
 export async function getEvidenceById(id: string, signal?: AbortSignal): Promise<EvidenceRecord> {
-  const out = await requestScienceJson<unknown>(`/v1/research/evidence/${encodeURIComponent(id.trim())}`, {
+  const out = await requestScienceJson<unknown>(`/v1/science/evidence/${encodeURIComponent(id.trim())}`, {
     signal,
   })
   return parseEvidenceRow(out)
@@ -1528,7 +1528,7 @@ export async function fileEvidence(
   const extraHeaders: Record<string, string> = {}
   if (idempotencyKey) extraHeaders['Idempotency-Key'] = idempotencyKey
 
-  const out = await requestScienceJson<unknown>('/v1/research/evidence', {
+  const out = await requestScienceJson<unknown>('/v1/science/evidence', {
     method: 'POST',
     headers: scienceHeaders({ json: true, extra: extraHeaders }),
     body: JSON.stringify({
@@ -1608,7 +1608,7 @@ export async function filePreregistration(input: PreregistrationInput): Promise<
 }
 
 export async function listHypotheses(project?: string, signal?: AbortSignal): Promise<HypothesisRecord[]> {
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/research/hypotheses', { query: { project }, signal })
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/hypotheses', { query: { project }, signal })
   return asArr(out.data).map((raw) => {
     const h = asObj(raw)
     return {
@@ -1623,7 +1623,7 @@ export async function listHypotheses(project?: string, signal?: AbortSignal): Pr
 }
 
 export async function listClaims(project?: string, signal?: AbortSignal): Promise<ClaimRecord[]> {
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/research/claims', { query: { project }, signal })
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/claims', { query: { project }, signal })
   return asArr(out.data).map((raw) => {
     const c = asObj(raw)
     return {
@@ -1638,7 +1638,7 @@ export async function listClaims(project?: string, signal?: AbortSignal): Promis
 }
 
 export async function listArtifacts(runId?: string, project?: string, signal?: AbortSignal): Promise<ArtifactRecord[]> {
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/research/artifacts', {
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/artifacts', {
     query: { run: runId, project },
     signal,
   })
@@ -1664,7 +1664,7 @@ export async function listArtifacts(runId?: string, project?: string, signal?: A
 export async function fetchAndVerifyArtifact(sha256: string, project?: string): Promise<VerifiedArtifactBlob> {
   const cleanHash = sha256.trim().replace(/^sha256:/i, '').toLowerCase()
   const root = api().replace(/\/+$/, '')
-  const url = `${root}/v1/research/artifacts/${encodeURIComponent(cleanHash)}${buildQuery({ project })}`
+  const url = `${root}/v1/science/artifacts/${encodeURIComponent(cleanHash)}${buildQuery({ project })}`
   const res = await fetch(url, {
     method: 'GET',
     headers: scienceHeaders({ accept: '*/*' }),
@@ -1722,7 +1722,7 @@ export async function listOpportunities(params: {
 } = {}): Promise<OpportunityItem[]> {
   const byId = new Map<string, OpportunityItem>()
 
-  // 1. Read versioned opportunity records stored in `/v1/research/evidence`
+  // 1. Read versioned opportunity records stored in `/v1/science/evidence`
   const uris = ['research://opportunities/default']
   for (const st of (params.studies ?? []).slice(0, 5)) {
     if (st.id) uris.push(`research://opportunities/${st.id}`)
@@ -2704,13 +2704,13 @@ export async function buildResearchSummary(params: {
   localRunningRuns?: number
   signal?: AbortSignal
 }): Promise<ResearchSummaryData> {
-  // Query `/v1/research/summary` and `/v1/research/totals` if available, then enforce strict
+  // Query `/v1/science/summary` and `/v1/science/totals` if available, then enforce strict
   // client-side epistemic separation (`proven` vs `promising_inconclusive` vs `refuted`).
   const [summaryResp, totalsResp] = await Promise.all([
-    requestScienceJson<Record<string, unknown>>('/v1/research/summary', { signal: params.signal }).catch(
+    requestScienceJson<Record<string, unknown>>('/v1/science/summary', { signal: params.signal }).catch(
       () => null,
     ),
-    requestScienceJson<Record<string, unknown>>('/v1/research/totals', { signal: params.signal }).catch(
+    requestScienceJson<Record<string, unknown>>('/v1/science/totals', { signal: params.signal }).catch(
       () => null,
     ),
   ])

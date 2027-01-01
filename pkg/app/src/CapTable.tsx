@@ -2,7 +2,7 @@
 
 /**
  * Hanzo CapTable (`/captable`) — 100% clean-room, cross-platform `@hanzo/gui` +
- * `@hanzo/ui` equity ledger covering all 31 `/v1/captable/*` routes:
+ * `@hanzo/ui` equity ledger covering all 31 `/v1/legal/captable/*` routes:
  * ownership summary, stakeholders, share classes, shares/options/plans,
  * SAFEs/notes, funding rounds, Vesting Calculator, Exit Waterfall Simulator,
  * and CSV / OCF v1 export (HIP-1111).

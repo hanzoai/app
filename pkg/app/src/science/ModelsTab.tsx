@@ -382,7 +382,7 @@ function ToolingParetoChart({
                   optimal: frontier.length,
                   axis: activeMetric === 'tokens' ? 'tokens/solved' : 'wall_s/solved',
                 })
-              : t('Live pass@1 vs tokens/solved & wall_s/solved frontier from /v1/research/runs')}
+              : t('Live pass@1 vs tokens/solved & wall_s/solved frontier from /v1/science/runs')}
           </Text>
         </YStack>
 
@@ -440,7 +440,7 @@ function ToolingParetoChart({
           </Text>
           <Text fontSize="$1" color="$quiet" text="center" maxW={480}>
             {t(
-              'Live runs from /v1/research/runs carrying pass@1 with tokens_per_solved / total_tokens or wall_s_per_solved / total_wall_s appear here automatically.',
+              'Live runs from /v1/science/runs carrying pass@1 with tokens_per_solved / total_tokens or wall_s_per_solved / total_wall_s appear here automatically.',
             )}
           </Text>
         </YStack>
@@ -1019,7 +1019,7 @@ export function ModelsTab({
             {t('Could not load Model Zoo runs')}
           </Text>
           <Text fontSize="$2" color="$quiet" text="center">
-            {t('Check connectivity to /v1/research/runs and retry.')}
+            {t('Check connectivity to /v1/science/runs and retry.')}
           </Text>
         </YStack>
         {onRefresh ? (
@@ -1056,7 +1056,7 @@ export function ModelsTab({
             {t('No evaluated models or served weights yet')}
           </Text>
           <Text fontSize="$2" color="$quiet" text="center">
-            {t('Completed canonical runs from /v1/research/runs and live fleet models from /v1/devices appear here automatically.')}
+            {t('Completed canonical runs from /v1/science/runs and live fleet models from /v1/devices appear here automatically.')}
           </Text>
         </YStack>
         {onRefresh ? (

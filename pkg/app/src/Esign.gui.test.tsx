@@ -117,7 +117,7 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ method, path, body })
 
-      if (method === 'GET' && path === '/v1/esign/documents') {
+      if (method === 'GET' && path === '/v1/legal/esign/documents') {
         return json({ documents: Object.values(docs) })
       }
       const docMatch = /^\/v1\/esign\/documents\/([^/]+)$/.exec(path)
@@ -128,12 +128,12 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
       if (method === 'GET' && auditMatch) {
         return json({ events: (docs[auditMatch[1]!]?.auditTrail as unknown[]) ?? [] })
       }
-      if (method === 'POST' && path === '/v1/esign/documents/env_draft/fields') {
+      if (method === 'POST' && path === '/v1/legal/esign/documents/env_draft/fields') {
         const created = { id: 'fld_1', ...body }
         ;(docs.env_draft.fields as unknown[]).push(created)
         return json(created, 201)
       }
-      if (method === 'POST' && path === '/v1/esign/documents/env_draft/send') {
+      if (method === 'POST' && path === '/v1/legal/esign/documents/env_draft/send') {
         docs.env_draft = {
           ...docs.env_draft,
           status: 'PENDING',
@@ -144,7 +144,7 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
         }
         return json(docs.env_draft)
       }
-      if (method === 'POST' && path === '/v1/esign/documents/env_draft/void') {
+      if (method === 'POST' && path === '/v1/legal/esign/documents/env_draft/void') {
         docs.env_draft = {
           ...docs.env_draft,
           status: 'VOIDED',
@@ -155,14 +155,14 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
         }
         return json(docs.env_draft)
       }
-      if (method === 'GET' && path === '/v1/esign/documents/env_done/download') {
+      if (method === 'GET' && path === '/v1/legal/esign/documents/env_done/download') {
         return json({
           url: 'https://cdn.hanzo.ai/sealed/env_done.pdf',
           filename: 'Series_A_Side_Letter_sealed.pdf',
           sha256: 'a94a8fe5ccb19ba61c4c0873d391e987982fbbd3',
         })
       }
-      if (method === 'POST' && path === '/v1/esign/documents') {
+      if (method === 'POST' && path === '/v1/legal/esign/documents') {
         const created = {
           id: 'env_new',
           title: body.title,
@@ -203,7 +203,7 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
     await settle(80)
     await tap(document.querySelector('[data-slot="esign-pdf-canvas"]')!)
     await settle(140)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/documents/env_draft/fields')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/documents/env_draft/fields')).toBe(true)
     expect(document.querySelector('[data-slot="esign-placed-field"]')).not.toBeNull()
 
     // Open Signature Pad tab, switch to Type mode, and adopt signature
@@ -221,12 +221,12 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
     await settle(80)
     await tap(document.querySelector('[data-slot="esign-send-btn"]')!)
     await settle(160)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/documents/env_draft/send')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/documents/env_draft/send')).toBe(true)
     expect(document.querySelector('[data-slot="esign-audit-trail"]')?.textContent).toContain('DOCUMENT_SENT')
 
     await tap(document.querySelector('[data-slot="esign-void-btn"]')!)
     await settle(160)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/documents/env_draft/void')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/documents/env_draft/void')).toBe(true)
     expect(document.querySelector('[data-slot="esign-doc-detail"]')?.textContent).toContain('VOIDED')
 
     // Filter to COMPLETED and download sealed PDF
@@ -238,7 +238,7 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
     await settle(140)
     await tap(document.querySelector('[data-slot="esign-download-btn"]')!)
     await settle(140)
-    expect(calls.some((c) => c.method === 'GET' && c.path === '/v1/esign/documents/env_done/download')).toBe(true)
+    expect(calls.some((c) => c.method === 'GET' && c.path === '/v1/legal/esign/documents/env_done/download')).toBe(true)
     expect(document.querySelector('[data-slot="esign-status-banner"]')?.textContent).toContain('a94a8fe5ccb1')
   })
 
@@ -249,7 +249,7 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ method, path, body })
 
-      if (method === 'GET' && path === '/v1/esign/o/hanzo/sign/tok_live_1') {
+      if (method === 'GET' && path === '/v1/legal/esign/o/hanzo/sign/tok_live_1') {
         return json({
           document: { id: 'doc_pub', title: 'Series A SAFE', status: 'PENDING', pageCount: 2 },
           recipient: { id: 'r_pub', name: 'Grace Hopper', email: 'grace@partner.io', role: 'SIGNER', status: 'SENT' },
@@ -262,7 +262,7 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
       if (method === 'POST' && path.includes('/fields/')) {
         return json({ id: path.split('/').pop(), value: body.value, filledAt: '2026-12-14T00:00:00Z' })
       }
-      if (method === 'POST' && path === '/v1/esign/o/hanzo/sign/tok_live_1/complete') {
+      if (method === 'POST' && path === '/v1/legal/esign/o/hanzo/sign/tok_live_1/complete') {
         return json({ id: 'doc_pub', title: 'Series A SAFE', status: 'COMPLETED' })
       }
       return json({})
@@ -296,9 +296,9 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
     await tap(document.querySelector('[data-slot="esign-public-complete-btn"]')!)
     await settle(160)
 
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/o/hanzo/sign/tok_live_1/fields/f_sig')).toBe(true)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/o/hanzo/sign/tok_live_1/fields/f_date')).toBe(true)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/o/hanzo/sign/tok_live_1/complete')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/o/hanzo/sign/tok_live_1/fields/f_sig')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/o/hanzo/sign/tok_live_1/fields/f_date')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/o/hanzo/sign/tok_live_1/complete')).toBe(true)
     expect(document.querySelector('[data-slot="esign-public-completed"]')).not.toBeNull()
   })
 })

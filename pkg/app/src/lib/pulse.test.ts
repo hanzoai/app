@@ -322,7 +322,7 @@ describe('live source readers & sorting', () => {
     expect(sorted.map((c) => c.id)).toEqual(['dec', 'todo', 'read', 'held', 'ans'])
   })
 
-  test('fetchApprovalsSource reads strictly from /v1/auto/inbox and merges cleanly with /v1/mail filters', async () => {
+  test('fetchApprovalsSource reads strictly from /v1/auto/inbox and merges cleanly with /v1/notify/mail filters', async () => {
     const json = vi.fn(async (req: { path?: string }) => {
       expect(req.path).toBe('/v1/auto/inbox')
       return {

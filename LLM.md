@@ -467,7 +467,7 @@ Science.tsx loads the ledger once and hands each tab its slice.
   own, else value +/- 1.96 stderr, else Wilson from k of n, labelled); an id that is
   another id with a namespace in front (`gpqa_diamond`, `enso.gpqa_diamond`) is
   marked on both. `/science/studies?study=<id>&section=runs|benchmarks` deep-links.
-- `listRuns` pages `GET /v1/research/runs` at `limit=200` by its `next` cursor, at
+- `listRuns` pages `GET /v1/science/runs` at `limit=200` by its `next` cursor, at
   most 5 pages (1000 runs).
 
 The research view under Memory reads `/v1/science/runs` and joins each result to
@@ -571,8 +571,8 @@ refusal is said in the thread in the server's words. The pure half (`label`,
 
 `lib/web.ts` `researched` is the client's fetch. A turn on an Enso or Zen model
 carries `WEB` as a mark; the turn is looked up BEFORE the model is asked —
-`POST /v1/websearch {q, language}` with the top two pages read through
-`/v1/crawl`, and the pages the turn names — and the model is asked once WITHOUT
+`POST /v1/search/web {q, language}` with the top two pages read through
+`/v1/search/crawl`, and the pages the turn names — and the model is asked once WITHOUT
 tools, so the answer streams: the gateway answers a request that offers tools
 whole. The model asks for no lookups of its own.
 

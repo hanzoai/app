@@ -13,7 +13,7 @@ Dataroom, Esign, and CapTable (@hanzo/app)
   (`pkg/app/src/CapTable.tsx`, `pkg/app/src/captable/`) surfaces are
   original clean-room implementations written in TypeScript, React, and
   `@hanzo/gui`. They communicate solely over HTTP with Hanzo Cloud's
-  native clean-room Go `/v1/dataroom`, `/v1/esign`, and `/v1/captable`
+  native clean-room Go `/v1/legal/dataroom`, `/v1/legal/esign`, and `/v1/legal/captable`
   APIs.
 
   No source code, stylesheets, schemas, or assets from Papermark,

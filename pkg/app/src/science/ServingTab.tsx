@@ -26,7 +26,7 @@ function Noisy() {
 /**
  * The nightly serving benchmark as host × format: each cell lists decode tok/s per
  * stream at every concurrency measured, with aggregate tok/s and TTFT. A reading
- * opens its trend over nights (`GET /v1/research/experiments/{id}/versions`), read
+ * opens its trend over nights (`GET /v1/science/experiments/{id}/versions`), read
  * only when selected.
  */
 export function ServingTab({ points }: { points: readonly ServingPoint[] }) {

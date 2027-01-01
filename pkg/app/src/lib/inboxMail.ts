@@ -1,6 +1,6 @@
 /**
  * Unified Inbox (authoritative HIP-1452 `/v1/auto/inbox` approvals & durable cards)
- * and Hanzo Mail (HIP-1430 `/v1/mail`) API client, idempotency helpers, state
+ * and Hanzo Mail (HIP-1430 `/v1/notify/mail`) API client, idempotency helpers, state
  * transitions, agent mailbox presets, and HTML sanitizer.
  *
  * Canonical first-party API paths only (HIP-0119 / HIP-0128 / HIP-1452):
@@ -10,13 +10,13 @@
  *   - POST /v1/auto/inbox/{id}/deny        (reviewed policy_version + params_digest + UUID Idempotency-Key)
  *   - POST /v1/auto/inbox/{id}/read
  *   - POST /v1/agent/{ref}/run
- *   - GET  /v1/mail/accounts
- *   - GET  /v1/mail/threads
- *   - GET  /v1/mail/threads/{id}
- *   - GET  /v1/mail/agent-addresses
- *   - POST /v1/mail/agent-addresses
- *   - POST /v1/mail/drafts
- *   - POST /v1/mail/drafts/{id}/send
+ *   - GET  /v1/notify/mail/accounts
+ *   - GET  /v1/notify/mail/threads
+ *   - GET  /v1/notify/mail/threads/{id}
+ *   - GET  /v1/notify/mail/agent-addresses
+ *   - POST /v1/notify/mail/agent-addresses
+ *   - POST /v1/notify/mail/drafts
+ *   - POST /v1/notify/mail/drafts/{id}/send
  */
 
 import { api } from './api'
@@ -759,7 +759,7 @@ export function applyApprovalRevision(
   return { items: [revisedItem, ...updated], applied: true }
 }
 
-/** Map `/v1/mail/threads` into Unified Inbox items so Mail merges seamlessly into `/inbox`. */
+/** Map `/v1/notify/mail/threads` into Unified Inbox items so Mail merges seamlessly into `/inbox`. */
 export function mapMailThreadsToInboxItems(threads: readonly MailThread[]): InboxItem[] {
   return threads.map((thread) => {
     const sender = thread.participants[0] || thread.agent_address || thread.account_address || 'mail'
@@ -1524,7 +1524,7 @@ export function normalizeMailThread(raw: unknown, fallbackFolder: MailFolder = '
 
 export async function fetchMailAccounts(ctx: RequestContext = {}): Promise<{ accounts: MailAccount[]; unavailable: boolean }> {
   try {
-    const { data } = await requestJson<Record<string, unknown>>('/v1/mail/accounts', { method: 'GET' }, ctx)
+    const { data } = await requestJson<Record<string, unknown>>('/v1/notify/mail/accounts', { method: 'GET' }, ctx)
     const list = Array.isArray(data) ? data : Array.isArray(data.accounts) ? data.accounts : Array.isArray(data.items) ? data.items : []
     const accounts: MailAccount[] = list
       .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
@@ -1547,7 +1547,7 @@ export async function fetchAgentAddresses(
   ctx: RequestContext = {},
 ): Promise<{ addresses: AgentMailboxAddress[]; unavailable: boolean }> {
   try {
-    const { data } = await requestJson<Record<string, unknown>>('/v1/mail/agent-addresses', { method: 'GET' }, ctx)
+    const { data } = await requestJson<Record<string, unknown>>('/v1/notify/mail/agent-addresses', { method: 'GET' }, ctx)
     const list = Array.isArray(data)
       ? data
       : Array.isArray(data.addresses)
@@ -1590,7 +1590,7 @@ export async function createAgentAddress(
   const payload = buildCreateAgentAddressPayload(input)
   const idempotencyKey = opts.idempotencyKey ?? createIdempotencyKey()
   const { data } = await requestJson<Record<string, unknown>>(
-    '/v1/mail/agent-addresses',
+    '/v1/notify/mail/agent-addresses',
     {
       method: 'POST',
       idempotencyKey,
@@ -1623,7 +1623,7 @@ export async function fetchMailThreads(
   if (opts.query?.trim()) params.set('q', opts.query.trim())
 
   try {
-    const { data } = await requestJson<Record<string, unknown>>(`/v1/mail/threads?${params.toString()}`, { method: 'GET' }, ctx)
+    const { data } = await requestJson<Record<string, unknown>>(`/v1/notify/mail/threads?${params.toString()}`, { method: 'GET' }, ctx)
     const rawList = Array.isArray(data) ? data : Array.isArray(data.threads) ? data.threads : Array.isArray(data.items) ? data.items : []
     const threads = rawList
       .map((item) => normalizeMailThread(item, folder))
@@ -1641,7 +1641,7 @@ export async function fetchMailThread(
   ctx: RequestContext = {},
 ): Promise<MailThread | null> {
   const { data } = await requestJson<Record<string, unknown>>(
-    `/v1/mail/threads/${encodeURIComponent(threadId)}`,
+    `/v1/notify/mail/threads/${encodeURIComponent(threadId)}`,
     { method: 'GET' },
     ctx,
   )
@@ -1656,7 +1656,7 @@ export async function saveMailDraft(
 ): Promise<MailDraftRecord> {
   const idempotencyKey = opts.idempotencyKey ?? createIdempotencyKey()
   const { data } = await requestJson<Record<string, unknown>>(
-    '/v1/mail/drafts',
+    '/v1/notify/mail/drafts',
     {
       method: 'POST',
       idempotencyKey,
@@ -1694,7 +1694,7 @@ export async function sendMailDraft(
 ): Promise<MailSendResult> {
   const idempotencyKey = opts.idempotencyKey ?? createIdempotencyKey()
   const { status, data } = await requestJson<Record<string, unknown>>(
-    `/v1/mail/drafts/${encodeURIComponent(draftId)}/send`,
+    `/v1/notify/mail/drafts/${encodeURIComponent(draftId)}/send`,
     {
       method: 'POST',
       idempotencyKey,

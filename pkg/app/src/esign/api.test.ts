@@ -56,12 +56,12 @@ describe('eSign API contract & public token signing', () => {
     await rejectPublicSigning('hanzo', 'tok_123', 'Incorrect terms', ctx)
 
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
-      'POST /v1/esign/documents/doc_1/recipients',
-      'POST /v1/esign/documents/doc_1/fields',
-      'GET /v1/esign/o/hanzo/sign/tok_123',
-      'POST /v1/esign/o/hanzo/sign/tok_123/fields/fld_1',
-      'POST /v1/esign/o/hanzo/sign/tok_123/complete',
-      'POST /v1/esign/o/hanzo/sign/tok_123/reject',
+      'POST /v1/legal/esign/documents/doc_1/recipients',
+      'POST /v1/legal/esign/documents/doc_1/fields',
+      'GET /v1/legal/esign/o/hanzo/sign/tok_123',
+      'POST /v1/legal/esign/o/hanzo/sign/tok_123/fields/fld_1',
+      'POST /v1/legal/esign/o/hanzo/sign/tok_123/complete',
+      'POST /v1/legal/esign/o/hanzo/sign/tok_123/reject',
     ])
     // Public routes must not leak auth header
     expect(calls[2]!.auth).toBeNull()

@@ -540,7 +540,7 @@ function ReadingMail({ onNavigate }: { onNavigate?: (to: string) => void }) {
 
       <Separator />
 
-      {/* Agent Mailboxes (/v1/mail/agent-addresses + presets) */}
+      {/* Agent Mailboxes (/v1/notify/mail/agent-addresses + presets) */}
       <YStack data-slot="mail-agent-mailboxes" gap="$1.5">
         <XStack items="center" justify="space-between" px="$2">
           <XStack items="center" gap="$1.5">

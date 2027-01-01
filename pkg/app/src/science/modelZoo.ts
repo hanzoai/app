@@ -484,7 +484,7 @@ function extractMeasureCi(m: MeasurePoint): [number, number] | null {
 }
 
 /**
- * Parse live `/v1/research/runs` and live served fleet inventory into structured
+ * Parse live `/v1/science/runs` and live served fleet inventory into structured
  * Model Zoo entries, strictly excluding retracted/superseded runs and respecting
  * the selected epistemic truth filter.
  */
@@ -785,7 +785,7 @@ export function axisLabels(axes: readonly string[]): string[] {
 
 /**
  * Extract per-axis decontaminated training dataset coverage from `kind === "dataset"`
- * runs in `/v1/research/runs`. Deduplicates by `dataset_sha256` per axis and excludes
+ * runs in `/v1/science/runs`. Deduplicates by `dataset_sha256` per axis and excludes
  * withdrawn, sealed, non-trainable, or inactive runs.
  */
 export function buildDatasetCoverage(runs: readonly RunRecord[]): Map<string, DatasetCoverageEntry> {
@@ -1398,7 +1398,7 @@ export function computeParetoFrontier<T>(
 }
 
 /**
- * Extract live tooling/harness ablation runs from `/v1/research/runs` and compute
+ * Extract live tooling/harness ablation runs from `/v1/science/runs` and compute
  * exact non-dominated Pareto frontiers for (`pass@1` ↑, `tokens/solved` ↓) and
  * (`pass@1` ↑, `wall_s/solved` ↓). Strictly excludes retracted, superseded,
  * non-canonical, dataset, and incomplete runs.

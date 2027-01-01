@@ -4,11 +4,11 @@
  * Unified Attention & Pulse data layer for Hanzo App (Home, Inbox, Activity, Briefing, Schedule).
  *
  * Converges onto ONE authoritative HIP-1452 Inbox backend (`/v1/auto/inbox`) and
- * Hanzo Mail (`/v1/mail/threads`) without competing approval endpoints or hardcoded
+ * Hanzo Mail (`/v1/notify/mail/threads`) without competing approval endpoints or hardcoded
  * demo cards:
  * - Authoritative Inbox & Approvals: `GET /v1/auto/inbox`, `POST /v1/auto/inbox/:id/approve`,
  *   `POST /v1/auto/inbox/:id/deny`, `POST /v1/auto/inbox/:id/read`, `POST /v1/auto/inbox` (revisions)
- * - Mail threads: `GET /v1/mail/threads` (merged into Unified Inbox filters)
+ * - Mail threads: `GET /v1/notify/mail/threads` (merged into Unified Inbox filters)
  * - Paused `/v1/auto/runs` & paused agent sessions
  * - To-dos: `/v1/task/board` (live issues only — never synthetic fallback cards)
  * - Schedules: `/v1/auto/automations` (reuses the platform's existing scheduler)
@@ -407,7 +407,7 @@ export function toApprovalEvidence(card: InboxCard): ApprovalEvidence {
   }
 }
 
-/** Normalize `/v1/mail/threads` into Unified Inbox `InboxCard` entries. */
+/** Normalize `/v1/notify/mail/threads` into Unified Inbox `InboxCard` entries. */
 export function normalizeMailThreadCards(
   threads: readonly MailThread[],
   defaultOrg?: string | null,
@@ -1244,7 +1244,7 @@ export interface PulseDataHook {
 
 /**
  * React hook powering Home (Pulse), Inbox (including `/approvals`), Activity, and Briefing.
- * Aggregates live org-scoped reads (`/v1/auto/inbox`, `/v1/mail/threads`, sessions, tasks,
+ * Aggregates live org-scoped reads (`/v1/auto/inbox`, `/v1/notify/mail/threads`, sessions, tasks,
  * and automation runs) with honest loading/error states and idempotent actions.
  */
 export function usePulseData(): PulseDataHook {

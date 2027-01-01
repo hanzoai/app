@@ -66,9 +66,9 @@ export interface LearningRows {
 
 export type LearningPart = keyof LearningRows
 export const LEARNING_PATHS: Record<LearningPart, string> = {
-  studies: '/v1/research/studies',
-  reviews: '/v1/research/actions',
-  experiments: '/v1/research/experiments',
+  studies: '/v1/science/studies',
+  reviews: '/v1/science/actions',
+  experiments: '/v1/science/experiments',
   benchmarks: '/v1/benchmark/catalog',
 }
 
@@ -132,7 +132,7 @@ export async function learningCreate(proposal: LearningProposal, id: string): Pr
   const headers = { 'Content-Type': 'application/json', ...scope() }
   const policy = { baseline: proposal.baseline, target: proposal.target, min_questions: proposal.minQuestions,
     require_intervals: false, metrics: [{ category: proposal.category, metric: proposal.metric, direction: proposal.direction, min_gain: proposal.minGain, max_regression: 0 }] }
-  const r = await fetch(`${api()}/v1/research/studies`, {
+  const r = await fetch(`${api()}/v1/science/studies`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ studies: [{ id, title: proposal.title, question: proposal.question, improvement: policy }] }),
@@ -140,7 +140,7 @@ export async function learningCreate(proposal: LearningProposal, id: string): Pr
   if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status })
   // Older cloud versions accept unknown JSON fields. Verify that the policy
   // actually persisted before telling the person automatic review is armed.
-  const check = await fetch(`${api()}/v1/research/studies`, { headers })
+  const check = await fetch(`${api()}/v1/science/studies`, { headers })
   if (!check.ok) throw Object.assign(new Error(`${check.status}`), { status: check.status })
   const body = await check.json() as { data?: LearningStudy[] }
   const saved = body.data?.find((study) => study.id === id)?.improvement
@@ -161,10 +161,10 @@ export interface LearningComparison {
   mcnemar_p: number
 }
 
-/** Read retained experiment lineage from the /v1/research ledger. */
+/** Read retained experiment lineage from the /v1/science ledger. */
 export async function learningExperimentVersions(id: string): Promise<LearningExperimentVersion[]> {
   const query = new URLSearchParams({ id })
-  const r = await fetch(`${api()}/v1/research/experiments/versions?${query}`, { headers: scope() })
+  const r = await fetch(`${api()}/v1/science/experiments/versions?${query}`, { headers: scope() })
   if (r.status === 404) return []
   if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status })
   const body = await r.json() as { versions?: unknown; data?: unknown }

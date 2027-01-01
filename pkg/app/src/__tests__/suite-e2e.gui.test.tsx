@@ -386,10 +386,10 @@ function createStatefulBackend() {
     calls.push({ method, path, body })
 
     // ── CapTable routes ──
-    if (method === 'GET' && path === '/v1/captable/company') {
+    if (method === 'GET' && path === '/v1/legal/captable/company') {
       return json({ id: 'co_hanzo', name: 'Hanzo AI Inc.', jurisdiction: 'DE', currency: 'USD' })
     }
-    if (method === 'GET' && path === '/v1/captable/summary') {
+    if (method === 'GET' && path === '/v1/legal/captable/summary') {
       // Exact real Go backend wire shape: NO flat optionPoolAvailable, byShareClass uses shareClassId/classType/authorized/issued
       return json({
         company: { name: 'Hanzo AI Inc.' },
@@ -413,17 +413,17 @@ function createStatefulBackend() {
         rounds: { count: 1, totalRaised: 15_000_000, latestValuation: 150_000_000, pricePerShare: 7.5 },
       })
     }
-    if (method === 'GET' && path === '/v1/captable/stakeholders') return json({ stakeholders: capStakeholders })
-    if (method === 'GET' && path === '/v1/captable/classes') return json({ classes: capClasses })
-    if (method === 'GET' && path === '/v1/captable/plans') return json({ plans: [] })
-    if (method === 'GET' && path === '/v1/captable/shares') return json({ shares: capShares })
-    if (method === 'GET' && path === '/v1/captable/options') return json({ options: capOptions })
-    if (method === 'GET' && path === '/v1/captable/safes') return json({ safes: capSafes })
-    if (method === 'GET' && path === '/v1/captable/convertibles') return json({ convertibles: [] })
-    if (method === 'GET' && path === '/v1/captable/rounds') return json({ rounds: capRounds })
+    if (method === 'GET' && path === '/v1/legal/captable/stakeholders') return json({ stakeholders: capStakeholders })
+    if (method === 'GET' && path === '/v1/legal/captable/classes') return json({ classes: capClasses })
+    if (method === 'GET' && path === '/v1/legal/captable/plans') return json({ plans: [] })
+    if (method === 'GET' && path === '/v1/legal/captable/shares') return json({ shares: capShares })
+    if (method === 'GET' && path === '/v1/legal/captable/options') return json({ options: capOptions })
+    if (method === 'GET' && path === '/v1/legal/captable/safes') return json({ safes: capSafes })
+    if (method === 'GET' && path === '/v1/legal/captable/convertibles') return json({ convertibles: [] })
+    if (method === 'GET' && path === '/v1/legal/captable/rounds') return json({ rounds: capRounds })
 
     // ── eSign routes ──
-    if (method === 'GET' && path === '/v1/esign/documents') {
+    if (method === 'GET' && path === '/v1/legal/esign/documents') {
       return json({ documents: Object.values(esignDocs) })
     }
     const esignDocMatch = /^\/v1\/esign\/documents\/([^/]+)$/.exec(path)
@@ -454,7 +454,7 @@ function createStatefulBackend() {
       })
       return json(doc)
     }
-    if (method === 'GET' && path === '/v1/esign/o/hanzo/sign/tok_board_grace') {
+    if (method === 'GET' && path === '/v1/legal/esign/o/hanzo/sign/tok_board_grace') {
       const doc = esignDocs.env_live!
       return json({
         document: doc,
@@ -471,7 +471,7 @@ function createStatefulBackend() {
       }
       return json(fld ?? { id: pubFieldMatch[1], value: body.value })
     }
-    if (method === 'POST' && path === '/v1/esign/o/hanzo/sign/tok_board_grace/complete') {
+    if (method === 'POST' && path === '/v1/legal/esign/o/hanzo/sign/tok_board_grace/complete') {
       const doc = esignDocs.env_live!
       doc.status = 'COMPLETED'
       const rec = doc.recipients.find((r) => r.signingToken === 'tok_board_grace')
@@ -489,7 +489,7 @@ function createStatefulBackend() {
     }
 
     // ── Dataroom routes ──
-    if (method === 'GET' && path === '/v1/dataroom/datarooms') {
+    if (method === 'GET' && path === '/v1/legal/dataroom/datarooms') {
       return json({
         datarooms: [
           {
@@ -509,7 +509,7 @@ function createStatefulBackend() {
         ],
       })
     }
-    if (method === 'GET' && path === '/v1/dataroom/datarooms/dr_series_a') {
+    if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_series_a') {
       return json({
         id: 'dr_series_a',
         name: 'Hanzo Series A Diligence',
@@ -527,7 +527,7 @@ function createStatefulBackend() {
         ],
       })
     }
-    if (method === 'GET' && path === '/v1/dataroom/datarooms/dr_series_a/drive') {
+    if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_series_a/drive') {
       return json({
         linked: true,
         sharedDrive: true,
@@ -540,7 +540,7 @@ function createStatefulBackend() {
         pushed: driveSyncedCount > 0 ? 1 : undefined,
       })
     }
-    if (method === 'POST' && path === '/v1/dataroom/datarooms/dr_series_a/drive/sync') {
+    if (method === 'POST' && path === '/v1/legal/dataroom/datarooms/dr_series_a/drive/sync') {
       driveSyncedCount += 1
       return json({
         pulled: 5,
@@ -551,10 +551,10 @@ function createStatefulBackend() {
         status: 'synced',
       })
     }
-    if (method === 'GET' && path === '/v1/dataroom/links') {
+    if (method === 'GET' && path === '/v1/legal/dataroom/links') {
       return json({ links: dataroomLinks })
     }
-    if (method === 'POST' && path === '/v1/dataroom/links') {
+    if (method === 'POST' && path === '/v1/legal/dataroom/links') {
       const created = {
         id: `lnk_created_${dataroomLinks.length + 1}`,
         dataroomId: body.dataroomId,
@@ -702,7 +702,7 @@ describe('Round 2 Full End-to-End Suite (CapTable · eSign · Dataroom)', () => 
 
     await tap(pdfCanvas)
     await settle(160)
-    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/documents/env_draft/fields')).toBe(true)
+    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/documents/env_draft/fields')).toBe(true)
     expect(document.querySelector('[data-slot="esign-placed-field"]')).not.toBeNull()
 
     // 4. Open Signature Pad -> switch to Type mode -> adopt signature
@@ -715,12 +715,12 @@ describe('Round 2 Full End-to-End Suite (CapTable · eSign · Dataroom)', () => 
     await settle(80)
     expect(document.querySelector('[data-slot="esign-adopted-preview"]')).not.toBeNull()
 
-    // 5. Test Void on draft envelope (`POST /v1/esign/documents/env_draft/void`)
+    // 5. Test Void on draft envelope (`POST /v1/legal/esign/documents/env_draft/void`)
     await tap(document.querySelector('[data-slot="esign-detail-tab-overview"]')!)
     await settle(80)
     await tap(document.querySelector('[data-slot="esign-void-btn"]')!)
     await settle(160)
-    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/documents/env_draft/void')).toBe(true)
+    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/documents/env_draft/void')).toBe(true)
     expect(document.querySelector('[data-slot="esign-doc-detail"]')?.textContent).toContain('VOIDED')
 
     // 6. Select PENDING envelope (`env_live`), click Sign Now to enter Public Token Signing -> sign & complete
@@ -744,7 +744,7 @@ describe('Round 2 Full End-to-End Suite (CapTable · eSign · Dataroom)', () => 
 
     await tap(document.querySelector('[data-slot="esign-public-complete-btn"]')!)
     await settle(160)
-    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/esign/o/hanzo/sign/tok_board_grace/complete')).toBe(true)
+    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/esign/o/hanzo/sign/tok_board_grace/complete')).toBe(true)
     expect(document.querySelector('[data-slot="esign-public-completed"]')).not.toBeNull()
   })
 
@@ -763,7 +763,7 @@ describe('Round 2 Full End-to-End Suite (CapTable · eSign · Dataroom)', () => 
     // 2. Click Sync Drive Now -> assert POST .../drive/sync and sync summary counts
     await tap(document.querySelector('[data-slot="dataroom-drive-sync-btn"]')!)
     await settle(200)
-    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/dataroom/datarooms/dr_series_a/drive/sync')).toBe(true)
+    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/datarooms/dr_series_a/drive/sync')).toBe(true)
     const syncCounts = document.querySelector('[data-slot="dataroom-drive-sync-counts"]')?.textContent ?? ''
     expect(syncCounts).toContain('Pulled: 5')
     expect(syncCounts).toContain('Updated: 2')
@@ -798,7 +798,7 @@ describe('Round 2 Full End-to-End Suite (CapTable · eSign · Dataroom)', () => 
     await tap(document.querySelector('[data-slot="dataroom-create-link-submit"]')!)
     await settle(160)
 
-    const createLinkCall = backend.calls.find((c) => c.method === 'POST' && c.path === '/v1/dataroom/links')
+    const createLinkCall = backend.calls.find((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/links')
     expect(createLinkCall?.body).toMatchObject({
       dataroomId: 'dr_series_a',
       name: 'Series A Lead Diligence',

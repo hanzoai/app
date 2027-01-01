@@ -1,20 +1,20 @@
 /**
- * Hanzo eSign (`/v1/esign/*`) clean-room typed API client (HIP-1125).
+ * Hanzo eSign (`/v1/legal/esign/*`) clean-room typed API client (HIP-1125).
  *
  * Canonical first-party API paths only (HIP-0119 / HIP-0128):
- *   - GET  /v1/esign/documents
- *   - POST /v1/esign/documents
- *   - GET  /v1/esign/documents/:id
- *   - POST /v1/esign/documents/:id/recipients
- *   - POST /v1/esign/documents/:id/fields
- *   - POST /v1/esign/documents/:id/send
- *   - POST /v1/esign/documents/:id/void
- *   - GET  /v1/esign/documents/:id/download
- *   - GET  /v1/esign/documents/:id/audit
- *   - GET  /v1/esign/o/:org/sign/:token
- *   - POST /v1/esign/o/:org/sign/:token/fields/:fieldId
- *   - POST /v1/esign/o/:org/sign/:token/complete
- *   - POST /v1/esign/o/:org/sign/:token/reject
+ *   - GET  /v1/legal/esign/documents
+ *   - POST /v1/legal/esign/documents
+ *   - GET  /v1/legal/esign/documents/:id
+ *   - POST /v1/legal/esign/documents/:id/recipients
+ *   - POST /v1/legal/esign/documents/:id/fields
+ *   - POST /v1/legal/esign/documents/:id/send
+ *   - POST /v1/legal/esign/documents/:id/void
+ *   - GET  /v1/legal/esign/documents/:id/download
+ *   - GET  /v1/legal/esign/documents/:id/audit
+ *   - GET  /v1/legal/esign/o/:org/sign/:token
+ *   - POST /v1/legal/esign/o/:org/sign/:token/fields/:fieldId
+ *   - POST /v1/legal/esign/o/:org/sign/:token/complete
+ *   - POST /v1/legal/esign/o/:org/sign/:token/reject
  */
 
 import { api } from '../lib/api'
@@ -426,7 +426,7 @@ export async function listEsignDocuments(
   const q = new URLSearchParams()
   if (params.status && params.status !== 'ALL') q.set('status', params.status)
   const qs = q.toString()
-  const data = await requestJson<unknown>(`/v1/esign/documents${qs ? `?${qs}` : ''}`, { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>(`/v1/legal/esign/documents${qs ? `?${qs}` : ''}`, { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['documents', 'items', 'data']).map(normalizeDocument)
 }
 
@@ -435,7 +435,7 @@ export async function getEsignDocument(
   ctx: EsignRequestContext = {},
 ): Promise<EsignDocument> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/documents/${encodeURIComponent(id)}`,
+    `/v1/legal/esign/documents/${encodeURIComponent(id)}`,
     { method: 'GET' },
     ctx,
   )
@@ -448,7 +448,7 @@ export async function createEsignDocument(
   ctx: EsignRequestContext = {},
 ): Promise<EsignDocument> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/esign/documents',
+    '/v1/legal/esign/documents',
     { method: 'POST', body: input },
     ctx,
   )
@@ -462,7 +462,7 @@ export async function addEsignRecipient(
   ctx: EsignRequestContext = {},
 ): Promise<EsignRecipient> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/documents/${encodeURIComponent(documentId)}/recipients`,
+    `/v1/legal/esign/documents/${encodeURIComponent(documentId)}/recipients`,
     { method: 'POST', body: input },
     ctx,
   )
@@ -476,7 +476,7 @@ export async function addEsignField(
   ctx: EsignRequestContext = {},
 ): Promise<EsignField> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/documents/${encodeURIComponent(documentId)}/fields`,
+    `/v1/legal/esign/documents/${encodeURIComponent(documentId)}/fields`,
     { method: 'POST', body: input },
     ctx,
   )
@@ -489,7 +489,7 @@ export async function sendEsignDocument(
   ctx: EsignRequestContext = {},
 ): Promise<EsignDocument> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/documents/${encodeURIComponent(id)}/send`,
+    `/v1/legal/esign/documents/${encodeURIComponent(id)}/send`,
     { method: 'POST', body: {} },
     ctx,
   )
@@ -503,7 +503,7 @@ export async function voidEsignDocument(
   ctx: EsignRequestContext = {},
 ): Promise<EsignDocument> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/documents/${encodeURIComponent(id)}/void`,
+    `/v1/legal/esign/documents/${encodeURIComponent(id)}/void`,
     { method: 'POST', body: reason ? { reason } : {} },
     ctx,
   )
@@ -516,7 +516,7 @@ export async function getEsignDownload(
   ctx: EsignRequestContext = {},
 ): Promise<EsignDownloadReceipt> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/documents/${encodeURIComponent(id)}/download`,
+    `/v1/legal/esign/documents/${encodeURIComponent(id)}/download`,
     { method: 'GET' },
     ctx,
   )
@@ -532,7 +532,7 @@ export async function getEsignAuditTrail(
   ctx: EsignRequestContext = {},
 ): Promise<EsignAuditEvent[]> {
   const data = await requestJson<unknown>(
-    `/v1/esign/documents/${encodeURIComponent(id)}/audit`,
+    `/v1/legal/esign/documents/${encodeURIComponent(id)}/audit`,
     { method: 'GET' },
     ctx,
   )
@@ -548,7 +548,7 @@ export async function getEsignAuditTrail(
   ]).map(normalizeAuditEvent)
 }
 
-// ── Public Recipient Token Signing (`/v1/esign/o/:org/sign/:token`) ───────
+// ── Public Recipient Token Signing (`/v1/legal/esign/o/:org/sign/:token`) ───────
 
 export async function getPublicSigningSession(
   orgSlug: string,
@@ -556,7 +556,7 @@ export async function getPublicSigningSession(
   ctx: EsignRequestContext = {},
 ): Promise<PublicSigningSession> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}`,
+    `/v1/legal/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}`,
     { method: 'GET', publicRoute: true },
     ctx,
   )
@@ -585,7 +585,7 @@ export async function submitPublicFieldValue(
   ctx: EsignRequestContext = {},
 ): Promise<EsignField> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}/fields/${encodeURIComponent(fieldId)}`,
+    `/v1/legal/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}/fields/${encodeURIComponent(fieldId)}`,
     { method: 'POST', body: { value }, publicRoute: true },
     ctx,
   )
@@ -599,7 +599,7 @@ export async function completePublicSigning(
   ctx: EsignRequestContext = {},
 ): Promise<EsignDocument> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}/complete`,
+    `/v1/legal/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}/complete`,
     { method: 'POST', body: {}, publicRoute: true },
     ctx,
   )
@@ -614,7 +614,7 @@ export async function rejectPublicSigning(
   ctx: EsignRequestContext = {},
 ): Promise<EsignDocument> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}/reject`,
+    `/v1/legal/esign/o/${encodeURIComponent(orgSlug)}/sign/${encodeURIComponent(signingToken)}/reject`,
     { method: 'POST', body: { reason }, publicRoute: true },
     ctx,
   )

@@ -7,7 +7,7 @@
  * night's result (duration, success, failing step, per-step timings) is stored
  * as measurement/onboarding/nights/<night>.json, the rolling summary over the
  * stored nights is written to measurement/onboarding/summary.json, and with
- * --post the summary is posted to /v1/research as evidence.
+ * --post the summary is posted to /v1/science as evidence.
  *
  *   node measurement/onboarding/onboarding-measure.ts [--night YYYY-MM-DD]
  *        [--out DIR] [--base-url URL] [--summary-only] [--post] [--headed]
@@ -22,7 +22,7 @@
  *   ONBOARDING_CODE            a verification code, when the inbox is read elsewhere
  *   ONBOARDING_TASK_PROMPT     prompt of the first agent task
  *   ONBOARDING_CHROMIUM        browser executable (default: Playwright's Chromium)
- *   HANZO_RESEARCH_URL         evidence endpoint (default https://api.hanzo.ai/v1/research/evidence)
+ *   HANZO_RESEARCH_URL         evidence endpoint (default https://api.hanzo.ai/v1/science/evidence)
  *   HANZO_RESEARCH_TOKEN       bearer token for --post
  *
  * Signup on hanzo.ai sends a verification code to the address, so a run can
@@ -367,7 +367,7 @@ async function firstAgentTask(page: Page, prompt: string, timeoutMs: number): Pr
 // ── research evidence ────────────────────────────────────────────────────
 
 export async function postSummary(summary: Summary, env = process.env): Promise<{ status: number; body: string }> {
-  const url = env.HANZO_RESEARCH_URL || 'https://api.hanzo.ai/v1/research/evidence'
+  const url = env.HANZO_RESEARCH_URL || 'https://api.hanzo.ai/v1/science/evidence'
   if (!env.HANZO_RESEARCH_TOKEN) throw new Error('HANZO_RESEARCH_TOKEN is not set; summary not posted')
   const night = summary.latest?.night ?? nightOf(new Date())
   const res = await fetch(url, {

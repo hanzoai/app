@@ -556,7 +556,7 @@ export function BenchmarkDeltaPanel({
               {t('Benchmark results, gains & regressions')}
             </Text>
             <Text fontSize="$1" color="$faint">
-              {t('Live baseline vs. latest scores across non-retracted /v1/research/runs · protocol mismatches flagged')}
+              {t('Live baseline vs. latest scores across non-retracted /v1/science/runs · protocol mismatches flagged')}
             </Text>
           </YStack>
           <XStack items="center" gap="$1.5" flexWrap="wrap">

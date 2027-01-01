@@ -848,7 +848,7 @@ function CreateDialog({ onClose }: { onClose: () => void }) {
   const [refused, setRefused] = useState<string | null>(null)
 
   useEffect(() => {
-    fetch(`${api()}/v1/templates`)
+    fetch(`${api()}/v1/platform/templates`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { data?: Template[] } | null) => {
         if (Array.isArray(d?.data)) setTemplates(d.data.filter((row) => row?.slug))

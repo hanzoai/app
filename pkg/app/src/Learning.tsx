@@ -734,7 +734,7 @@ export function Learning({
                   <YStack gap="$3.5">
                     <XStack items="center" justify="space-between" gap="$3" flexWrap="wrap">
                       <Text fontSize="$2" color="$soft" flex={1} minW={200}>
-                        {t('Recorded experiments from the research ledger (/v1/research/experiments), with versioned lineage and provenance.')}
+                        {t('Recorded experiments from the research ledger (/v1/science/experiments), with versioned lineage and provenance.')}
                       </Text>
                       {onOpenScience ? (
                         <Button size="sm" variant="outline" borderColor={STRONG} shrink={0} onPress={onOpenScience}>
@@ -874,7 +874,7 @@ export function Learning({
                       </XStack>
                     ) : null}
                     {experimentsRows?.length === 0 ? (
-                      <EmptyCard title={t('No research experiments yet')} detail={t('Experiments recorded to /v1/research/experiments appear here once runs are logged for your workspace.')} />
+                      <EmptyCard title={t('No research experiments yet')} detail={t('Experiments recorded to /v1/science/experiments appear here once runs are logged for your workspace.')} />
                     ) : null}
                   </YStack>
                 ) : (

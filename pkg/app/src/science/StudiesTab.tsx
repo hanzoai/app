@@ -90,7 +90,7 @@ export function StudiesTab({
   const [searchQuery, setSearchQuery] = useState('')
   const [showHistorical, setShowHistorical] = useState(false)
 
-  // Interactive Run Comparison state (`GET /v1/research/compare?a=<id>&b=<id>`)
+  // Interactive Run Comparison state (`GET /v1/science/compare?a=<id>&b=<id>`)
   const [runA, setRunA] = useState('')
   const [runB, setRunB] = useState('')
   const [comparing, setComparing] = useState(false)
@@ -368,7 +368,7 @@ export function StudiesTab({
         </XStack>
       </XStack>
 
-      {/* Interactive Run Comparison Bar (`GET /v1/research/compare?a=<id>&b=<id>`) */}
+      {/* Interactive Run Comparison Bar (`GET /v1/science/compare?a=<id>&b=<id>`) */}
       {!unavailable.runs ? <YStack
         data-slot="studies-compare-panel"
         p="$4"
@@ -383,7 +383,7 @@ export function StudiesTab({
             {t('Interactive Run Comparison')}
           </Text>
           <Text fontSize="$1" color="$quiet" fontFamily="$mono">
-            GET /v1/research/compare?a=…&amp;b=…
+            GET /v1/science/compare?a=…&amp;b=…
           </Text>
         </XStack>
 
@@ -948,7 +948,7 @@ export function StudiesTab({
               </YStack>
             ) : null}
 
-            {/* Versioned Evidence Explorer (`GET /v1/research/evidence?uri=...` + `/:id`) */}
+            {/* Versioned Evidence Explorer (`GET /v1/science/evidence?uri=...` + `/:id`) */}
             <YStack gap="$2">
               <Text fontSize="$1" fontWeight="600" color="$ink">
                 {t('Versioned Evidence Records')}

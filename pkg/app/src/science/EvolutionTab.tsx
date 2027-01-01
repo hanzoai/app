@@ -5,7 +5,7 @@
  *
  * View inside the existing Hanzo Science app (never a 100th app).
  * Lists all catalog-backed applications from HIP-1418 (`catalog.ts`),
- * binds each row to real `/v1/research/*` records when present, displays
+ * binds each row to real `/v1/science/*` records when present, displays
  * honest `null / unverified` empty states with zero fabricated metrics, and
  * provides strictly opt-in (default OFF) local/node contribution policy
  * controls that never interfere with private local use.
@@ -137,7 +137,7 @@ function tokenMatchesApp(value: string | undefined, app: CatalogApp): boolean {
 }
 
 /**
- * Bind real `/v1/research/*` records to a canonical catalog app.
+ * Bind real `/v1/science/*` records to a canonical catalog app.
  * Never invents metrics: when no records match, returns empty arrays and `null` aggregates.
  */
 export function matchAppEvidence(
@@ -457,11 +457,11 @@ export function EvolutionTab({
             ))}
           </YStack>
 
-          {/* Live /v1/research/* Lineage DAG or Honest Empty State */}
+          {/* Live /v1/science/* Lineage DAG or Honest Empty State */}
           {selectedEvidence && (selectedEvidence.experiments.length > 0 || selectedEvidence.runs.length > 0) ? (
             <YStack gap="$2" data-slot="evolution-evidence-list">
               <Text fontSize="$2" fontWeight="600" color="$ink">
-                {t('Candidate DAG & Recorded Evaluations (/v1/research)')}
+                {t('Candidate DAG & Recorded Evaluations (/v1/science)')}
               </Text>
               {selectedEvidence.experiments.map((exp) => {
                 const v = classifyVerdict(exp)
@@ -529,7 +529,7 @@ export function EvolutionTab({
                 })}
               </Text>
               <Text fontSize="$2" color="$soft" lineHeight="$3">
-                {t('Parent candidate DAG, fitness Pareto frontier, cost, failure regressions, independent replication, and approval/rollback gates remain null / unverified until real /v1/research/* runs are recorded. No synthetic scores are shown.')}
+                {t('Parent candidate DAG, fitness Pareto frontier, cost, failure regressions, independent replication, and approval/rollback gates remain null / unverified until real /v1/science/* runs are recorded. No synthetic scores are shown.')}
               </Text>
             </YStack>
           )}
@@ -547,7 +547,7 @@ export function EvolutionTab({
               </Text>
             </XStack>
             <Text fontSize="$2" color="$soft">
-              {t('Catalog-backed provenance across all {n} Hanzo apps (HIP-1418). Displays live /v1/research/* evidence and honest unverified states.', { n: CATALOG.length })}
+              {t('Catalog-backed provenance across all {n} Hanzo apps (HIP-1418). Displays live /v1/science/* evidence and honest unverified states.', { n: CATALOG.length })}
             </Text>
           </YStack>
           <XStack items="center" gap="$2" flexWrap="wrap">

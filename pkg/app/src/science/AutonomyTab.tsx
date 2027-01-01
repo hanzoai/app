@@ -252,7 +252,7 @@ export function AutonomyTab({
                 {t('New Hypothesis & Pre-Registration Composer')}
               </Text>
               <Text fontSize="$1" color="$quiet">
-                {t('Files a versioned Evidence record (POST /v1/research/evidence) with progressive screening gates')}
+                {t('Files a versioned Evidence record (POST /v1/science/evidence) with progressive screening gates')}
               </Text>
             </YStack>
           </XStack>
@@ -508,7 +508,7 @@ export function AutonomyTab({
 
           {opportunities.length === 0 ? (
             <Text fontSize="$2" color="$quiet">
-              {t('No queued opportunities in /v1/research/evidence or experiment follow-ups yet.')}
+              {t('No queued opportunities in /v1/science/evidence or experiment follow-ups yet.')}
             </Text>
           ) : (
             <YStack gap="$2">

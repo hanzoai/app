@@ -32,7 +32,7 @@ beforeEach(() => {
         if (holdRun) await holdRun
         return json({ session_id: 's1', outputs: [] })
       }
-      if (path === '/v1/prompt') return json({ prompt_id: 'p1' })
+      if (path === '/v1/ai/prompts') return json({ prompt_id: 'p1' })
       if (path === '/v1/worklog') return json({ items: [{ prompt_id: 'p1', status: 'queued' }] })
       return json({})
     }),
@@ -49,7 +49,7 @@ function host(spend: (kind: string, asked?: unknown) => Promise<boolean>) {
 
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('button, [role="button"]')].find((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').trim().startsWith(label)) ?? null
-const queued = () => sent.filter((s) => s === 'POST /v1/prompt' || s === 'POST /v1/flow/runs').length
+const queued = () => sent.filter((s) => s === 'POST /v1/ai/prompts' || s === 'POST /v1/flow/runs').length
 
 describe('Run flow', () => {
   test('asks first, and a no queues nothing', async () => {
