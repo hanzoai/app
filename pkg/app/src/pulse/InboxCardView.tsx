@@ -128,7 +128,7 @@ export interface InboxCardViewProps {
  * Keeps `Unread` strictly distinct from `Unapproved` and disables controls while
  * an idempotent action is in flight or after expiration/resolution.
  * Decision cards with proposed payloads expand the converged HIP-1452 `ApprovalCard`
- * so payload edits always submit a new policy-reviewed revision (`POST /v1/auto/inbox`)
+ * so payload edits always submit a new policy-reviewed revision (`POST /v1/autopilot/inbox`)
  * rather than approving an unseen mutation in place.
  */
 export function InboxCardView({

@@ -3,7 +3,7 @@
 // The open bot's right inspector panel:
 // - Avatar, Primary Bot ("hanzo" · Layer 0) status, [Activity | Library] segmented tabs
 // - Sleek Desktop Sandbox Computer card (`Awake` / `Parked` / `Asleep` dark screen preview — no heart icon!)
-// - Scheduled & Event-Driven Automations (`/v1/auto/automations` + agent cron schedule, live toggle & Run now)
+// - Scheduled & Event-Driven Automations (`/v1/autopilot/routines` + agent cron schedule, live toggle & Run now)
 // - Unified Secrets & Login Autofill (`1Password`, `LastPass`, `Hanzo KMS` synced with platform.hanzo.ai & hanzo.app)
 // - Hierarchy & Layer role card (Primary Bot promotion, Bot Group assignment, Layer 0..3)
 // - Slack Sync & Channel Routing card (one-click Add to Slack, Sync Channels, default @hanzo responder, #channel bindings)
@@ -1727,7 +1727,7 @@ export function Panel({
                       {t(selectedEventDef.hint)}
                     </Text>
                     <Text fontFamily="$mono" fontSize={11} lineHeight={15} color={DIM} numberOfLines={2}>
-                      {`POST ${api()}/v1/auto/hooks/${selectedEventDef.source}/${selectedEventDef.name}`}
+                      {`POST ${api()}/v1/autopilot/hooks/${selectedEventDef.source}/${selectedEventDef.name}`}
                     </Text>
                   </YStack>
                 </YStack>

@@ -8,7 +8,7 @@ const refusing = (calls: string[]): Via => ({
     http: {
       json: async (req: { method?: string; path: string }) => {
         calls.push(`${req.method ?? 'GET'} ${req.path}`)
-        if (!req.method && req.path === '/v1/s3/buckets') return { buckets: [{ name: 'acme' }] }
+        if (!req.method && req.path === '/v1/storage/buckets') return { buckets: [{ name: 'acme' }] }
         throw new Error('Failed to fetch')
       },
     },

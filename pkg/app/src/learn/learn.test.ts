@@ -188,7 +188,7 @@ describe('KAI 301 9-step Lab 01, schema validators, and live /v1/ API calls', ()
     expect(KAI_CALIBRATION_CHECKLIST).toHaveLength(5)
   })
 
-  test('validates POST /v1/decisions and POST /v1/capabilities/{name}/train payloads strictly', () => {
+  test('validates POST /v1/decisions and POST /v1/train/capabilities/{name}/run payloads strictly', () => {
     const okDec = validateKaiDecisionPayload(
       JSON.stringify({
         capability: 'acme-lead-triage',
@@ -227,7 +227,7 @@ describe('KAI 301 9-step Lab 01, schema validators, and live /v1/ API calls', ()
     expect(badTrain.errors.join(' ')).toContain('preregistered_threshold')
   })
 
-  test('requires IAM bearer signed in and calls real /v1/decisions & /v1/capabilities/{name}/train endpoints when authenticated', async () => {
+  test('requires IAM bearer signed in and calls real /v1/decisions & /v1/train/capabilities/{name}/run endpoints when authenticated', async () => {
     const signedOut = await invokeKaiDecision({ capability: 'acme', input: {}, choices: ['a', 'b'] })
     expect(signedOut.ok).toBe(false)
     expect(signedOut.status).toBe(401)
@@ -253,7 +253,7 @@ describe('KAI 301 9-step Lab 01, schema validators, and live /v1/ API calls', ()
 
     const trainRes = await submitKaiCapabilityTrain('acme-lead-triage', { capability: 'acme-lead-triage' })
     expect(trainRes.ok).toBe(true)
-    expect(calls[1]!.url).toBe('https://api.hanzo.ai/v1/capabilities/acme-lead-triage/train')
+    expect(calls[1]!.url).toBe('https://api.hanzo.ai/v1/train/capabilities/acme-lead-triage/run')
   })
 })
 

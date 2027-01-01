@@ -3,7 +3,7 @@
 // "Schedule this": a prompt from Chat that runs itself.
 //
 // The dialog holds the prompt, a "When" said in the reader's words — read live
-// by the platform's scheduler (`POST /v1/auto/cron`) in their own time zone and
+// by the platform's scheduler (`POST /v1/autopilot/cron`) in their own time zone and
 // said back with the next run — and the model it thinks with. Create keeps it
 // as an automation made in Chat (lib/auto); its runs land in the Library, and
 // the list of them is Scheduled tasks.

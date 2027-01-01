@@ -319,7 +319,7 @@ export async function fetchXP(domain?: string): Promise<XPResponse> {
 
 export async function probeLocalHanzod(origin = DEFAULT_LOCAL_HANZOD, signal?: AbortSignal): Promise<HanzodResearchHealth | null> {
   try {
-    const res = await fetch(`${origin.replace(/\/+$/, '')}/v1/science/health`, { cache: 'no-store', signal })
+    const res = await fetch(`${origin.replace(/\/+$/, '')}/v1/research/health`, { cache: 'no-store', signal })
     if (!res.ok) return null
     return (await res.json()) as HanzodResearchHealth
   } catch {
@@ -341,7 +341,7 @@ export async function executeOnLocalHanzod(
   },
   origin = DEFAULT_LOCAL_HANZOD,
 ): Promise<LocalExecutionResult> {
-  return requestJson<LocalExecutionResult>(`${origin.replace(/\/+$/, '')}/v1/science/runs`, {
+  return requestJson<LocalExecutionResult>(`${origin.replace(/\/+$/, '')}/v1/research/runs`, {
     method: 'POST',
     headers: authHeaders(true),
     body: JSON.stringify({

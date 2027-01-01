@@ -275,7 +275,7 @@ export async function probeHanzodState(
   const [manifestRes, workerRes, researchRes] = await Promise.all([
     probeOne('/v1/node'),
     probeOne('/v1/node/worker'),
-    probeOne('/v1/science/health'),
+    probeOne('/v1/research/health'),
   ])
 
   if (!manifestRes.ok && !workerRes.ok && !researchRes.ok) {
@@ -547,7 +547,7 @@ function parseRunMetadata(r: Record<string, unknown>): Pick<
 export async function listLocalHanzodRuns(origin = resolveLocalHanzodOrigin()): Promise<RunRecord[]> {
   try {
     const cleanOrigin = origin.replace(/\/+$/, '')
-    const res = await fetch(`${cleanOrigin}/v1/science/runs`, {
+    const res = await fetch(`${cleanOrigin}/v1/research/runs`, {
       headers: scienceHeaders(),
       cache: 'no-store',
     })
@@ -620,7 +620,7 @@ export async function listStudies(project?: string, signal?: AbortSignal): Promi
 }
 
 export async function listBenchmarks(project?: string, signal?: AbortSignal): Promise<BenchmarkRecord[]> {
-  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/benchmarks', {
+  const out = await requestScienceJson<{ data?: unknown[] }>('/v1/science/suites', {
     query: { project },
     signal,
   })
@@ -2191,7 +2191,7 @@ function parseWorkflowActivity(raw: unknown, fallbackId = ''): WorkflowActivity 
 export async function ensureWorkflowNamespace(namespace = GPU_JOBS_NAMESPACE): Promise<void> {
   const ns = namespace.trim() || GPU_JOBS_NAMESPACE
   try {
-    await requestScienceJson('/v1/workflow/namespaces', {
+    await requestScienceJson('/v1/flows/engine/namespaces', {
       method: 'POST',
       body: JSON.stringify({
         name: ns,
@@ -2223,7 +2223,7 @@ export async function listWorkflowActivities(
   let cursor: string | undefined
   for (let page = 0; page < 6; page++) {
     const out = await requestScienceJson<{ activities?: unknown[]; data?: unknown[]; nextCursor?: unknown }>(
-      `/v1/workflow/namespaces/${ns}/activities`,
+      `/v1/flows/engine/namespaces/${ns}/activities`,
       { query: { pageSize, cursor }, signal },
     )
     rows.push(...asArr(out.activities ?? out.data))
@@ -2247,7 +2247,7 @@ export async function describeWorkflowActivity(
   const ns = encodeURIComponent(namespace.trim() || GPU_JOBS_NAMESPACE)
   const aid = encodeURIComponent(activityId.trim())
   const rid = encodeURIComponent((runId || activityId).trim())
-  const out = await requestScienceJson<unknown>(`/v1/workflow/namespaces/${ns}/activities/${aid}/${rid}`)
+  const out = await requestScienceJson<unknown>(`/v1/flows/engine/namespaces/${ns}/activities/${aid}/${rid}`)
   return parseWorkflowActivity(out, activityId)
 }
 
@@ -2343,7 +2343,7 @@ export async function dispatchResearchActivities(input: DispatchActivityInput): 
     }
 
     const resp = await requestScienceJson<unknown>(
-      `/v1/workflow/namespaces/${encodeURIComponent(ns)}/activities`,
+      `/v1/flows/engine/namespaces/${encodeURIComponent(ns)}/activities`,
       {
         method: 'POST',
         body: JSON.stringify(body),
@@ -2368,7 +2368,7 @@ export async function cancelWorkflowActivity(
   const aid = encodeURIComponent(activityId.trim())
   const rid = encodeURIComponent((runId || activityId).trim())
   const out = await requestScienceJson<unknown>(
-    `/v1/workflow/namespaces/${ns}/activities/${aid}/${rid}/cancel`,
+    `/v1/flows/engine/namespaces/${ns}/activities/${aid}/${rid}/cancel`,
     {
       method: 'POST',
       body: JSON.stringify({ reason }),
@@ -2423,7 +2423,7 @@ export async function subscribeWorkflowEvents(options: {
   })
 }
 
-// ── hanzoai/tasks Schedules CRUD (`/v1/workflow/namespaces/gpu-jobs/schedules`) ─
+// ── hanzoai/tasks Schedules CRUD (`/v1/flows/engine/namespaces/gpu-jobs/schedules`) ─
 
 function parseScheduleRecord(raw: unknown, fallbackId = ''): ScheduleRecord {
   const s = asObj(raw)
@@ -2484,7 +2484,7 @@ function parseScheduleRecord(raw: unknown, fallbackId = ''): ScheduleRecord {
 export async function listSchedules(namespace = GPU_JOBS_NAMESPACE, signal?: AbortSignal): Promise<ScheduleRecord[]> {
   const ns = encodeURIComponent(namespace.trim() || GPU_JOBS_NAMESPACE)
   const out = await requestScienceJson<{ schedules?: unknown[]; data?: unknown[] }>(
-    `/v1/workflow/namespaces/${ns}/schedules`,
+    `/v1/flows/engine/namespaces/${ns}/schedules`,
     { signal },
   )
   return asArr(out.schedules ?? out.data).map((r) => parseScheduleRecord(r))
@@ -2496,12 +2496,12 @@ export async function describeSchedule(
 ): Promise<ScheduleRecord> {
   const ns = encodeURIComponent(namespace.trim() || GPU_JOBS_NAMESPACE)
   const sid = encodeURIComponent(scheduleId.trim())
-  const out = await requestScienceJson<unknown>(`/v1/workflow/namespaces/${ns}/schedules/${sid}`)
+  const out = await requestScienceJson<unknown>(`/v1/flows/engine/namespaces/${ns}/schedules/${sid}`)
   const parsed = parseScheduleRecord(out, scheduleId)
   if (!parsed.nextActionTime && !parsed.paused) {
     try {
       const mt = await requestScienceJson<{ matchingTimes?: string[] }>(
-        `/v1/workflow/namespaces/${ns}/schedules/${sid}/matching-times`,
+        `/v1/flows/engine/namespaces/${ns}/schedules/${sid}/matching-times`,
       )
       if (mt.matchingTimes && mt.matchingTimes.length > 0) {
         parsed.nextActionTime = mt.matchingTimes[0] ?? null
@@ -2601,7 +2601,7 @@ export async function createSchedule(input: UpsertScheduleInput): Promise<Schedu
     const effectiveId = list.length > 1 && cleanT !== 'any' ? `${sid}-${cleanT}` : sid
     const body = buildScheduleWireBody(effectiveId, t, input)
     const out = await requestScienceJson<unknown>(
-      `/v1/workflow/namespaces/${encodeURIComponent(ns)}/schedules`,
+      `/v1/flows/engine/namespaces/${encodeURIComponent(ns)}/schedules`,
       {
         method: 'POST',
         body: JSON.stringify(body),
@@ -2621,7 +2621,7 @@ export async function updateSchedule(input: UpsertScheduleInput): Promise<Schedu
 
   try {
     const out = await requestScienceJson<unknown>(
-      `/v1/workflow/namespaces/${encodeURIComponent(ns)}/schedules/${encodeURIComponent(sid)}`,
+      `/v1/flows/engine/namespaces/${encodeURIComponent(ns)}/schedules/${encodeURIComponent(sid)}`,
       {
         method: 'POST',
         body: JSON.stringify(body),
@@ -2643,7 +2643,7 @@ export async function pauseSchedule(
   const ns = encodeURIComponent(namespace.trim() || GPU_JOBS_NAMESPACE)
   const sid = encodeURIComponent(scheduleId.trim())
   return requestScienceJson<{ status: string }>(
-    `/v1/workflow/namespaces/${ns}/schedules/${sid}/pause`,
+    `/v1/flows/engine/namespaces/${ns}/schedules/${sid}/pause`,
     {
       method: 'POST',
       body: JSON.stringify({ note }),
@@ -2658,7 +2658,7 @@ export async function resumeSchedule(
   const ns = encodeURIComponent(namespace.trim() || GPU_JOBS_NAMESPACE)
   const sid = encodeURIComponent(scheduleId.trim())
   return requestScienceJson<{ status: string }>(
-    `/v1/workflow/namespaces/${ns}/schedules/${sid}/unpause`,
+    `/v1/flows/engine/namespaces/${ns}/schedules/${sid}/unpause`,
     {
       method: 'POST',
       body: JSON.stringify({}),
@@ -2673,7 +2673,7 @@ export async function triggerSchedule(
   const ns = encodeURIComponent(namespace.trim() || GPU_JOBS_NAMESPACE)
   const sid = encodeURIComponent(scheduleId.trim())
   return requestScienceJson<{ status: string; execution?: unknown }>(
-    `/v1/workflow/namespaces/${ns}/schedules/${sid}/trigger`,
+    `/v1/flows/engine/namespaces/${ns}/schedules/${sid}/trigger`,
     {
       method: 'POST',
       body: JSON.stringify({ requestId: `trig-${scheduleId.trim()}-${Date.now()}` }),
@@ -2687,7 +2687,7 @@ export async function deleteSchedule(
 ): Promise<{ status: string }> {
   const ns = encodeURIComponent(namespace.trim() || GPU_JOBS_NAMESPACE)
   const sid = encodeURIComponent(scheduleId.trim())
-  return requestScienceJson<{ status: string }>(`/v1/workflow/namespaces/${ns}/schedules/${sid}`, {
+  return requestScienceJson<{ status: string }>(`/v1/flows/engine/namespaces/${ns}/schedules/${sid}`, {
     method: 'DELETE',
   })
 }

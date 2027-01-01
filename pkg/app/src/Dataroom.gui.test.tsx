@@ -102,7 +102,7 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ method, path, body })
 
-      if (method === 'GET' && path === '/v1/legal/dataroom/datarooms') {
+      if (method === 'GET' && path === '/v1/legal/dataroom/rooms') {
         return json({
           datarooms: [
             {
@@ -124,7 +124,7 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
         })
       }
 
-      if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_1') {
+      if (method === 'GET' && path === '/v1/legal/dataroom/rooms/dr_1') {
         return json({
           id: 'dr_1',
           name: 'Series A Data Room',
@@ -159,7 +159,7 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
         })
       }
 
-      if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_1/drive') {
+      if (method === 'GET' && path === '/v1/legal/dataroom/rooms/dr_1/drive') {
         return json(
           driveLinked
             ? {
@@ -177,7 +177,7 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
         )
       }
 
-      if (method === 'POST' && path === '/v1/legal/dataroom/datarooms/dr_1/drive/link') {
+      if (method === 'POST' && path === '/v1/legal/dataroom/rooms/dr_1/drive/link') {
         driveLinked = true
         return json({
           linked: true,
@@ -188,7 +188,7 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
         })
       }
 
-      if (method === 'POST' && path === '/v1/legal/dataroom/datarooms/dr_1/drive/sync') {
+      if (method === 'POST' && path === '/v1/legal/dataroom/rooms/dr_1/drive/sync') {
         syncedOnce = true
         return json({
           pulled: 4,
@@ -272,14 +272,14 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
     // 1. Link Google Shared Drive
     await tap(linkBtn)
     await settle(160)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/datarooms/dr_1/drive/link')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/rooms/dr_1/drive/link')).toBe(true)
     expect(document.querySelector('[data-slot="dataroom-drive-badge"]')?.textContent).toContain('Series A Shared Drive')
 
     // 2. Sync Drive Now and verify live counts
     const syncBtn = document.querySelector('[data-slot="dataroom-drive-sync-btn"]')!
     await tap(syncBtn)
     await settle(180)
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/datarooms/dr_1/drive/sync')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/rooms/dr_1/drive/sync')).toBe(true)
     const countsText = document.querySelector('[data-slot="dataroom-drive-sync-counts"]')?.textContent ?? ''
     expect(countsText).toContain('Pulled: 4')
     expect(countsText).toContain('Updated: 2')
@@ -338,8 +338,8 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
       const method = init?.method ?? 'GET'
       const body = init?.body ? JSON.parse(String(init.body)) : undefined
       calls.push({ method, path, body })
-      if (method === 'GET' && path === '/v1/legal/dataroom/datarooms') return json({ datarooms: [] })
-      if (method === 'POST' && path === '/v1/legal/dataroom/datarooms') {
+      if (method === 'GET' && path === '/v1/legal/dataroom/rooms') return json({ datarooms: [] })
+      if (method === 'POST' && path === '/v1/legal/dataroom/rooms') {
         return json({
           id: 'dr_new',
           name: body.name,
@@ -351,10 +351,10 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
             : null,
         }, 201)
       }
-      if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_new') {
+      if (method === 'GET' && path === '/v1/legal/dataroom/rooms/dr_new') {
         return json({ id: 'dr_new', name: 'Board Q4 Room', documentCount: 0, documents: [] })
       }
-      if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_new/drive') {
+      if (method === 'GET' && path === '/v1/legal/dataroom/rooms/dr_new/drive') {
         return json({ linked: true, sharedDrive: true, driveName: 'Board Q4 Room Drive' })
       }
       return json({ links: [] })
@@ -375,7 +375,7 @@ describe('Hanzo Dataroom (@hanzo/gui workspace)', () => {
     await tap(document.querySelector('[data-slot="dataroom-create-room-submit"]')!)
     await settle(160)
 
-    const createCall = calls.find((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/datarooms')
+    const createCall = calls.find((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/rooms')
     expect(createCall?.body).toMatchObject({ name: 'Board Q4 Room', linkGoogleDrive: true })
     expect(document.body.textContent).toContain('Board Q4 Room')
   })

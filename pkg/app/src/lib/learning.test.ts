@@ -24,7 +24,7 @@ describe('native learning transport', () => {
     expect(fetcher.mock.calls[0][0]).toBe('https://api.test/v1/science/experiments/versions?id=kernel-perf%3Aexp-1')
     expect(versions).toHaveLength(1)
     expect(versions[0]).toMatchObject({ id: 'kernel-perf:exp-1', revision: 'amendment-1', canonical: true, metric: 'bw_gbps', value: 182.5 })
-    expect(fetcher.mock.calls[1][0]).toBe('https://api.test/v1/benchmark/compare?benchmark=gpqa_diamond&a=system-a&b=system-b')
+    expect(fetcher.mock.calls[1][0]).toBe('https://api.test/v1/benchmarks/compare?benchmark=gpqa_diamond&a=system-a&b=system-b')
     expect(compared.n_common).toBe(0)
     expect(fetcher.mock.calls.every(([url]) => !url.includes('/v1/science/trials/') && !url.includes('/decide'))).toBe(true)
   })
@@ -58,7 +58,7 @@ describe('native learning transport', () => {
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
       'https://api.test/v1/science/studies',
       'https://api.test/v1/science/experiments',
-      'https://api.test/v1/benchmark/catalog',
+      'https://api.test/v1/benchmarks/catalog',
     ])
     expect(experiments).toHaveLength(1)
     expect(experiments[0]).toMatchObject({

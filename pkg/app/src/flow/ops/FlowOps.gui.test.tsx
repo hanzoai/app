@@ -15,11 +15,11 @@ const FLOWS = { data: [{ id: 'flow_a', status: 'ENABLED' }, { id: 'flow_b', stat
 
 const cloud = () =>
   fake({
-    'GET /v1/auto/flows': ok(FLOWS),
-    'GET /v1/auto/automations': ok({ data: [{ id: 'flow_a', name: 'Order follow-up', enabled: true }] }),
-    'GET /v1/auto/flows/flow_b': ok({ id: 'flow_b', status: 'DISABLED', version: { id: 'v1', displayName: 'Stock report' } }),
-    'GET /v1/auto/runs': ok({ data: [] }),
-    'GET /v1/auto/jobs': ok({ data: [] }),
+    'GET /v1/autopilot/flows': ok(FLOWS),
+    'GET /v1/autopilot/routines': ok({ data: [{ id: 'flow_a', name: 'Order follow-up', enabled: true }] }),
+    'GET /v1/autopilot/flows/flow_b': ok({ id: 'flow_b', status: 'DISABLED', version: { id: 'v1', displayName: 'Stock report' } }),
+    'GET /v1/autopilot/runs': ok({ data: [] }),
+    'GET /v1/autopilot/jobs': ok({ data: [] }),
     'GET /v1/audit': refuse(501, 'audit trail is not configured'),
   })
 
@@ -54,22 +54,22 @@ describe('FlowOps', () => {
   test('a flow screen names each flow, from the automations list and then the flow itself', async () => {
     const c = await drawn('ledger', 'flow_a', [])
     expect(slot('flow-ops-picker')).not.toBeNull()
-    expect(c.count('GET /v1/auto/automations')).toBe(1)
+    expect(c.count('GET /v1/autopilot/routines')).toBe(1)
     // flow_a is named by the automations list, so only flow_b is read one at a time.
-    expect(c.count('GET /v1/auto/flows/flow_b')).toBe(1)
-    expect(c.count('GET /v1/auto/flows/flow_a')).toBe(0)
+    expect(c.count('GET /v1/autopilot/flows/flow_b')).toBe(1)
+    expect(c.count('GET /v1/autopilot/flows/flow_a')).toBe(0)
   })
 
   test('the inbox spans every flow, so it draws no flow picker', async () => {
     const c = await drawn('inbox', null, [])
     expect(slot('flow-ops-inbox')).not.toBeNull()
     expect(slot('flow-ops-picker')).toBeNull()
-    expect(c.count('GET /v1/auto/flows')).toBe(0)
+    expect(c.count('GET /v1/autopilot/flows')).toBe(0)
   })
 
   test('flows that cannot be listed say why, never an empty list', async () => {
     const c = cloud()
-    c.on('GET /v1/auto/flows', refuse(403, 'automations are not enabled for this organization'))
+    c.on('GET /v1/autopilot/flows', refuse(403, 'automations are not enabled for this organization'))
     at = await mount()
     await at.draw(createElement(FlowOps, { screen: 'ledger', flowId: null, onNavigate: () => {}, send: c.send }))
     await act(() => settle(150))

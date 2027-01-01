@@ -217,12 +217,12 @@ function fromRemoteRecord(rec: RemoteFlowRecord): FlowDefinition | null {
   }
 }
 
-const AUTOPILOT_PREFIXES = ['/v1/autopilot', '/v1/auto'] as const
+const AUTOPILOT_PREFIXES = ['/v1/autopilot', '/v1/autopilot'] as const
 const MAX_AUTOMATION_RUN_QUERIES = 10
 
 /**
  * Calls the live Autopilot API, trying `/v1/autopilot<subpath>` first and
- * falling back to `/v1/auto<subpath>` on HTTP 404.
+ * falling back to `/v1/autopilot<subpath>` on HTTP 404.
  */
 async function fetchAutopilot(subpath: string, init?: RequestInit): Promise<Response> {
   const path = subpath.startsWith('/') ? subpath : `/${subpath}`
@@ -271,7 +271,7 @@ export interface FlowCloudStatus {
  * Recognizes both native `hanzo-flow-go` (`{ engine, durable, scheduler }`)
  * and `{ reachable, version }` payloads. When `/v1/flow/status` returns 404 or
  * is unavailable, falls back to the live Autopilot API
- * (`/v1/autopilot/flows` -> `/v1/auto/flows`, then `/home`).
+ * (`/v1/autopilot/flows` -> `/v1/autopilot/flows`, then `/home`).
  */
 export async function getFlowCloudStatus(signal?: AbortSignal): Promise<FlowCloudStatus> {
   if (!bearer()) return { reachable: false }
@@ -327,7 +327,7 @@ export async function getFlowCloudStatus(signal?: AbortSignal): Promise<FlowClou
 /**
  * Loads workflows from localStorage immediately and merges remote
  * `GET /v1/flow/workflows` definitions when authenticated via Hanzo IAM.
- * Falls back to Autopilot (`GET /v1/autopilot/flows` -> `GET /v1/auto/flows`)
+ * Falls back to Autopilot (`GET /v1/autopilot/flows` -> `GET /v1/autopilot/flows`)
  * when `/v1/flow/workflows` returns 404/unavailable.
  * Never throws on offline or unauthenticated sessions.
  */
@@ -392,7 +392,7 @@ export async function syncLoadFlows(orgId?: string | null, signal?: AbortSignal)
   }
 }
 
-// ── Live Autopilot Scheduled Flows, Automations & Runs (`/v1/autopilot` -> `/v1/auto`) ──
+// ── Live Autopilot Scheduled Flows, Automations & Runs (`/v1/autopilot` -> `/v1/autopilot`) ──
 
 const WEEKDAY_TO_CRON: Record<string, { num: string; label: string }> = {
   sun: { num: '0', label: 'Sundays' },
@@ -601,8 +601,8 @@ export interface ScheduledItemsResult {
 }
 
 /**
- * Loads live scheduled automations (`/v1/autopilot/automations` -> `/v1/auto/automations`)
- * and enabled scheduled flows (`/v1/autopilot/flows` -> `/v1/auto/flows`).
+ * Loads live scheduled automations (`/v1/autopilot/automations` -> `/v1/autopilot/routines`)
+ * and enabled scheduled flows (`/v1/autopilot/flows` -> `/v1/autopilot/flows`).
  */
 export async function listScheduledItems(signal?: AbortSignal): Promise<ScheduledItemsResult> {
   if (!bearer()) return { items: [], source: 'local' }
@@ -993,7 +993,7 @@ export interface FlowRunsSyncResult {
 /**
  * Loads live cloud run history from `GET /v1/flow/runs`, falling back on
  * 404/unavailable to the live Autopilot API (`GET /v1/autopilot/runs` ->
- * `GET /v1/auto/runs` and `GET /v1/auto/automations/{id}/runs`), enriched with
+ * `GET /v1/autopilot/runs` and `GET /v1/autopilot/routines/{id}/runs`), enriched with
  * real flow and automation names, merged with local runs.
  */
 export async function syncLoadRuns(

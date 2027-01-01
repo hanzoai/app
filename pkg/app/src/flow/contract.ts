@@ -12,7 +12,7 @@
  *
  * TWO SERVICES, NOT YET ONE (hanzo-inc/cloud#1108). A flow's durable life — its
  * versions, its trigger, enable and pause, durable runs, the approval a run waits
- * on — is `/v1/auto`. The canvas a flow is drawn on, and the step-by-step trace of
+ * on — is `/v1/autopilot`. The canvas a flow is drawn on, and the step-by-step trace of
  * a canvas run, is `/v1/flow`, whose traces live in the server's memory: bounded
  * to 50 a workflow and gone on a restart. Nothing here hides that seam; the
  * screens name it where a person meets it.
@@ -33,7 +33,7 @@ import { flowHeaders } from './api'
 
 export interface Call {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
-  /** A path under the gateway, e.g. `/v1/auto/flows`. */
+  /** A path under the gateway, e.g. `/v1/autopilot/flows`. */
   path: string
   query?: Readonly<Record<string, string | number | undefined>>
   /** Sent as JSON when present. */
@@ -240,12 +240,12 @@ export const GAPS = {
 
 export type GapId = keyof typeof GAPS
 
-// ── /v1/auto: the durable flow ──────────────────────────────────────────────
+// ── /v1/autopilot: the durable flow ──────────────────────────────────────────────
 
 /** Whether a flow's trigger is armed. Anything else the server says is kept as it came. */
 export type FlowState = 'ENABLED' | 'DISABLED'
 
-/** A durable flow, as `GET /v1/auto/flows` lists it. It carries no name: the name is its version's. */
+/** A durable flow, as `GET /v1/autopilot/flows` lists it. It carries no name: the name is its version's. */
 export interface DurableFlow {
   id: string
   status: string
@@ -309,7 +309,7 @@ export interface FlowVersion {
   actions: FlowAction[]
 }
 
-/** A flow with its latest version, as `GET /v1/auto/flows/{id}` answers. */
+/** A flow with its latest version, as `GET /v1/autopilot/flows/{id}` answers. */
 export interface PopulatedFlow extends DurableFlow {
   version: FlowVersion | null
 }
@@ -856,7 +856,7 @@ export interface FlowClient {
   /** A traced workflow's runs, newest first — from server memory (GAPS.canvasHistory). */
   canvasRuns(workflowId: string, signal?: AbortSignal): Promise<Reply<CanvasRun[]>>
 
-  // Durable flows (/v1/auto)
+  // Durable flows (/v1/autopilot)
   flows(signal?: AbortSignal): Promise<Reply<DurableFlow[]>>
   flow(id: string, signal?: AbortSignal): Promise<Reply<PopulatedFlow>>
   versions(flowId: string, signal?: AbortSignal): Promise<Reply<FlowVersion[]>>
@@ -876,7 +876,7 @@ export interface FlowClient {
    */
   run(id: string, signal?: AbortSignal): Promise<Reply<DurableRun>>
 
-  // Approvals (/v1/auto/runs/{id}/resume)
+  // Approvals (/v1/autopilot/runs/{id}/resume)
   /** Asks a run for the approval it waits on. Decides nothing. */
   approval(runId: string, signal?: AbortSignal): Promise<ApprovalLookup>
   /** Decides an approval by presenting the id and digest that were shown. `note` travels to the steps after it. */
@@ -945,12 +945,12 @@ export function flowClient(via: Send = send): FlowClient {
           .filter((r): r is CanvasRun => r !== null),
       ),
 
-    flows: (signal) => ask(via, { path: '/v1/auto/flows', signal }, (b) => page(b, readFlow)),
-    flow: (id, signal) => one(via, { path: `/v1/auto/flows/${seg(id)}`, signal }, readPopulated),
-    versions: (flowId, signal) => ask(via, { path: `/v1/auto/flows/${seg(flowId)}/versions`, signal }, (b) => page(b, readVersion)),
-    publish: (flowId, versionId) => one(via, { method: 'PATCH', path: `/v1/auto/flows/${seg(flowId)}`, body: { publishedVersionId: versionId } }, readFlow),
-    enable: (flowId) => one(via, { method: 'POST', path: `/v1/auto/flows/${seg(flowId)}/enable` }, readFlow),
-    disable: (flowId) => one(via, { method: 'POST', path: `/v1/auto/flows/${seg(flowId)}/disable` }, readFlow),
+    flows: (signal) => ask(via, { path: '/v1/autopilot/flows', signal }, (b) => page(b, readFlow)),
+    flow: (id, signal) => one(via, { path: `/v1/autopilot/flows/${seg(id)}`, signal }, readPopulated),
+    versions: (flowId, signal) => ask(via, { path: `/v1/autopilot/flows/${seg(flowId)}/versions`, signal }, (b) => page(b, readVersion)),
+    publish: (flowId, versionId) => one(via, { method: 'PATCH', path: `/v1/autopilot/flows/${seg(flowId)}`, body: { publishedVersionId: versionId } }, readFlow),
+    enable: (flowId) => one(via, { method: 'POST', path: `/v1/autopilot/flows/${seg(flowId)}/enable` }, readFlow),
+    disable: (flowId) => one(via, { method: 'POST', path: `/v1/autopilot/flows/${seg(flowId)}/disable` }, readFlow),
 
     // The request names no `nextAction`, so the server keeps the chain already after the trigger (apps/auto operations.go).
     setTrigger: (flowId, trigger) =>
@@ -958,7 +958,7 @@ export function flowClient(via: Send = send): FlowClient {
         via,
         {
           method: 'POST',
-          path: `/v1/auto/flows/${seg(flowId)}/operations`,
+          path: `/v1/autopilot/flows/${seg(flowId)}/operations`,
           body: {
             type: 'UPDATE_TRIGGER',
             request: {
@@ -974,12 +974,12 @@ export function flowClient(via: Send = send): FlowClient {
         readVersion,
       ),
 
-    startRun: (flowId) => one(via, { method: 'POST', path: `/v1/auto/flows/${seg(flowId)}/run` }, readRun),
-    runs: (filter, signal) => ask(via, { path: '/v1/auto/runs', query: { flowId: filter?.flowId, limit: filter?.limit }, signal }, (b) => page(b, readRun)),
-    run: (id, signal) => one(via, { path: `/v1/auto/runs/${seg(id)}`, signal }, readRun),
+    startRun: (flowId) => one(via, { method: 'POST', path: `/v1/autopilot/flows/${seg(flowId)}/run` }, readRun),
+    runs: (filter, signal) => ask(via, { path: '/v1/autopilot/runs', query: { flowId: filter?.flowId, limit: filter?.limit }, signal }, (b) => page(b, readRun)),
+    run: (id, signal) => one(via, { path: `/v1/autopilot/runs/${seg(id)}`, signal }, readRun),
 
     approval: async (runId, signal) => {
-      const answer = await via({ method: 'POST', path: `/v1/auto/runs/${seg(runId)}/resume`, signal })
+      const answer = await via({ method: 'POST', path: `/v1/autopilot/runs/${seg(runId)}/resume`, signal })
       const p = problem(answer)
       if (answer.status === 428) {
         const approval = readApproval(obj(answer.body).approval)
@@ -995,7 +995,7 @@ export function flowClient(via: Send = send): FlowClient {
     decide: async (runId, approval, decision, note) => {
       const answer = await via({
         method: 'POST',
-        path: `/v1/auto/runs/${seg(runId)}/resume`,
+        path: `/v1/autopilot/runs/${seg(runId)}/resume`,
         query: { approval: approval.id, digest: approval.paramsDigest, decision: decision === 'deny' ? 'deny' : undefined },
         body: note?.trim() ? note.trim() : undefined,
       })
@@ -1013,8 +1013,8 @@ export function flowClient(via: Send = send): FlowClient {
       return { state: 'failed', problem: p }
     },
 
-    starters: (signal) => ask(via, { path: '/v1/auto/templates', signal }, (b) => page(b, readStarter)),
-    automations: (signal) => ask(via, { path: '/v1/auto/automations', signal }, (b) => page(b, readAutomation)),
+    starters: (signal) => ask(via, { path: '/v1/autopilot/templates', signal }, (b) => page(b, readStarter)),
+    automations: (signal) => ask(via, { path: '/v1/autopilot/routines', signal }, (b) => page(b, readAutomation)),
     install: (starter) => {
       const body: Record<string, unknown> = { name: starter.name, instructions: starter.instructions, source: 'workflow', permissions: 'ask', enabled: false }
       if (starter.schedule) {
@@ -1022,23 +1022,23 @@ export function flowClient(via: Send = send): FlowClient {
         for (const k of ['at', 'day', 'cron', 'tz'] as const) if (starter.schedule[k]) s[k] = starter.schedule[k]
         body.schedule = s
       }
-      return one(via, { method: 'POST', path: '/v1/auto/automations', body }, readAutomation)
+      return one(via, { method: 'POST', path: '/v1/autopilot/routines', body }, readAutomation)
     },
 
     catalog: (signal) =>
-      ask(via, { path: '/v1/auto/provider', signal }, (b) => {
+      ask(via, { path: '/v1/autopilot/provider', signal }, (b) => {
         const o = obj(b)
         return { connectorCount: num(o.connectorCount), runnableCount: num(o.runnableCount), connectors: arr(o.connectors).map(readConnector).filter((c): c is Connector => c !== null) }
       }),
     connections: (signal) =>
-      ask(via, { path: '/v1/connection', signal }, (b) =>
+      ask(via, { path: '/v1/provider/connection', signal }, (b) =>
         arr(obj(b).connections)
           .map(readConnection)
           .filter((c): c is Connection => c !== null),
       ),
-    refreshConnection: (id) => ask(via, { method: 'POST', path: `/v1/connection/${seg(id)}/refresh` }, () => null),
+    refreshConnection: (id) => ask(via, { method: 'POST', path: `/v1/provider/connection/${seg(id)}/refresh` }, () => null),
 
-    jobs: (filter, signal) => ask(via, { path: '/v1/auto/jobs', query: { product: filter?.product, state: filter?.state, limit: filter?.limit }, signal }, (b) => page(b, readJob)),
+    jobs: (filter, signal) => ask(via, { path: '/v1/autopilot/jobs', query: { product: filter?.product, state: filter?.state, limit: filter?.limit }, signal }, (b) => page(b, readJob)),
     audit: (filter, signal) =>
       ask(via, { path: '/v1/audit', query: { action: filter?.action, resource: filter?.resource, resourceId: filter?.resourceId, result: filter?.result, since: filter?.since, until: filter?.until, pageSize: filter?.pageSize, p: filter?.page }, signal }, (b) => ({
         events: page(b, readAudit),

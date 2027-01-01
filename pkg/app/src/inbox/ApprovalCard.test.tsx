@@ -107,7 +107,7 @@ function baseApproval(overrides: Partial<ApprovalEvidence> = {}): ApprovalEviden
   }
 }
 
-describe('ApprovalCard — authoritative /v1/auto/inbox binding & Edit-creates-new-revision', () => {
+describe('ApprovalCard — authoritative /v1/autopilot/inbox binding & Edit-creates-new-revision', () => {
   let host: HTMLDivElement
 
   beforeEach(() => {
@@ -119,7 +119,7 @@ describe('ApprovalCard — authoritative /v1/auto/inbox binding & Edit-creates-n
     host.remove()
   })
 
-  test('wires Approve strictly to POST /v1/auto/inbox/:id/approve with policy_version, params_digest, and UUID Idempotency-Key', async () => {
+  test('wires Approve strictly to POST /v1/autopilot/inbox/:id/approve with policy_version, params_digest, and UUID Idempotency-Key', async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 200,
@@ -155,7 +155,7 @@ describe('ApprovalCard — authoritative /v1/auto/inbox binding & Edit-creates-n
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('https://api.test/v1/auto/inbox/card_approval_1/approve')
+    expect(url).toBe('https://api.test/v1/autopilot/inbox/card_approval_1/approve')
     expect(init.method).toBe('POST')
     const headers = init.headers as Record<string, string>
     expect(isValidIdempotencyKey(headers['Idempotency-Key']!)).toBe(true)
@@ -177,7 +177,7 @@ describe('ApprovalCard — authoritative /v1/auto/inbox binding & Edit-creates-n
     act(() => root.unmount())
   })
 
-  test('Edit & Resubmit creates a NEW policy-reviewed revision via POST /v1/auto/inbox and NEVER approves mutated payload in place', async () => {
+  test('Edit & Resubmit creates a NEW policy-reviewed revision via POST /v1/autopilot/inbox and NEVER approves mutated payload in place', async () => {
     const fetchMock = vi.fn(async () => ({
       ok: true,
       status: 201,
@@ -235,7 +235,7 @@ describe('ApprovalCard — authoritative /v1/auto/inbox binding & Edit-creates-n
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('https://api.test/v1/auto/inbox')
+    expect(url).toBe('https://api.test/v1/autopilot/inbox')
     expect(url).not.toContain('/approve')
     expect(init.method).toBe('POST')
     const headers = init.headers as Record<string, string>

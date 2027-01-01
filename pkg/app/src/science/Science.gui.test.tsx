@@ -167,12 +167,12 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
             { status: 200 },
           )
         }
-        if (url.endsWith('/v1/science/health')) {
+        if (url.endsWith('/v1/research/health')) {
           return new Response(JSON.stringify({ ok: true, sandbox: 'hanzo-vm', hanzo_vm_available: true }), {
             status: 200,
           })
         }
-        if (url.endsWith('/v1/science/runs')) {
+        if (url.endsWith('/v1/research/runs')) {
           return new Response(JSON.stringify({ data: [] }), { status: 200 })
         }
       }
@@ -185,7 +185,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/science/benchmarks')) {
+      if (url.includes('/v1/science/suites')) {
         return new Response(
           JSON.stringify({
             data: [{ id: 'enso-decode-32k', title: 'Enso 32k Decode', metric: 'tok_s', splits: [] }],
@@ -314,7 +314,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/workflow/namespaces/gpu-jobs/schedules') && method === 'GET') {
+      if (url.includes('/v1/flows/engine/namespaces/gpu-jobs/schedules') && method === 'GET') {
         return new Response(
           JSON.stringify({
             schedules: [
@@ -331,7 +331,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
           { status: 200 },
         )
       }
-      if (url.includes('/v1/workflow/events')) {
+      if (url.includes('/v1/flows/engine/events')) {
         return new Response(null, { status: 404 })
       }
       return new Response(JSON.stringify({ data: [], activities: [] }), { status: 200 })
@@ -671,7 +671,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     let available = false
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/workflow/events')) return new Response(null, { status: 404 })
+      if (url.includes('/v1/flows/engine/events')) return new Response(null, { status: 404 })
       if (!available && url.includes(source)) return new Response('{}', { status: 401 })
       if (url.includes('/v1/science/runs')) {
         return new Response(JSON.stringify({ data: [{ id: 'ledger-run', benchmark: 'gpqa', system: 'zen', when: '2026-12-19T00:00:00Z', completion: 'complete' }] }), { status: 200 })
@@ -700,8 +700,8 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     let available = false
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes('/v1/workflow/events')) return new Response(null, { status: 404 })
-      if (!available && url.includes('/v1/workflow/namespaces/gpu-jobs/activities')) return new Response('{}', { status: 401 })
+      if (url.includes('/v1/flows/engine/events')) return new Response(null, { status: 404 })
+      if (!available && url.includes('/v1/flows/engine/namespaces/gpu-jobs/activities')) return new Response('{}', { status: 401 })
       return new Response(JSON.stringify({ data: [], activities: [] }), { status: 200 })
     }) as typeof fetch
 
@@ -728,7 +728,7 @@ describe('Hanzo Science native @hanzo/gui experience', () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('/activities/job-sse-1/')) return new Response('{}', { status: 404 })
-      if (url.includes('/v1/workflow/namespaces/gpu-jobs/activities')) {
+      if (url.includes('/v1/flows/engine/namespaces/gpu-jobs/activities')) {
         const activities = released
           ? [{ execution: { workflowId: 'job-sse-1', runId: 'job-sse-1' }, status: 'ACTIVITY_TASK_STATE_STARTED', type: { name: 'research.bench' }, taskQueue: 'queue:dgx.p2' }]
           : []

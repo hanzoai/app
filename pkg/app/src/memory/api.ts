@@ -3,7 +3,7 @@
  *
  * Talks cleanly to BOTH:
  * - Cloud Registry (`https://api.hanzo.ai/v1/memory/banks`) and GPU training queue
- *   (`POST /v1/workflow/namespaces/gpu-jobs/activities`).
+ *   (`POST /v1/flows/engine/namespaces/gpu-jobs/activities`).
  * - Local Hanzo Desktop Engine (`http://127.0.0.1:36900/v1/memory/banks` via embedded `hanzod`),
  *   plus live A/B mastery & zero-forgetting probing (`POST /v1/chat/completions` base vs
  *   `memory_banks: [bankId]`).
@@ -1220,7 +1220,7 @@ export async function getEarnings(ctx: MemoryRequestContext = {}): Promise<Memor
 }
 
 /**
- * Queue cloud `.hmem` bank compilation via `POST /v1/workflow/namespaces/gpu-jobs/activities`
+ * Queue cloud `.hmem` bank compilation via `POST /v1/flows/engine/namespaces/gpu-jobs/activities`
  * (`hanzo memory train` equivalent).
  */
 export async function queueBankTraining(
@@ -1288,7 +1288,7 @@ export async function queueBankTraining(
   }
 
   const out = await requestCloudJson<unknown>(
-    `/v1/workflow/namespaces/${GPU_JOBS_NAMESPACE}/activities`,
+    `/v1/flows/engine/namespaces/${GPU_JOBS_NAMESPACE}/activities`,
     { method: 'POST', body: JSON.stringify(payload) },
     ctx,
   )

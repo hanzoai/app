@@ -9,7 +9,7 @@
 // policies (Leader, Lux Quasar, Majority, Weighted, Unanimous, Kai, Custom),
 // Slack workspace sync & channel routing, resumable Desktop Sandbox Computers
 // (including Free-tier persistent `disk: true` fallback + KMS autofill), and
-// Scheduled + Event-Driven Automations (`/v1/auto/automations`).
+// Scheduled + Event-Driven Automations (`/v1/autopilot/routines`).
 
 import type { Agent, Sandbox } from '@hanzo/ai'
 import { api } from '../lib/api'
@@ -270,7 +270,7 @@ export interface Answering {
 }
 
 export const answering = (c: Client, transport: string, signal?: AbortSignal) =>
-  c.http.json<Answering>({ path: '/v1/transport/agent', query: { transport }, signal })
+  c.http.json<Answering>({ path: '/v1/social/transport/agent', query: { transport }, signal })
 
 export const setAnswering = (
   c: Client,
@@ -278,7 +278,7 @@ export const setAnswering = (
 ) =>
   c.http.json<Answering>({
     method: 'PUT',
-    path: '/v1/transport/agent',
+    path: '/v1/social/transport/agent',
     body,
   })
 
@@ -635,7 +635,7 @@ export async function runDesktopAgent(
   }
 }
 
-// ── Scheduled & Event-Driven Automations (`/v1/auto/automations`) ───────────
+// ── Scheduled & Event-Driven Automations (`/v1/autopilot/routines`) ───────────
 
 export interface AutomationSchedule {
   kind: 'manual' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'cron' | 'once'
@@ -673,7 +673,7 @@ export async function listBotAutomations(
 ): Promise<BotAutomation[]> {
   try {
     const res = await c.http.json<{ data?: BotAutomation[] }>({
-      path: '/v1/auto/automations',
+      path: '/v1/autopilot/routines',
       signal,
     })
     const all = res.data ?? []
@@ -698,7 +698,7 @@ export async function parseAutomationWhen(
     const zone = tz || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
     const res = await c.http.json<{ schedule?: AutomationSchedule }>({
       method: 'POST',
-      path: '/v1/auto/when',
+      path: '/v1/autopilot/when',
       body: { when: phrase, tz: zone },
     })
     return res.schedule ?? null
@@ -743,7 +743,7 @@ export async function createBotAutomation(c: Client, input: CreateBotAutomationI
 
   return c.http.json<BotAutomation>({
     method: 'POST',
-    path: '/v1/auto/automations',
+    path: '/v1/autopilot/routines',
     body,
   })
 }
@@ -751,19 +751,19 @@ export async function createBotAutomation(c: Client, input: CreateBotAutomationI
 export const toggleBotAutomation = (c: Client, id: string, enabled: boolean) =>
   c.http.json<BotAutomation>({
     method: 'PATCH',
-    path: `/v1/auto/automations/${encodeURIComponent(id)}`,
+    path: `/v1/autopilot/routines/${encodeURIComponent(id)}`,
     body: { enabled },
   })
 
 export const runBotAutomation = (c: Client, id: string) =>
   c.http.json<{ run: { id: string; status: string } }>({
     method: 'POST',
-    path: `/v1/auto/automations/${encodeURIComponent(id)}/run`,
+    path: `/v1/autopilot/routines/${encodeURIComponent(id)}/run`,
     body: {},
   })
 
 export const deleteBotAutomation = (c: Client, id: string) =>
   c.http.json<unknown>({
     method: 'DELETE',
-    path: `/v1/auto/automations/${encodeURIComponent(id)}`,
+    path: `/v1/autopilot/routines/${encodeURIComponent(id)}`,
   })

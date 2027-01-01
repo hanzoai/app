@@ -134,7 +134,7 @@ export function KaiLabPlayground({
           </XStack>
         </XStack>
         <Text fontSize="$2" color="$soft">
-          {t('Follow all 9 steps end-to-end: define your business decision contract, validate schemas, submit a training job to POST /v1/capabilities/{name}/train, verify ECE calibration, and test live inference on POST /v1/decisions with Hanzo IAM.')}
+          {t('Follow all 9 steps end-to-end: define your business decision contract, validate schemas, submit a training job to POST /v1/train/capabilities/{name}/run, verify ECE calibration, and test live inference on POST /v1/decisions with Hanzo IAM.')}
         </Text>
       </YStack>
 
@@ -234,7 +234,7 @@ export function KaiLabPlayground({
         </YStack>
       </YStack>
 
-      {/* Live API Playground (`POST /v1/decisions` & `POST /v1/capabilities/{name}/train`) */}
+      {/* Live API Playground (`POST /v1/decisions` & `POST /v1/train/capabilities/{name}/run`) */}
       <YStack
         data-slot="kai-live-playground"
         p="$4"
@@ -252,7 +252,7 @@ export function KaiLabPlayground({
             <Text fontSize="$1" fontFamily="$mono" color="$soft">
               {endpointMode === 'decisions'
                 ? 'POST https://api.hanzo.ai/v1/decisions'
-                : `POST https://api.hanzo.ai/v1/capabilities/${capabilityName || '{name}'}/train`}
+                : `POST https://api.hanzo.ai/v1/train/capabilities/${capabilityName || '{name}'}/train`}
             </Text>
           </YStack>
 
@@ -275,7 +275,7 @@ export function KaiLabPlayground({
               data-slot="kai-mode-train"
               onPress={() => setEndpointMode('train')}
             >
-              POST /v1/capabilities/{'{name}'}/train
+              POST /v1/train/capabilities/{'{name}'}/train
             </Button>
           </XStack>
         </XStack>

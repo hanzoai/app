@@ -8,7 +8,7 @@
  *   1. Human handoff. The platform has no handoff for flow runs, so the section is
  *      the unavailable note and nothing else (GAPS.handoff).
  *   2. Costs and receipts. `client.jobs({ product: 'workflow', limit: 100 })` —
- *      GET /v1/auto/jobs. A job is its person's: the list holds only the reader's
+ *      GET /v1/autopilot/jobs. A job is its person's: the list holds only the reader's
  *      own jobs (hanzoai/cloud apps/auto/job.go:13-17, :496-506). The cost of a
  *      durable run and receipts are unavailable (GAPS.runCost, GAPS.receipts).
  *   3. Audit. `client.audit(filter)` — GET /v1/audit, the org's own trail, newest
@@ -220,7 +220,7 @@ const PAGE_SIZE = 50
  * (apps/auto/auto.go:1492 for approvals, triggers, enable, disable, create, update,
  * delete and run-now; auto.go:1529 for a durable run's start; invoke.go:110 for a
  * tool call). The server matches it exactly (sdk/audit/query.go:153-155). It also
- * matches the request rows of `/v1/auto/automations/…`, whose resource is the path's
+ * matches the request rows of `/v1/autopilot/routines/…`, whose resource is the path's
  * noun (sdk/audit_middleware.go:547-558).
  */
 const RESOURCE = 'automations'

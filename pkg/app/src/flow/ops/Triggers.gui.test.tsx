@@ -15,7 +15,7 @@ afterEach(async () => {
 // ── A synthetic platform, shaped as the Go structs marshal ──────────────────
 
 const FLOW = 'flow_test_1'
-const P = `/v1/auto/flows/${FLOW}`
+const P = `/v1/autopilot/flows/${FLOW}`
 const T0 = 1765000000000
 
 const step = { name: 'step_1', type: 'PIECE', displayName: 'Test step', valid: true, settings: { pieceName: 'testpost', pieceVersion: '0.1.0', actionName: 'send', input: {} } }
@@ -105,13 +105,13 @@ const CONNECTIONS = {
   ],
 }
 
-const REFRESH = 'POST /v1/connection/testclock%3Adefault/refresh'
+const REFRESH = 'POST /v1/provider/connection/testclock%3Adefault/refresh'
 
 const routes = (over: Record<string, Route> = {}): Record<string, Route> => ({
   [`GET ${P}`]: ok(populated()),
-  'GET /v1/auto/provider': ok(CATALOG),
+  'GET /v1/autopilot/provider': ok(CATALOG),
   'GET /v1/flow/status': ok({ reachable: true, version: '9.9.9-test' }),
-  'GET /v1/connection': ok(CONNECTIONS),
+  'GET /v1/provider/connection': ok(CONNECTIONS),
   ...over,
 })
 
@@ -191,7 +191,7 @@ describe('reading', () => {
         expect(button(GAPS[gap].control)).toBeNull()
       }
       // Exactly the four reads, and nothing else.
-      expect([...f.calls].sort()).toEqual(['GET /v1/auto/provider', `GET ${P}`, 'GET /v1/connection', 'GET /v1/flow/status'].sort())
+      expect([...f.calls].sort()).toEqual(['GET /v1/autopilot/provider', `GET ${P}`, 'GET /v1/provider/connection', 'GET /v1/flow/status'].sort())
     })
 
   test('a strategy and a status this screen does not know are shown as sent', async () => {
@@ -209,8 +209,8 @@ describe('reading', () => {
     const f = fake(
       routes({
         [`GET ${P}`]: ok(populated('DISABLED', null)),
-        'GET /v1/auto/provider': ok({ connectorCount: 1, runnableCount: 1, connectors: [CATALOG.connectors[3]] }),
-        'GET /v1/connection': ok({ connections: [] }),
+        'GET /v1/autopilot/provider': ok({ connectorCount: 1, runnableCount: 1, connectors: [CATALOG.connectors[3]] }),
+        'GET /v1/provider/connection': ok({ connections: [] }),
       }),
     )
     await draw(f)
@@ -242,7 +242,7 @@ describe('reading', () => {
   })
 
   test('failed: the catalogue and the connections each fail on their own, and each reads again', async () => {
-    const f = fake(routes({ 'GET /v1/auto/provider': refuse(500, 'catalogue test failure'), 'GET /v1/connection': refuse(503, 'credential store test failure') }))
+    const f = fake(routes({ 'GET /v1/autopilot/provider': refuse(500, 'catalogue test failure'), 'GET /v1/provider/connection': refuse(503, 'credential store test failure') }))
     await draw(f)
     expect(status().textContent).toContain('Paused')
     const change = slot('flow-ops-triggers-change')!
@@ -250,25 +250,25 @@ describe('reading', () => {
     const health = slot('flow-ops-triggers-health')!
     expect(slot('flow-ops-failed', health)!.textContent).toContain('credential store test failure')
 
-    f.on('GET /v1/auto/provider', ok(CATALOG))
+    f.on('GET /v1/autopilot/provider', ok(CATALOG))
     await tap(button('Try again', change)!)
     await wait()
     expect(slot('flow-ops-triggers-change-open')).not.toBeNull()
-    expect(f.count('GET /v1/auto/provider')).toBe(2)
+    expect(f.count('GET /v1/autopilot/provider')).toBe(2)
 
-    f.on('GET /v1/connection', ok(CONNECTIONS))
+    f.on('GET /v1/provider/connection', ok(CONNECTIONS))
     await tap(button('Try again', health)!)
     await wait()
     expect(slot('flow-ops-triggers-connection-testclock:default')).not.toBeNull()
-    expect(f.count('GET /v1/connection')).toBe(2)
+    expect(f.count('GET /v1/provider/connection')).toBe(2)
   })
 
   test('with no flow chosen it asks for one, reads connection health, and calls nothing that needs a flow', async () => {
-    const f = fake({ 'GET /v1/flow/status': ok({ reachable: true, version: '9.9.9-test' }), 'GET /v1/connection': ok(CONNECTIONS) })
+    const f = fake({ 'GET /v1/flow/status': ok({ reachable: true, version: '9.9.9-test' }), 'GET /v1/provider/connection': ok(CONNECTIONS) })
     await draw(f, { flowId: null })
     expect(slot('flow-ops-empty')!.textContent).toContain('Choose a flow')
-    expect(f.calls.some((c) => c.includes('/v1/auto/'))).toBe(false)
-    expect([...f.calls].sort()).toEqual(['GET /v1/connection', 'GET /v1/flow/status'])
+    expect(f.calls.some((c) => c.includes('/v1/autopilot/'))).toBe(false)
+    expect([...f.calls].sort()).toEqual(['GET /v1/provider/connection', 'GET /v1/flow/status'])
     expect(slot('flow-ops-triggers-canvas')!.textContent).toContain('reachable')
     expect(slot('flow-ops-triggers-connection-testpost:work')).not.toBeNull()
     expect(slot('flow-ops-unavailable-connectionHealth')).not.toBeNull()
@@ -335,8 +335,8 @@ describe('turning on and pausing', () => {
   })
 
   test.each([
-    [422, 'flow flow_test_1 does nothing yet; give it instructions at /v1/auto/automations/flow_test_1, or a step, before turning it on', 'nothing_to_run', 'Add a step, or choose another trigger, first.'],
-    [409, 'flow flow_test_1 is an automation; change it at /v1/auto/automations/flow_test_1', 'automation', 'This flow is an automation'],
+    [422, 'flow flow_test_1 does nothing yet; give it instructions at /v1/autopilot/routines/flow_test_1, or a step, before turning it on', 'nothing_to_run', 'Add a step, or choose another trigger, first.'],
+    [409, 'flow flow_test_1 is an automation; change it at /v1/autopilot/routines/flow_test_1', 'automation', 'This flow is an automation'],
     [422, 'cron "* * * * * *" is not five fields, once a minute at most', '', ''],
     [503, 'automation engine not ready', '', ''],
   ])('a refused turn-on (%i) shows the platform\'s sentence and the state stays as the platform has it', async (code, sentence, token, hint) => {
@@ -720,7 +720,7 @@ describe('connection health', () => {
     const release = f.hold(REFRESH)
     const refresh = button('Refresh token for testclock:default')!
     expect(refresh).toBe(slot('flow-ops-triggers-refresh-testclock:default'))
-    f.on('GET /v1/connection', ok({ connections: [connection('testclock', 'default', { expiresAt: '2999-06-01T00:00:00Z' })] }))
+    f.on('GET /v1/provider/connection', ok({ connections: [connection('testclock', 'default', { expiresAt: '2999-06-01T00:00:00Z' })] }))
     await tap(refresh)
     await tap(slot('flow-ops-triggers-refresh-testclock:default') ?? refresh)
     expect(f.count(REFRESH)).toBe(1)
@@ -731,7 +731,7 @@ describe('connection health', () => {
       await settle()
     })
     await wait()
-    expect(f.count('GET /v1/connection')).toBe(2)
+    expect(f.count('GET /v1/provider/connection')).toBe(2)
     expect(slot('flow-ops-triggers-expiry', slot('flow-ops-triggers-connection-testclock:default')!)!.getAttribute('data-state')).toBe('expires')
     expect(slot('flow-ops-notice', slot('flow-ops-triggers-health')!)!.getAttribute('role')).toBe('status')
   })
@@ -745,7 +745,7 @@ describe('connection health', () => {
     expect(notice.getAttribute('role')).toBe('alert')
     expect(notice.textContent).toContain('The token was not refreshed.')
     expect(notice.textContent).toContain('refresh not supported')
-    expect(f.count('GET /v1/connection')).toBe(1)
+    expect(f.count('GET /v1/provider/connection')).toBe(1)
     expect(slot('flow-ops-triggers-expiry', slot('flow-ops-triggers-connection-testclock:default')!)!.getAttribute('data-state')).toBe('expired')
   })
 
@@ -760,13 +760,13 @@ describe('connection health', () => {
     await at.done()
 
     // With a connection to that provider, nothing is said.
-    const g = fake(routes({ [`GET ${P}`]: ok(populated('DISABLED', hook)), 'GET /v1/connection': ok({ connections: [connection('testhook', 'default')] }) }))
+    const g = fake(routes({ [`GET ${P}`]: ok(populated('DISABLED', hook)), 'GET /v1/provider/connection': ok({ connections: [connection('testhook', 'default')] }) }))
     await draw(g)
     expect(slot('flow-ops-triggers-needs')).toBeNull()
     await at.done()
 
     // A connector that requires none: nothing is said either.
-    const h = fake(routes({ 'GET /v1/connection': ok({ connections: [] }) }))
+    const h = fake(routes({ 'GET /v1/provider/connection': ok({ connections: [] }) }))
     await draw(h)
     expect(slot('flow-ops-triggers-needs')).toBeNull()
   })
@@ -847,7 +847,7 @@ describe('starting a real run', () => {
     [429, 'this plan\'s 100 automation runs this day are used; they start again at 00:00 UTC', 'plan_allowance_used'],
     [402, 'automations run on a paid plan; upgrade to run this one', 'paid_plan_required'],
     [503, 'automation engine not ready', ''],
-    [409, 'flow flow_test_1 is an automation; change it at /v1/auto/automations/flow_test_1', 'automation'],
+    [409, 'flow flow_test_1 is an automation; change it at /v1/autopilot/routines/flow_test_1', 'automation'],
     [404, 'flow has no runnable version', ''],
   ])('a refused run (%i: %s) shows the platform\'s sentence and no run', async (code, sentence, token) => {
     const started = vi.fn()

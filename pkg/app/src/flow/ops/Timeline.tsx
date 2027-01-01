@@ -5,9 +5,9 @@
  *
  * Two sections, because the platform keeps two kinds of run and they are not alike:
  *
- *   1. Durable runs (`/v1/auto`). Stored by the platform. Each reports ONE status
- *      for the whole run and no steps. Read with `client.runs` (GET /v1/auto/runs);
- *      a single run is read again with `client.run` (GET /v1/auto/runs/{id}), where
+ *   1. Durable runs (`/v1/autopilot`). Stored by the platform. Each reports ONE status
+ *      for the whole run and no steps. Read with `client.runs` (GET /v1/autopilot/runs);
+ *      a single run is read again with `client.run` (GET /v1/autopilot/runs/{id}), where
  *      the server asks the durable engine about a run still in flight before it
  *      answers. That re-read is the only action this screen can offer: the platform
  *      serves no retry, no cancel, no step timeline and no cost for a durable run,

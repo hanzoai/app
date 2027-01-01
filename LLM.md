@@ -124,7 +124,7 @@ repository or a site from any surface.
   Drive and Gmail scopes; nobody else meets the unverified-app screen.
 - Setup's GitHub is Projects' GitHub (`linked`): the org's App (`GET
   /v1/provider`) or the reader's own link (`github-user` in `GET
-  /v1/connection`, whose list is `connections`). It follows both ways, so a
+  /v1/provider/connection`, whose list is `connections`). It follows both ways, so a
   Disconnect on Projects reads in Setup, and Setup's Disconnect lets go of the
   reader's own link first, else the org's App accounts (an org admin's).
   A GitHub change is said on the window as `hanzo:github` (`GITHUB_CHANGED`):
@@ -239,10 +239,10 @@ repository or a site from any surface.
 - A team channel is `channels.ts` over `/v1/team/channels` (HIP-0523 §2.1: a
   list is `{channels}`, one is `{channel}`, a message names its `channel`),
   keyed `team:<space>/<id>` and opened on Home as `?channel=`. What arrived
-  over a transport is `@hanzo/ai`'s `useInbox` (`/v1/transport/inbox`, keyed
-  `net:<key>`), answered by `POST /v1/transport/{transport}/send` with
+  over a transport is `@hanzo/ai`'s `useInbox` (`/v1/social/transport/inbox`, keyed
+  `net:<key>`), answered by `POST /v1/social/transport/{transport}/send` with
   `{channel: {id}}` (Inbox.tsx); a Bot answers on a transport through
-  `/v1/transport/agent` (bots/api.ts).
+  `/v1/social/transport/agent` (bots/api.ts).
 
 ## A conversation's menu
 
@@ -434,7 +434,7 @@ Science.tsx loads the ledger once and hands each tab its slice.
   `Hypotheses`, `Claims`, `Artifacts` or `Activity` they read failed, since empty
   would read as "no evidence". The queue (jobs, schedules, fleet) is applied whole
   or not at all and `QueueWatch` says when it is stale. Live refresh is the
-  `/v1/workflow/events` SSE stream, debounced into one `refreshAll`; there is no
+  `/v1/flows/engine/events` SSE stream, debounced into one `refreshAll`; there is no
   polling timer.
 
 - **Serving** draws the nightly serving benchmark (engine `scripts/bench_serve.py`):
@@ -446,7 +446,7 @@ Science.tsx loads the ledger once and hands each tab its slice.
   `quiet.gpu_busy_pct > 10` or `quiet.load1 > 8`. Its trend over nights is the
   id's versions (`listExperimentVersions`), read only when a reading is picked.
 - **Overview's queue** (`QueueWatch`) draws `JobLanes` and `FleetPanel`. Jobs are
-  `/v1/workflow/namespaces/gpu-jobs/activities`, which answers in workflow-id order,
+  `/v1/flows/engine/namespaces/gpu-jobs/activities`, which answers in workflow-id order,
   not by time, so `listWorkflowActivities` reads whole pages by `nextCursor`. Lanes
   (queue.ts `lanesOf`): Queued, Running, Deferred (a `SCHEDULED` job with a
   `lastBusyReason` or `deferCount`; `notBefore` is when it is offered again), Failed,

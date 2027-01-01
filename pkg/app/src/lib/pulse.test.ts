@@ -174,7 +174,7 @@ describe('executeInboxAction & double-click idempotency guard', () => {
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({
       method: 'POST',
-      path: '/v1/auto/inbox/apr_42/approve',
+      path: '/v1/autopilot/inbox/apr_42/approve',
       headers: { 'Idempotency-Key': firstRes.idempotencyKey },
       body: {
         policy_version: 4,
@@ -322,9 +322,9 @@ describe('live source readers & sorting', () => {
     expect(sorted.map((c) => c.id)).toEqual(['dec', 'todo', 'read', 'held', 'ans'])
   })
 
-  test('fetchApprovalsSource reads strictly from /v1/auto/inbox and merges cleanly with /v1/notify/mail filters', async () => {
+  test('fetchApprovalsSource reads strictly from /v1/autopilot/inbox and merges cleanly with /v1/notify/mail filters', async () => {
     const json = vi.fn(async (req: { path?: string }) => {
-      expect(req.path).toBe('/v1/auto/inbox')
+      expect(req.path).toBe('/v1/autopilot/inbox')
       return {
         data: [
           {

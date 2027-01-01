@@ -84,7 +84,7 @@ describe('upload', () => {
     const { api, calls } = platform(4 << 20)
     const seen: number[] = []
     await upload(api, 'hanzo', 'chat/a.txt', file(1000, 'a.txt'), (f) => seen.push(f))
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /v1/s3/buckets/hanzo/objects'])
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['POST /v1/storage/buckets/hanzo/objects'])
     expect(puts).toEqual([{ url: 'https://s3/obj?sig', size: 1000 }])
     expect(seen.at(-1)).toBe(1)
   })
@@ -98,7 +98,7 @@ describe('upload', () => {
     const n = Math.ceil(size / part)
     expect(puts.map((p) => p.size).reduce((a, b) => a + b, 0)).toBe(size)
     expect(puts).toHaveLength(n)
-    expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/v1/s3/buckets/hanzo/uploads/up1/complete', body: { key: 'chat/big.bin' } })
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', path: '/v1/storage/buckets/hanzo/uploads/up1/complete', body: { key: 'chat/big.bin' } })
     expect(Math.round(seen.at(-1)! * 1000)).toBe(1000)
     // The resume point is cleared once the upload completes.
     expect(store.size).toBe(0)

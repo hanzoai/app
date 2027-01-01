@@ -40,7 +40,7 @@ describe('Hanzo Dō research routes & typed client', () => {
       const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
       calls.push({ url, method, body, headers: init?.headers })
 
-      if (url === 'http://127.0.0.1:3690/v1/science/health') {
+      if (url === 'http://127.0.0.1:3690/v1/research/health') {
         return new Response(
           JSON.stringify({ ok: true, sandbox: 'hanzo-vm', hanzo_vm_available: true, runs_total: 1, runs_running: 0 }),
           { status: 200 },
@@ -63,7 +63,7 @@ describe('Hanzo Dō research routes & typed client', () => {
           { status: 200 },
         )
       }
-      if (url === 'http://127.0.0.1:3690/v1/science/runs' && method === 'POST') {
+      if (url === 'http://127.0.0.1:3690/v1/research/runs' && method === 'POST') {
         return new Response(
           JSON.stringify({
             id: 'exp-local-1',

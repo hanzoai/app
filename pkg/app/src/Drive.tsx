@@ -133,7 +133,7 @@ const getBucketDisplayName = (b: Bucket | string | undefined, t: Say): string =>
   (typeof b === 'string' ? b : b?.displayName || b?.name) || t('Drive')
 
 const wire = (key: string): string => key.split('/').map(encodeURIComponent).join('/')
-const objects = (bucket: string): string => `/v1/s3/buckets/${encodeURIComponent(bucket)}/objects`
+const objects = (bucket: string): string => `/v1/storage/buckets/${encodeURIComponent(bucket)}/objects`
 
 async function putBytes(client: Client, bucket: string, key: string, body: Blob, t: Say, type?: string): Promise<void> {
   const grant = await client.http.json<{ url: string; method?: string }>({
@@ -470,7 +470,7 @@ export function Drive() {
     }
     let live = true
     client.http
-      .json<{ buckets?: Bucket[] }>({ path: '/v1/s3/buckets' })
+      .json<{ buckets?: Bucket[] }>({ path: '/v1/storage/buckets' })
       .then((out) => live && setBuckets(out?.buckets ?? []))
       .catch((e) => live && setFailed(blame(e, t)))
     return () => {

@@ -93,7 +93,7 @@ describe('ModelsTab native @hanzo/gui experience (all 5 UI states)', () => {
     const dispatchedCalls: string[] = []
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
-      if (url.includes('/v1/workflow/namespaces/gpu-jobs/activities') && init?.method === 'POST') {
+      if (url.includes('/v1/flows/engine/namespaces/gpu-jobs/activities') && init?.method === 'POST') {
         dispatchedCalls.push(String(init.body ?? ''))
         return new Response(
           JSON.stringify({

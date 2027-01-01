@@ -383,7 +383,7 @@ export async function fetchRepoContext(
 }
 
 /**
- * Build the `POST /v1/agent/coding` request body (`agent.CodingStartIn`).
+ * Build the `POST /v1/dev/runs` request body (`agent.CodingStartIn`).
  */
 export function buildCodingRunPayload(
   req: DevOpenRequest,
@@ -446,7 +446,7 @@ export function buildCodingRunPayload(
 }
 
 /**
- * Start a coding run on `POST /v1/agent/coding` -> returns `{ sessionId }`.
+ * Start a coding run on `POST /v1/dev/runs` -> returns `{ sessionId }`.
  */
 export async function startDevCodingRun(
   apiBase: string,
@@ -466,7 +466,7 @@ export async function startDevCodingRun(
   if (orgId) headers['X-Org-Id'] = orgId
   if (typeof payload.requestId === 'string') headers['Idempotency-Key'] = payload.requestId
 
-  const res = await fetchImpl(`${apiBase.replace(/\/$/, '')}/v1/agent/coding`, {
+  const res = await fetchImpl(`${apiBase.replace(/\/$/, '')}/v1/dev/runs`, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),

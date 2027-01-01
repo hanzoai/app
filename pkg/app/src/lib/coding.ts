@@ -4,7 +4,7 @@ import { api } from './api'
  * Starting a coding run, and choosing WHERE it runs.
  *
  * The contract, read off the served document rather than assumed:
- *  - start   POST /v1/agents/coding   → 202 {sessionId, repo, branch, routed, targetId}
+ *  - start   POST /v1/dev/runs   → 202 {sessionId, repo, branch, routed, targetId}
  *  - targets GET  /v1/agents/targets  → {targets: [...]}
  *
  * WHERE A RUN RUNS IS ONE FIELD. Omit `targetId` and the run goes to the cloud's
@@ -139,7 +139,7 @@ async function call(path: string, init?: RequestInit): Promise<unknown> {
  * renders — and never its output.
  */
 export async function startCoding(params: StartCoding): Promise<CodingRun> {
-  const body = await call('/v1/agents/coding', { method: 'POST', body: JSON.stringify(params) })
+  const body = await call('/v1/dev/runs', { method: 'POST', body: JSON.stringify(params) })
   const r = (body ?? {}) as Partial<CodingRun>
   if (!r.sessionId) {
     // Accepted with no session is not a run anybody can watch. Say so rather

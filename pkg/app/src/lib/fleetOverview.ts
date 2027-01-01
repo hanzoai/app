@@ -10,7 +10,7 @@
  * 1. Agentic Team:
  *    - `GET /v1/agents`
  *    - `GET /v1/agents/runs`
- *    - `GET /v1/auto/runs`
+ *    - `GET /v1/autopilot/runs`
  * 2. Infrastructure & Cluster Fleet:
  *    - `GET /v1/platform/health`
  *    - `GET /v1/build`
@@ -175,7 +175,7 @@ export type FleetHttpJson = <T = unknown>(req: FleetHttpRequest) => Promise<T>
 export const FLEET_ENDPOINTS = {
   agents: '/v1/agents',
   agentRuns: '/v1/agents/runs',
-  autoRuns: '/v1/auto/runs',
+  autoRuns: '/v1/autopilot/runs',
   platformHealth: '/v1/platform/health',
   builds: '/v1/build',
   sites: '/v1/project/sites',

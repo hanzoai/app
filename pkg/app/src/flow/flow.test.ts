@@ -590,7 +590,7 @@ describe('Flow execution, SSE streaming, live API Request tools, branching, and 
     writePlaygroundSessions(flows[0]!.id, [{ ...sessions[0]!, name: 'Pikachu Research' }], 'acme')
     expect(readPlaygroundSessions(flows[0]!.id, 'acme')[0]?.name).toBe('Pikachu Research')
 
-    // When a Hanzo IAM bearer is present, syncLoadFlows and persistFlow hit /v1/flow/workflows (never /v1/workflow).
+    // When a Hanzo IAM bearer is present, syncLoadFlows and persistFlow hit /v1/flow/workflows (never /v1/flows/engine).
     localStorage.setItem('hanzo_iam_access_token', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSJ9.sig')
     const calls: Array<{ method: string; url: string }> = []
     vi.stubGlobal(
@@ -654,7 +654,7 @@ describe('Flow execution, SSE streaming, live API Request tools, branching, and 
     expect(secondPersist).toBe('synced')
     expect(calls.some((c) => c.method === 'POST' && c.url.endsWith('/v1/flow/workflows'))).toBe(true)
     expect(calls.some((c) => c.method === 'PATCH' && c.url.includes('/v1/flow/workflows/22222222-2222-4222-8222-222222222222'))).toBe(true)
-    expect(calls.every((c) => !c.url.includes('/v1/workflow'))).toBe(true)
+    expect(calls.every((c) => !c.url.includes('/v1/flows/engine'))).toBe(true)
   })
 
   test('persistFlow notifies caller of newly assigned remoteId to prevent duplicate POSTs', async () => {
@@ -940,8 +940,8 @@ describe('Flow execution, SSE streaming, live API Request tools, branching, and 
   })
 })
 
-describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns 404', () => {
-  test('getFlowCloudStatus falls back from /v1/flow/status 404 to /v1/autopilot/flows -> /v1/auto/flows and /home', async () => {
+describe('Autopilot fallback (/v1/autopilot -> /v1/autopilot) when /v1/flow/* returns 404', () => {
+  test('getFlowCloudStatus falls back from /v1/flow/status 404 to /v1/autopilot/flows -> /v1/autopilot/flows and /home', async () => {
     localStorage.setItem('hanzo_iam_access_token', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSJ9.sig')
     const visited: string[] = []
     vi.stubGlobal(
@@ -950,7 +950,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
         visited.push(new URL(url).pathname)
         if (url.endsWith('/v1/flow/status')) return new Response('not found', { status: 404 })
         if (url.endsWith('/v1/autopilot/flows')) return new Response('not found', { status: 404 })
-        if (url.endsWith('/v1/auto/flows')) {
+        if (url.endsWith('/v1/autopilot/flows')) {
           return new Response(JSON.stringify({ data: [] }), { status: 200, headers: { 'content-type': 'application/json' } })
         }
         return new Response('not found', { status: 404 })
@@ -959,15 +959,15 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
 
     const statusViaFlows = await getFlowCloudStatus()
     expect(statusViaFlows).toEqual({ reachable: true, backend: 'autopilot' })
-    expect(visited).toEqual(['/v1/flow/status', '/v1/autopilot/flows', '/v1/auto/flows'])
+    expect(visited).toEqual(['/v1/flow/status', '/v1/autopilot/flows', '/v1/autopilot/flows'])
 
-    // Falls back further to /v1/autopilot/home -> /v1/auto/home when /flows is also 404.
+    // Falls back further to /v1/autopilot/home -> /v1/autopilot/home when /flows is also 404.
     visited.length = 0
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
         visited.push(new URL(url).pathname)
-        if (url.endsWith('/v1/auto/home')) {
+        if (url.endsWith('/v1/autopilot/home')) {
           return new Response(JSON.stringify({ ok: true, version: '2.4.0' }), {
             status: 200,
             headers: { 'content-type': 'application/json' },
@@ -982,13 +982,13 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
     expect(visited).toEqual([
       '/v1/flow/status',
       '/v1/autopilot/flows',
-      '/v1/auto/flows',
+      '/v1/autopilot/flows',
       '/v1/autopilot/home',
-      '/v1/auto/home',
+      '/v1/autopilot/home',
     ])
   })
 
-  test('syncLoadFlows falls back to /v1/autopilot/flows -> /v1/auto/flows when /v1/flow/workflows returns 404', async () => {
+  test('syncLoadFlows falls back to /v1/autopilot/flows -> /v1/autopilot/flows when /v1/flow/workflows returns 404', async () => {
     localStorage.setItem('hanzo_iam_access_token', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSJ9.sig')
     const visited: string[] = []
     vi.stubGlobal(
@@ -997,7 +997,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
         visited.push(new URL(url).pathname)
         if (url.includes('/v1/flow/workflows')) return new Response('not found', { status: 404 })
         if (url.endsWith('/v1/autopilot/flows')) return new Response('not found', { status: 404 })
-        if (url.endsWith('/v1/auto/flows')) {
+        if (url.endsWith('/v1/autopilot/flows')) {
           return new Response(JSON.stringify({ data: [{ id: 'fl_1', displayName: 'Morning Digest', status: 'ENABLED' }] }), {
             status: 200,
             headers: { 'content-type': 'application/json' },
@@ -1009,7 +1009,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
 
     const res = await syncLoadFlows('acme')
     expect(res.source).toBe('remote')
-    expect(visited).toEqual(['/v1/flow/workflows', '/v1/flows', '/v1/autopilot/flows', '/v1/auto/flows'])
+    expect(visited).toEqual(['/v1/flow/workflows', '/v1/flows', '/v1/autopilot/flows', '/v1/autopilot/flows'])
   })
 
   test('getFlowCloudStatus recognizes native hanzo-flow-go payload and listScheduledItems reads native /v1/flows schedules', async () => {
@@ -1068,7 +1068,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
         const method = init?.method ?? 'GET'
         calls.push({ method, path, body: init?.body ? String(init.body) : undefined })
         if (path.startsWith('/v1/autopilot/')) return new Response('not found', { status: 404 })
-        if (method === 'GET' && path === '/v1/auto/automations') {
+        if (method === 'GET' && path === '/v1/autopilot/routines') {
           return new Response(
             JSON.stringify({
               data: [
@@ -1089,7 +1089,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (method === 'GET' && path === '/v1/auto/flows') {
+        if (method === 'GET' && path === '/v1/autopilot/flows') {
           return new Response(
             JSON.stringify({
               data: [
@@ -1110,16 +1110,16 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (method === 'PATCH' && path === '/v1/auto/automations/auto_1') {
+        if (method === 'PATCH' && path === '/v1/autopilot/routines/auto_1') {
           return new Response(JSON.stringify({ id: 'auto_1', enabled: false }), { status: 200 })
         }
-        if (method === 'POST' && path === '/v1/auto/automations/auto_1/run') {
+        if (method === 'POST' && path === '/v1/autopilot/routines/auto_1/run') {
           return new Response(
             JSON.stringify({ run: { id: 'arun_99', status: 'running', at: '2026-12-19T19:00:00Z' } }),
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (method === 'POST' && path === '/v1/auto/flows/fl_live_1/run') {
+        if (method === 'POST' && path === '/v1/autopilot/flows/fl_live_1/run') {
           return new Response(
             JSON.stringify({ id: 'frun_55', status: 'SUCCEEDED', startTime: '2026-12-19T19:01:00Z' }),
             { status: 200, headers: { 'content-type': 'application/json' } },
@@ -1152,7 +1152,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
     })
 
     expect(await toggleScheduledItem(loaded.items[0]!, false)).toBe(true)
-    expect(calls.some((c) => c.method === 'PATCH' && c.path === '/v1/auto/automations/auto_1' && c.body === '{"enabled":false}')).toBe(true)
+    expect(calls.some((c) => c.method === 'PATCH' && c.path === '/v1/autopilot/routines/auto_1' && c.body === '{"enabled":false}')).toBe(true)
 
     const autoRun = await triggerScheduledItemRun(loaded.items[0]!)
     expect(autoRun).toMatchObject({
@@ -1175,7 +1175,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
     })
   })
 
-  test('syncLoadRuns falls back to /v1/auto/runs and /v1/auto/automations/{id}/runs enriched with real flow and automation names', async () => {
+  test('syncLoadRuns falls back to /v1/autopilot/runs and /v1/autopilot/routines/{id}/runs enriched with real flow and automation names', async () => {
     localStorage.setItem('hanzo_iam_access_token', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSJ9.sig')
     vi.stubGlobal(
       'fetch',
@@ -1184,7 +1184,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
         if (path === '/v1/flow/runs' || path.startsWith('/v1/autopilot/')) {
           return new Response('not found', { status: 404 })
         }
-        if (path === '/v1/auto/flows') {
+        if (path === '/v1/autopilot/flows') {
           return new Response(
             JSON.stringify({
               data: [{ id: 'fl_1', version: { displayName: 'Revenue Pipeline Sync' } }],
@@ -1192,7 +1192,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (path === '/v1/auto/automations') {
+        if (path === '/v1/autopilot/routines') {
           return new Response(
             JSON.stringify({
               data: [
@@ -1206,7 +1206,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (path === '/v1/auto/runs') {
+        if (path === '/v1/autopilot/runs') {
           return new Response(
             JSON.stringify({
               data: [
@@ -1229,7 +1229,7 @@ describe('Autopilot fallback (/v1/autopilot -> /v1/auto) when /v1/flow/* returns
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (path === '/v1/auto/automations/auto_1/runs') {
+        if (path === '/v1/autopilot/routines/auto_1/runs') {
           return new Response(
             JSON.stringify({
               data: [

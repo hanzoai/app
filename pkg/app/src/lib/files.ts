@@ -78,7 +78,7 @@ export const slug = (name: string): string => {
   return clean.length < 3 ? `ws-${clean}` : clean
 }
 
-const objects = (bucket: string) => `/v1/s3/buckets/${encodeURIComponent(bucket)}`
+const objects = (bucket: string) => `/v1/storage/buckets/${encodeURIComponent(bucket)}`
 
 /**
  * THE WORKSPACE'S BUCKET: the one named for the org, made on first use. Drive
@@ -90,9 +90,9 @@ export function workspace(api: Api, org: string): Promise<string> {
   let found = buckets.get(name)
   if (!found) {
     found = (async () => {
-      const out = await api.http.json<{ buckets?: { name: string }[] }>({ path: '/v1/s3/buckets' })
+      const out = await api.http.json<{ buckets?: { name: string }[] }>({ path: '/v1/storage/buckets' })
       if (!(out?.buckets ?? []).some((b) => b.name === name)) {
-        await api.http.json({ method: 'POST', path: '/v1/s3/buckets', body: { name } }).catch((e: unknown) => {
+        await api.http.json({ method: 'POST', path: '/v1/storage/buckets', body: { name } }).catch((e: unknown) => {
           // Two tabs racing the first upload both try to make it; the loser's 409 is the bucket existing.
           if (!/409|exist/i.test(String((e as Error)?.message ?? e))) throw e
         })

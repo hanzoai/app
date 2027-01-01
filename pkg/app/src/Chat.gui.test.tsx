@@ -381,7 +381,7 @@ describe('the opening suggestions', () => {
       },
     })
   }
-  const made = () => api.calls.filter((c) => c.method === 'POST' && c.path === '/v1/auto/automations')
+  const made = () => api.calls.filter((c) => c.method === 'POST' && c.path === '/v1/autopilot/routines')
   const sent = () => api.calls.filter((c) => c.method === 'POST' && c.path === '/v1/chat/completions')
 
   test('a scheduled-task suggestion asks through the app confirm first; no makes nothing and sends nothing', async () => {
@@ -398,7 +398,7 @@ describe('the opening suggestions', () => {
 
   test('yes makes the task; a refusal is said, never sent as a chat message', async () => {
     scheduled('sched-yes')
-    api.on('POST /v1/auto/automations', { status: 500, body: { error: { message: 'Automations are down for maintenance.' } } })
+    api.on('POST /v1/autopilot/routines', { status: 500, body: { error: { message: 'Automations are down for maintenance.' } } })
     at = await drawChat()
     await settle(150)
     await press(/Summarise my week every Friday/)

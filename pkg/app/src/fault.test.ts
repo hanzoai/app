@@ -117,7 +117,7 @@ describe('send to central collector', () => {
       const method = (init?.method ?? 'GET').toUpperCase()
       calls.push({ method, url, headers: (init?.headers ?? {}) as Record<string, string>, body: String(init?.body ?? '') })
       if (url.startsWith('data:')) throw new Error('CSP must never fetch data: URLs')
-      if (url.includes('/v1/s3/buckets')) return new Response('s3 unavailable', { status: 503 })
+      if (url.includes('/v1/storage/buckets')) return new Response('s3 unavailable', { status: 503 })
       if (url.includes('/v1/event') && method === 'POST') return new Response(JSON.stringify({ accepted: 1, dropped: 0 }), { status: 200 })
       return new Response('unexpected', { status: 404 })
     }) as typeof fetch
@@ -388,17 +388,17 @@ describe('send to central collector', () => {
     }
   })
 
-  test('suppresses global error banner and retries once for transient 502/503/504 on GET /v1/provider and /v1/connection', async () => {
+  test('suppresses global error banner and retries once for transient 502/503/504 on GET /v1/provider and /v1/provider/connection', async () => {
     vi.resetModules()
     const { isTransientProviderCatalog, catches: freshCatches, listen, hear } = await import('./fault')
     expect(isTransientProviderCatalog('/v1/provider', 503)).toBe(true)
     expect(isTransientProviderCatalog('/v1/provider', 502)).toBe(true)
-    expect(isTransientProviderCatalog('/v1/connection', 504)).toBe(true)
+    expect(isTransientProviderCatalog('/v1/provider/connection', 504)).toBe(true)
     expect(isTransientProviderCatalog('/v1/provider', 500)).toBe(false)
     expect(isTransientProviderCatalog('/v1/chat/completions', 503)).toBe(false)
 
     expect(freshCatches('http', 'GET /v1/provider answered 503', '/chat')).toBeNull()
-    expect(freshCatches('http', 'GET /v1/connection answered 503', '/chat')).toBeNull()
+    expect(freshCatches('http', 'GET /v1/provider/connection answered 503', '/chat')).toBeNull()
     expect(freshCatches('http', 'GET /v1/provider answered 500', '/chat')).not.toBeNull()
     expect(freshCatches('http', 'POST /v1/provider/slack/connect answered 503', '/chat')).not.toBeNull()
 

@@ -150,7 +150,7 @@ export function isTransientBillingTier(path: string, status: number): boolean {
   return BILLING_TIER_PATH_RE.test(path) && (status === 502 || status === 503 || status === 504)
 }
 
-/** True when a /v1/provider or /v1/connection catalog read hits a transient 502/503/504 (e.g. SQL proxy fence or plugin reload). */
+/** True when a /v1/provider or /v1/provider/connection catalog read hits a transient 502/503/504 (e.g. SQL proxy fence or plugin reload). */
 export function isTransientProviderCatalog(path: string, status: number): boolean {
   return PROVIDER_CATALOG_PATH_RE.test(path) && (status === 502 || status === 503 || status === 504)
 }
@@ -266,7 +266,7 @@ export function listen(): void {
           }
         }
       }
-      // The report's own calls, telemetry ingest, and transient background /v1/pref, /v1/billing/tier, or /v1/provider|/v1/connection GET 502/503/504 calls must never trigger the global error banner.
+      // The report's own calls, telemetry ingest, and transient background /v1/pref, /v1/billing/tier, or /v1/provider|/v1/provider/connection GET 502/503/504 calls must never trigger the global error banner.
       if (
         res.status >= 500 &&
         path.startsWith('/v1/') &&
@@ -571,15 +571,15 @@ function dataUrlToBlob(data: string): Blob {
 /** One presigned PUT to Hanzo S3, then the address the issue carries. */
 async function store(data: string, fp: string): Promise<string> {
   const png = dataUrlToBlob(data)
-  const made = await call('/v1/s3/buckets', { method: 'POST', body: JSON.stringify({ name: BUCKET }) })
+  const made = await call('/v1/storage/buckets', { method: 'POST', body: JSON.stringify({ name: BUCKET }) })
   if (!made.ok && made.status !== 409) throw new Error(`screenshot store ${made.status}`)
   const key = `${fp}/${Date.now()}.png`
-  const put = await call(`/v1/s3/buckets/${BUCKET}/objects`, { method: 'POST', body: JSON.stringify({ key }) })
+  const put = await call(`/v1/storage/buckets/${BUCKET}/objects`, { method: 'POST', body: JSON.stringify({ key }) })
   if (!put.ok) throw new Error(`screenshot store ${put.status}`)
   const { url } = (await put.json()) as { url: string }
   const up = await fetch(url, { method: 'PUT', body: png, headers: { 'Content-Type': 'image/png' } })
   if (!up.ok) throw new Error(`screenshot upload ${up.status}`)
-  return `${api()}/v1/s3/buckets/${BUCKET}/objects/${key}`
+  return `${api()}/v1/storage/buckets/${BUCKET}/objects/${key}`
 }
 
 const REPORTED_KEY = 'hanzo:reported:v1'

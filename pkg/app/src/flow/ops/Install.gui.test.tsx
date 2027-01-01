@@ -104,12 +104,12 @@ const patched = (publishedVersionId: string) => {
   return rest
 }
 
-const T = 'GET /v1/auto/templates'
-const A = 'GET /v1/auto/automations'
-const F = 'GET /v1/auto/flows/flow_test_1'
-const V = 'GET /v1/auto/flows/flow_test_1/versions'
-const POST = 'POST /v1/auto/automations'
-const PATCH = 'PATCH /v1/auto/flows/flow_test_1'
+const T = 'GET /v1/autopilot/templates'
+const A = 'GET /v1/autopilot/routines'
+const F = 'GET /v1/autopilot/flows/flow_test_1'
+const V = 'GET /v1/autopilot/flows/flow_test_1/versions'
+const POST = 'POST /v1/autopilot/routines'
+const PATCH = 'PATCH /v1/autopilot/flows/flow_test_1'
 
 const platform = (over: Record<string, Route> = {}): Fake => fake({ [T]: ok(STARTERS), [A]: ok(AUTOMATIONS), [F]: ok(flow('ver_test_1')), [V]: ok(VERSIONS), ...over })
 

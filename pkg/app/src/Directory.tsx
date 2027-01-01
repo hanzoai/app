@@ -273,7 +273,7 @@ export function Catalog({ tab }: { tab: Tab }) {
       if (auth) {
         Promise.all([
           apps(),
-          fetch(`${api()}/v1/connection`, { headers: auth }).then((r) => (r.ok ? r.json() : null)),
+          fetch(`${api()}/v1/provider/connection`, { headers: auth }).then((r) => (r.ok ? r.json() : null)),
         ])
           .then(([list, j]) => {
             if (!live || !j?.connectors) return

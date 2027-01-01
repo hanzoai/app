@@ -2,7 +2,7 @@
 
 // WHAT ARRIVED, IN ONE LIST.
 //
-// The messages other networks carry in (`/v1/transport/inbox`, read by
+// The messages other networks carry in (`/v1/social/transport/inbox`, read by
 // `@hanzo/ai`'s `useInbox`), as the Inbox lists them. A team channel is not an
 // arrival: it is a place the org talks in, read and answered on /home
 // (`channels.ts`), and each kind keeps its own reader because a thread you

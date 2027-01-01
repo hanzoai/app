@@ -463,7 +463,7 @@ export const FLOW_COMPONENT_CATALOG: readonly FlowComponentSpec[] = [
     kind: 'trigger',
     category: 'Input & Output',
     label: 'Chat Input',
-    description: 'Receives user messages from the Playground or /v1/workflow chat runs',
+    description: 'Receives user messages from the Playground or /v1/flows/engine chat runs',
     inputs: P_NONE,
     outputs: P_OUT,
     defaultConfig: { sampleInput: 'Tell me about Pikachu' },
@@ -503,7 +503,7 @@ export const FLOW_COMPONENT_CATALOG: readonly FlowComponentSpec[] = [
     kind: 'trigger',
     category: 'Input & Output',
     label: 'Webhook Trigger',
-    description: 'Starts the workflow on POST /v1/workflow/hooks/inbound',
+    description: 'Starts the workflow on POST /v1/flows/engine/hooks/inbound',
     inputs: P_NONE,
     outputs: P_OUT,
     defaultConfig: {

@@ -14,10 +14,10 @@
  *   4. Test run: there is no dry run, so the only run offered is a real one.
  *
  * Operations used, all through the `FlowClient` passed in:
- *   flow, enable, disable, setTrigger, startRun   (/v1/auto/flows/…)
- *   catalog                                       (/v1/auto/provider)
+ *   flow, enable, disable, setTrigger, startRun   (/v1/autopilot/flows/…)
+ *   catalog                                       (/v1/autopilot/provider)
  *   canvasStatus                                  (/v1/flow/status)
- *   connections, refreshConnection                (/v1/connection)
+ *   connections, refreshConnection                (/v1/provider/connection)
  *
  * Nothing here is assumed: a state shown as on, a trigger shown as saved and a run
  * shown as started are each read from the answer to the request that asked for it.

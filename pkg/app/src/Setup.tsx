@@ -47,7 +47,7 @@ export const SKIPPED_KEY = 'hanzo.onboarding.skipped'
 const PLUGINS = '-/customize/plugins'
 const FOCUS_RING = { outlineWidth: 2, outlineStyle: 'solid', outlineColor: 'var(--ring)' } as const
 
-/** What GET /v1/provider (the org's providers) and GET /v1/connection (the reader's own) say is connected. */
+/** What GET /v1/provider (the org's providers) and GET /v1/provider/connection (the reader's own) say is connected. */
 export interface Linked {
   /** Provider ids connected, by either. */
   ids: Set<string>
@@ -61,7 +61,7 @@ export interface Linked {
   whole: boolean
 }
 
-/** Null when neither answered. /v1/connection lists `connections`; nothing else is read from it. */
+/** Null when neither answered. /v1/provider/connection lists `connections`; nothing else is read from it. */
 export function linked(providersData: unknown, connectionsData: unknown): Linked | null {
   const providers = (providersData as { providers?: unknown } | null)?.providers
   const connections = (connectionsData as { connections?: unknown } | null)?.connections
@@ -184,7 +184,7 @@ export function Setup({ go }: { go?: (address: string) => void } = {}) {
       fetch(`${api()}/v1/provider`, { headers: auth })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
-      fetch(`${api()}/v1/connection`, { headers: auth })
+      fetch(`${api()}/v1/provider/connection`, { headers: auth })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       fetch(`${api()}/v1/tool/plugins/authored`, { headers: auth })

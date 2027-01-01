@@ -185,7 +185,7 @@ export function FlowPane({
     return () => ctrl.abort()
   }, [activeOrg])
 
-  // Load live scheduled automations + enabled scheduled flows from Autopilot (`/v1/autopilot` -> `/v1/auto`).
+  // Load live scheduled automations + enabled scheduled flows from Autopilot (`/v1/autopilot` -> `/v1/autopilot`).
   useEffect(() => {
     if (!bearer()) {
       setAutopilotScheduled(null)
@@ -199,7 +199,7 @@ export function FlowPane({
     return () => ctrl.abort()
   }, [activeOrg, route.view === 'scheduled'])
 
-  // Load live cloud runs from `/v1/flow/runs` with Autopilot (`/v1/autopilot/runs` -> `/v1/auto/runs`) fallback.
+  // Load live cloud runs from `/v1/flow/runs` with Autopilot (`/v1/autopilot/runs` -> `/v1/autopilot/runs`) fallback.
   useEffect(() => {
     if (!bearer()) return
     const ctrl = new AbortController()

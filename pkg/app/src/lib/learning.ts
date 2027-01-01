@@ -69,7 +69,7 @@ export const LEARNING_PATHS: Record<LearningPart, string> = {
   studies: '/v1/science/studies',
   reviews: '/v1/science/actions',
   experiments: '/v1/science/experiments',
-  benchmarks: '/v1/benchmark/catalog',
+  benchmarks: '/v1/benchmarks/catalog',
 }
 
 function parseMeta(raw: unknown): LearningExperimentMeta | undefined {
@@ -189,7 +189,7 @@ export async function learningExperimentVersions(id: string): Promise<LearningEx
 /** Pair actual completed items. Zero common items is displayed as no evidence. */
 export async function learningCompare(benchmark: string, a: string, b: string): Promise<LearningComparison> {
   const query = new URLSearchParams({ benchmark, a, b })
-  const r = await fetch(`${api()}/v1/benchmark/compare?${query}`, { headers: scope() })
+  const r = await fetch(`${api()}/v1/benchmarks/compare?${query}`, { headers: scope() })
   if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status })
   return await r.json() as LearningComparison
 }

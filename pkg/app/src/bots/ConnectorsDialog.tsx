@@ -169,7 +169,7 @@ export function ConnectorsCatalog({
     const next: Record<string, ProviderState> = {}
     const [provRes, connRes] = await Promise.allSettled([
       fetch(`${api()}/v1/provider`, { headers }).then((r) => (r.ok ? r.json() : null)),
-      fetch(`${api()}/v1/connection`, { headers }).then((r) => (r.ok ? r.json() : null)),
+      fetch(`${api()}/v1/provider/connection`, { headers }).then((r) => (r.ok ? r.json() : null)),
     ])
     if (provRes.status === 'fulfilled' && provRes.value?.providers) {
       for (const p of provRes.value.providers as Record<string, unknown>[]) {
@@ -248,7 +248,7 @@ export function ConnectorsCatalog({
     if (state?.connected) {
       try {
         if (state.scope === 'user' && state.connectionId) {
-          await fetch(`${api()}/v1/connection/${encodeURIComponent(state.connectionId)}`, {
+          await fetch(`${api()}/v1/provider/connection/${encodeURIComponent(state.connectionId)}`, {
             method: 'DELETE',
             headers: scope(),
           }).catch(() => null)
@@ -332,7 +332,7 @@ export function ConnectorsCatalog({
           detail = j.error?.message || j.message || ''
         }
       } else {
-        // Try org-scoped apikey connect first, then per-user `/v1/connection/:provider/credential`.
+        // Try org-scoped apikey connect first, then per-user `/v1/provider/connection/:provider/credential`.
         const orgRes = await fetch(`${api()}/v1/provider/${encodeURIComponent(target)}/connect`, {
           method: 'POST',
           headers: { ...scope(), 'Content-Type': 'application/json' },
@@ -344,7 +344,7 @@ export function ConnectorsCatalog({
           if (!j.authorizeUrl) ok = true
         }
         if (!ok) {
-          const userRes = await fetch(`${api()}/v1/connection/${encodeURIComponent(target)}/credential`, {
+          const userRes = await fetch(`${api()}/v1/provider/connection/${encodeURIComponent(target)}/credential`, {
             method: 'POST',
             headers: { ...scope(), 'Content-Type': 'application/json' },
             body: JSON.stringify({ label: 'default', token }),

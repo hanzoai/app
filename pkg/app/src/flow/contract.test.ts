@@ -22,10 +22,10 @@ describe('reading runs', () => {
   })
 
   test('a time the server sent as 0 is absent, not the epoch', async () => {
-    const f = fake({ 'GET /v1/auto/runs': ok({ data: [{ id: 'run_test_1', flowId: 'flow_test_1', flowVersionId: 'ver_1', status: 'RUNNING', startTime: 1765400000000, finishTime: 0, created: 1765400000000, updated: 1765400000000 }, { status: 'FAILED' }] }) })
+    const f = fake({ 'GET /v1/autopilot/runs': ok({ data: [{ id: 'run_test_1', flowId: 'flow_test_1', flowVersionId: 'ver_1', status: 'RUNNING', startTime: 1765400000000, finishTime: 0, created: 1765400000000, updated: 1765400000000 }, { status: 'FAILED' }] }) })
     const got = await flowClient(f.send).runs({ flowId: 'flow_test_1', limit: 100 })
     expect(got.ok && got.data).toEqual([{ id: 'run_test_1', flowId: 'flow_test_1', flowVersionId: 'ver_1', status: 'RUNNING', startTime: 1765400000000, finishTime: null, created: 1765400000000, updated: 1765400000000 }])
-    expect(f.calls).toEqual(['GET /v1/auto/runs?flowId=flow_test_1&limit=100'])
+    expect(f.calls).toEqual(['GET /v1/autopilot/runs?flowId=flow_test_1&limit=100'])
   })
 })
 
@@ -38,7 +38,7 @@ describe('refusals', () => {
   })
 
   test('no answer is a failure, and a 2xx that is not the thing asked for is a failure too', async () => {
-    const f = fake({ 'GET /v1/auto/flows': down, 'GET /v1/auto/flows/flow_test_1': ok({ nothing: true }), 'POST /v1/auto/flows/flow_test_1/run': ok({}, 201) })
+    const f = fake({ 'GET /v1/autopilot/flows': down, 'GET /v1/autopilot/flows/flow_test_1': ok({ nothing: true }), 'POST /v1/autopilot/flows/flow_test_1/run': ok({}, 201) })
     const c = flowClient(f.send)
     expect(await c.flows()).toEqual({ ok: false, problem: { status: 0, code: '', detail: '' } })
     expect(await c.flow('flow_test_1')).toEqual({ ok: false, problem: { status: 200, code: 'malformed_answer', detail: '' } })
@@ -48,7 +48,7 @@ describe('refusals', () => {
 
 describe('flows and versions', () => {
   test('a version\'s chain of actions is read flat, in order', async () => {
-    const f = fake({ 'GET /v1/auto/flows/flow_test_1': ok({ id: 'flow_test_1', projectId: 'org_test', status: 'ENABLED', publishedVersionId: 'v2', created: 1, updated: 2, version: version('v2', trigger({ cron: '0 * * * *' }, action('step_1', { url: 'https://example.test/a' }, action('step_2', { url: 'https://example.test/b' })))) }) })
+    const f = fake({ 'GET /v1/autopilot/flows/flow_test_1': ok({ id: 'flow_test_1', projectId: 'org_test', status: 'ENABLED', publishedVersionId: 'v2', created: 1, updated: 2, version: version('v2', trigger({ cron: '0 * * * *' }, action('step_1', { url: 'https://example.test/a' }, action('step_2', { url: 'https://example.test/b' })))) }) })
     const got = await flowClient(f.send).flow('flow_test_1')
     expect(got.ok).toBe(true)
     expect(got.data.status).toBe('ENABLED')
@@ -58,7 +58,7 @@ describe('flows and versions', () => {
 
   test('publish pins a version, and the empty id clears the pin', async () => {
     const bodies: unknown[] = []
-    const f = fake({ 'PATCH /v1/auto/flows/flow_test_1': (call) => (bodies.push(call.body), ok({ id: 'flow_test_1', status: 'ENABLED', publishedVersionId: (call.body as { publishedVersionId: string }).publishedVersionId })) })
+    const f = fake({ 'PATCH /v1/autopilot/flows/flow_test_1': (call) => (bodies.push(call.body), ok({ id: 'flow_test_1', status: 'ENABLED', publishedVersionId: (call.body as { publishedVersionId: string }).publishedVersionId })) })
     const c = flowClient(f.send)
     expect((await c.publish('flow_test_1', 'v2')).data.publishedVersionId).toBe('v2')
     expect((await c.publish('flow_test_1', '')).data.publishedVersionId).toBe('')
@@ -67,24 +67,24 @@ describe('flows and versions', () => {
 
   test('a trigger change is one UPDATE_TRIGGER operation that names no next action, so the server keeps the chain', async () => {
     let sent: unknown
-    const f = fake({ 'POST /v1/auto/flows/flow_test_1/operations': (call) => ((sent = call.body), ok(version('v3', trigger({ cron: '*/5 * * * *' })))) })
+    const f = fake({ 'POST /v1/autopilot/flows/flow_test_1/operations': (call) => ((sent = call.body), ok(version('v3', trigger({ cron: '*/5 * * * *' })))) })
     const got = await flowClient(f.send).setTrigger('flow_test_1', { name: 'trigger', displayName: 'Every five minutes', connector: 'schedule', connectorVersion: '0.1.0', triggerName: 'cron', strategy: 'POLLING', input: { cron: '*/5 * * * *' } })
     expect(got.ok).toBe(true)
     expect(sent).toEqual({ type: 'UPDATE_TRIGGER', request: { name: 'trigger', type: 'PIECE_TRIGGER', displayName: 'Every five minutes', valid: true, strategy: 'POLLING', settings: { pieceName: 'schedule', pieceVersion: '0.1.0', triggerName: 'cron', input: { cron: '*/5 * * * *' } } } })
-    expect(f.calls).toEqual(['POST /v1/auto/flows/flow_test_1/operations'])
+    expect(f.calls).toEqual(['POST /v1/autopilot/flows/flow_test_1/operations'])
   })
 
   test('ids are escaped into the path', async () => {
     const f = fake({})
     await flowClient(f.send).enable('a/b c')
-    expect(f.calls).toEqual(['POST /v1/auto/flows/a%2Fb%20c/enable'])
+    expect(f.calls).toEqual(['POST /v1/autopilot/flows/a%2Fb%20c/enable'])
   })
 })
 
 describe('installing a starter', () => {
   test('creates the automation off, asking before it changes anything, from Flow', async () => {
     let sent: unknown
-    const f = fake({ 'POST /v1/auto/automations': (call) => ((sent = call.body), ok({ id: 'flow_test_9', name: 'Daily briefing', instructions: 'Summarize.', enabled: false, draft: false, source: 'workflow', permissions: 'ask' }, 201)) })
+    const f = fake({ 'POST /v1/autopilot/routines': (call) => ((sent = call.body), ok({ id: 'flow_test_9', name: 'Daily briefing', instructions: 'Summarize.', enabled: false, draft: false, source: 'workflow', permissions: 'ask' }, 201)) })
     const got = await flowClient(f.send).install({ key: 'briefing', name: 'Daily briefing', description: '', icon: '', instructions: 'Summarize.', schedule: { kind: 'weekdays', at: '08:00', day: '', cron: '', tz: 'UTC' } })
     expect(sent).toEqual({ name: 'Daily briefing', instructions: 'Summarize.', source: 'workflow', permissions: 'ask', enabled: false, schedule: { kind: 'weekdays', at: '08:00', tz: 'UTC' } })
     expect(got.data.enabled).toBe(false)
@@ -95,24 +95,24 @@ describe('approvals', () => {
   const pending = { id: 'apr_test_1', runId: 'run_test_1', step: 'approve', operation: 'notify.send', target: 'sms', paramsDigest: 'abc123', policyVersion: 1, status: 'pending', created: 1765400000000, expiresAt: 1765486400000 }
 
   test('asking a waiting run for its approval decides nothing and reads the 428', async () => {
-    const f = fake({ 'POST /v1/auto/runs/run_test_1/resume': { status: 428, body: { error: 'approval_required', msg: 'present this approval', approval: pending } } })
+    const f = fake({ 'POST /v1/autopilot/runs/run_test_1/resume': { status: 428, body: { error: 'approval_required', msg: 'present this approval', approval: pending } } })
     const got = await flowClient(f.send).approval('run_test_1')
     expect(got.state).toBe('pending')
     if (got.state !== 'pending') return
     expect(got.approval.paramsDigest).toBe('abc123')
     expect(got.approval.params).toBeUndefined()
     expect(got.approval.approver).toBe('')
-    expect(f.calls).toEqual(['POST /v1/auto/runs/run_test_1/resume'])
+    expect(f.calls).toEqual(['POST /v1/autopilot/runs/run_test_1/resume'])
   })
 
   test('parameters the server sent are kept verbatim', async () => {
-    const f = fake({ 'POST /v1/auto/runs/run_test_1/resume': { status: 428, body: { approval: { ...pending, params: { input: { to: '+15550100' }, then: [] } } } } })
+    const f = fake({ 'POST /v1/autopilot/runs/run_test_1/resume': { status: 428, body: { approval: { ...pending, params: { input: { to: '+15550100' }, then: [] } } } } })
     const got = await flowClient(f.send).approval('run_test_1')
     expect(got.state === 'pending' && got.approval.params).toEqual({ input: { to: '+15550100' }, then: [] })
   })
 
   test('each refusal of a lookup has its own meaning', async () => {
-    const at = (answer: { status: number; body: unknown }) => flowClient(fake({ 'POST /v1/auto/runs/r/resume': answer }).send).approval('r')
+    const at = (answer: { status: number; body: unknown }) => flowClient(fake({ 'POST /v1/autopilot/runs/r/resume': answer }).send).approval('r')
     expect(await at(refuse(409, 'this run is not waiting for an approval'))).toEqual({ state: 'none', detail: 'this run is not waiting for an approval' })
     expect(await at(refuse(403, 'the requester may not decide'))).toEqual({ state: 'forbidden', detail: 'the requester may not decide' })
     expect(await at(refuse(404, 'run not found'))).toEqual({ state: 'hidden' })
@@ -123,7 +123,7 @@ describe('approvals', () => {
 
   test('approve presents the id and digest shown; deny adds the decision; the note is the body', async () => {
     const seen: { query: unknown; body: unknown }[] = []
-    const f = fake({ 'POST /v1/auto/runs/run_test_1/resume': (call) => (seen.push({ query: call.query, body: call.body }), ok({ resumed: call.query?.decision !== 'deny', decision: call.query?.decision === 'deny' ? 'denied' : 'approved', approval: 'apr_test_1' })) })
+    const f = fake({ 'POST /v1/autopilot/runs/run_test_1/resume': (call) => (seen.push({ query: call.query, body: call.body }), ok({ resumed: call.query?.decision !== 'deny', decision: call.query?.decision === 'deny' ? 'denied' : 'approved', approval: 'apr_test_1' })) })
     const c = flowClient(f.send)
     expect(await c.decide('run_test_1', { id: 'apr_test_1', paramsDigest: 'abc123' }, 'approve')).toEqual({ state: 'decided', decision: 'approved', resumed: true, approval: 'apr_test_1' })
     expect(await c.decide('run_test_1', { id: 'apr_test_1', paramsDigest: 'abc123' }, 'deny', '  wrong number  ')).toEqual({ state: 'decided', decision: 'denied', resumed: false, approval: 'apr_test_1' })
@@ -131,11 +131,11 @@ describe('approvals', () => {
       { query: { approval: 'apr_test_1', digest: 'abc123', decision: undefined }, body: undefined },
       { query: { approval: 'apr_test_1', digest: 'abc123', decision: 'deny' }, body: 'wrong number' },
     ])
-    expect(f.calls).toEqual(['POST /v1/auto/runs/run_test_1/resume?approval=apr_test_1&digest=abc123', 'POST /v1/auto/runs/run_test_1/resume?approval=apr_test_1&digest=abc123&decision=deny'])
+    expect(f.calls).toEqual(['POST /v1/autopilot/runs/run_test_1/resume?approval=apr_test_1&digest=abc123', 'POST /v1/autopilot/runs/run_test_1/resume?approval=apr_test_1&digest=abc123&decision=deny'])
   })
 
   test('a decision is only what the server says it is', async () => {
-    const at = (answer: { status: number; body: unknown }) => flowClient(fake({ 'POST /v1/auto/runs/r/resume': answer }).send).decide('r', { id: 'a', paramsDigest: 'd' }, 'approve')
+    const at = (answer: { status: number; body: unknown }) => flowClient(fake({ 'POST /v1/autopilot/runs/r/resume': answer }).send).decide('r', { id: 'a', paramsDigest: 'd' }, 'approve')
     expect(await at(refuse(409, 'this approval was decided or lapsed first'))).toEqual({ state: 'conflict', detail: 'this approval was decided or lapsed first' })
     expect(await at(refuse(410, 'this approval expired'))).toEqual({ state: 'expired', detail: 'this approval expired' })
     expect(await at(refuse(403, 'this approval is for someone else alone'))).toEqual({ state: 'forbidden', detail: 'this approval is for someone else alone' })
@@ -167,10 +167,10 @@ describe('the canvas', () => {
 
 describe('costs and audit', () => {
   test('a job with no recorded cost has none, not zero', async () => {
-    const f = fake({ 'GET /v1/auto/jobs': ok({ data: [{ id: 'run_1', product: 'workflow', state: 'succeeded', cost: 42 }, { id: 'run_2', product: 'workflow', state: 'failed' }] }) })
+    const f = fake({ 'GET /v1/autopilot/jobs': ok({ data: [{ id: 'run_1', product: 'workflow', state: 'succeeded', cost: 42 }, { id: 'run_2', product: 'workflow', state: 'failed' }] }) })
     const got = await flowClient(f.send).jobs({ product: 'workflow', limit: 100 })
     expect(got.data.map((j) => j.cost)).toEqual([42, null])
-    expect(f.calls).toEqual(['GET /v1/auto/jobs?product=workflow&limit=100'])
+    expect(f.calls).toEqual(['GET /v1/autopilot/jobs?product=workflow&limit=100'])
   })
 
   test('the audit filter travels as the server names it, and a deployment with no trail says 501', async () => {
@@ -186,7 +186,7 @@ describe('costs and audit', () => {
 })
 
 describe('comparing versions', () => {
-  const read = async (raw: unknown): Promise<FlowVersion> => (await flowClient(fake({ 'GET /v1/auto/flows/f/versions': ok({ data: [raw] }) }).send).versions('f')).data[0]
+  const read = async (raw: unknown): Promise<FlowVersion> => (await flowClient(fake({ 'GET /v1/autopilot/flows/f/versions': ok({ data: [raw] }) }).send).versions('f')).data[0]
 
   test('names what was added, removed and changed, and what stayed', async () => {
     const before = await read(version('v1', trigger({ cron: '0 * * * *' }, action('step_1', { url: 'https://example.test/a' }, action('step_2', { url: 'https://example.test/b' })))))

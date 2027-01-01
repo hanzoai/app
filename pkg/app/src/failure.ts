@@ -3,7 +3,7 @@
 // What to tell a reader when an app's store does not answer.
 //
 // The apps used to print the error they caught, which on a store that is down
-// reads "mount /v1/s3: no instance running". That says nothing a reader can act
+// reads "mount /v1/storage: no instance running". That says nothing a reader can act
 // on — it names a mount and an instance, neither of which is theirs — and it
 // puts the shape of the estate on a public page. The detail is still in the
 // network tab, where the person who can act on it is looking.

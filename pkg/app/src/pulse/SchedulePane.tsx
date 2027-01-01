@@ -25,7 +25,7 @@ export interface SchedulePaneProps {
 /**
  * Canonical `/schedule` view (`What is coming?`):
  * Human + agent scheduled routines backed by the platform's existing
- * `/v1/auto/automations` scheduler and `Schedule` creation dialog.
+ * `/v1/autopilot/routines` scheduler and `Schedule` creation dialog.
  */
 export function SchedulePane({ onNavigate }: SchedulePaneProps = {}) {
   const { t, locale } = useI18n()

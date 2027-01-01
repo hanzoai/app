@@ -1,14 +1,14 @@
 /**
- * Unified Inbox (authoritative HIP-1452 `/v1/auto/inbox` approvals & durable cards)
+ * Unified Inbox (authoritative HIP-1452 `/v1/autopilot/inbox` approvals & durable cards)
  * and Hanzo Mail (HIP-1430 `/v1/notify/mail`) API client, idempotency helpers, state
  * transitions, agent mailbox presets, and HTML sanitizer.
  *
  * Canonical first-party API paths only (HIP-0119 / HIP-0128 / HIP-1452):
- *   - GET  /v1/auto/inbox
- *   - POST /v1/auto/inbox                  (create new policy-reviewed revision)
- *   - POST /v1/auto/inbox/{id}/approve     (reviewed policy_version + params_digest + UUID Idempotency-Key)
- *   - POST /v1/auto/inbox/{id}/deny        (reviewed policy_version + params_digest + UUID Idempotency-Key)
- *   - POST /v1/auto/inbox/{id}/read
+ *   - GET  /v1/autopilot/inbox
+ *   - POST /v1/autopilot/inbox                  (create new policy-reviewed revision)
+ *   - POST /v1/autopilot/inbox/{id}/approve     (reviewed policy_version + params_digest + UUID Idempotency-Key)
+ *   - POST /v1/autopilot/inbox/{id}/deny        (reviewed policy_version + params_digest + UUID Idempotency-Key)
+ *   - POST /v1/autopilot/inbox/{id}/read
  *   - POST /v1/agent/{ref}/run
  *   - GET  /v1/notify/mail/accounts
  *   - GET  /v1/notify/mail/threads
@@ -238,7 +238,7 @@ export interface InboxItem {
   agent_ref?: string | null
   approval?: ApprovalEvidence | null
   messages: InboxThreadMessage[]
-  /** Present when synthesized from the legacy `/v1/transport/inbox` fallback. */
+  /** Present when synthesized from the legacy `/v1/social/transport/inbox` fallback. */
   transport_fallback?: boolean
 }
 
@@ -804,7 +804,7 @@ export interface TransportFallbackConversation {
   }
 }
 
-/** Map legacy `/v1/transport/inbox` arrivals into Unified Inbox items when `/v1/inbox` is unavailable. */
+/** Map legacy `/v1/social/transport/inbox` arrivals into Unified Inbox items when `/v1/inbox` is unavailable. */
 export function mapTransportConversationsToInboxItems(
   conversations: readonly TransportFallbackConversation[],
 ): InboxItem[] {
@@ -870,7 +870,7 @@ export function parseCommandBarInput(raw: string): {
   }
 }
 
-// ── Unified Inbox API Calls (Authoritative /v1/auto/inbox) ──────────────────
+// ── Unified Inbox API Calls (Authoritative /v1/autopilot/inbox) ──────────────────
 
 export async function fetchInboxItems(
   opts: { filter?: InboxFilter; limit?: number; cursor?: string } = {},
@@ -881,7 +881,7 @@ export async function fetchInboxItems(
   if (opts.limit) params.set('limit', String(opts.limit))
   if (opts.cursor) params.set('cursor', opts.cursor)
   const qs = params.toString()
-  const path = qs ? `/v1/auto/inbox?${qs}` : '/v1/auto/inbox'
+  const path = qs ? `/v1/autopilot/inbox?${qs}` : '/v1/autopilot/inbox'
 
   try {
     const { data } = await requestJson<Record<string, unknown>>(path, { method: 'GET' }, ctx)
@@ -918,8 +918,8 @@ export async function fetchInboxCounts(
 
 /**
  * Decide an authoritative HIP-1452 approval strictly against:
- *   - `POST /v1/auto/inbox/{id}/approve`
- *   - `POST /v1/auto/inbox/{id}/deny`
+ *   - `POST /v1/autopilot/inbox/{id}/approve`
+ *   - `POST /v1/autopilot/inbox/{id}/deny`
  *
  * Requires the reviewed `policy_version`, `params_digest`, and an RFC 4122 v4
  * UUID `Idempotency-Key`. Never accepts in-place payload mutations; edited
@@ -967,7 +967,7 @@ export async function decideApproval(
       : createIdempotencyKey()
   const actionSegment = payload.decision === 'approve' ? 'approve' : 'deny'
   const { data } = await requestJson<Record<string, unknown>>(
-    `/v1/auto/inbox/${encodeURIComponent(approvalId)}/${actionSegment}`,
+    `/v1/autopilot/inbox/${encodeURIComponent(approvalId)}/${actionSegment}`,
     {
       method: 'POST',
       idempotencyKey,
@@ -1002,7 +1002,7 @@ export async function decideApproval(
 
 /**
  * Submit an edited approval payload as a NEW policy-reviewed revision via
- * `POST /v1/auto/inbox` (NEVER approving an unseen mutation in place).
+ * `POST /v1/autopilot/inbox` (NEVER approving an unseen mutation in place).
  * The original approval is superseded and the new revision enters `waiting_approval`
  * for fresh policy evaluation and human sign-off.
  */
@@ -1018,7 +1018,7 @@ export async function submitApprovalRevision(
       : createIdempotencyKey()
 
   const { data } = await requestJson<Record<string, unknown>>(
-    '/v1/auto/inbox',
+    '/v1/autopilot/inbox',
     {
       method: 'POST',
       idempotencyKey,
@@ -1051,7 +1051,7 @@ export async function submitApprovalRevision(
   }
 }
 
-/** Mark an authoritative `/v1/auto/inbox` Read card read or complete a To-do card (never approves Decisions). */
+/** Mark an authoritative `/v1/autopilot/inbox` Read card read or complete a To-do card (never approves Decisions). */
 export async function acknowledgeAutoInboxItem(
   itemId: string,
   opts: { complete?: boolean; idempotencyKey?: string } = {},
@@ -1062,7 +1062,7 @@ export async function acknowledgeAutoInboxItem(
       ? opts.idempotencyKey
       : createIdempotencyKey()
   await requestJson<Record<string, unknown>>(
-    `/v1/auto/inbox/${encodeURIComponent(itemId)}/read`,
+    `/v1/autopilot/inbox/${encodeURIComponent(itemId)}/read`,
     {
       method: 'POST',
       idempotencyKey,

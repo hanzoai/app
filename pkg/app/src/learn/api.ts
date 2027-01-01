@@ -101,7 +101,7 @@ export function learnHeaders(json = true): Record<string, string> {
   return h
 }
 
-// ── KAI 301 Schema Validators & Live Playground (/v1/decisions, /v1/capabilities/{name}/train) ──
+// ── KAI 301 Schema Validators & Live Playground (/v1/decisions, /v1/train/capabilities/{name}/run) ──
 
 export interface ValidationOutcome {
   valid: boolean
@@ -268,7 +268,7 @@ export function submitKaiCapabilityTrain(
   signal?: AbortSignal,
 ): Promise<KaiPlaygroundResult> {
   const safeName = encodeURIComponent(capabilityName.trim() || 'custom-capability')
-  return runKaiPost(`/v1/capabilities/${safeName}/train`, payload, signal)
+  return runKaiPost(`/v1/train/capabilities/${safeName}/run`, payload, signal)
 }
 
 // ── Lab Terminal Isolated Sandbox Lease (`POST /v1/dev/sessions`) ────────────

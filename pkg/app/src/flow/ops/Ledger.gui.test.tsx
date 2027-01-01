@@ -12,9 +12,9 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-const JOBS = 'GET /v1/auto/jobs'
+const JOBS = 'GET /v1/autopilot/jobs'
 const AUDIT = 'GET /v1/audit'
-const JOBS_ASKED = 'GET /v1/auto/jobs?product=workflow&limit=100'
+const JOBS_ASKED = 'GET /v1/autopilot/jobs?product=workflow&limit=100'
 const AUDIT_ASKED = 'GET /v1/audit?resource=automations&pageSize=50&p=1'
 
 /** A job as `client.Job` marshals it (hanzoai/cloud client/peer.go). */
@@ -51,7 +51,7 @@ const event = (over: Record<string, unknown> = {}) => ({
   resource: 'automations',
   resourceId: 'run_test_1',
   method: 'POST',
-  path: '/v1/auto/runs/run_test_1/resume',
+  path: '/v1/autopilot/runs/run_test_1/resume',
   result: 'ok',
   status: 200,
   requestId: 'req_test_1',
@@ -344,7 +344,7 @@ describe('audit', () => {
           event({ agent: 'deploy_test_1' }),
           event({ seq: 40, action: 'automations.run.approval.refused', result: 'denied', status: 403, reason: 'requester may not approve', email: undefined, hash: 'c'.repeat(64) }),
           event({ seq: 39, action: 'automations.flow.run', result: 'ok', status: 201, sub: '', email: undefined, resourceId: 'flow_test_1', method: undefined, path: undefined, requestId: undefined, hash: 'd'.repeat(64) }),
-          event({ seq: 38, action: 'POST /v1/auto/automations', result: 'begun', status: 0, hash: 'e'.repeat(64) }),
+          event({ seq: 38, action: 'POST /v1/autopilot/routines', result: 'begun', status: 0, hash: 'e'.repeat(64) }),
           event({ seq: 37, action: 'automations.automation.review', result: 'late', hash: 'f'.repeat(64) }),
         ]),
       }),
@@ -416,7 +416,7 @@ describe('audit', () => {
     await tap(more)
     expect(slot('ledger-audit-more', row)!.getAttribute('aria-expanded')).toBe('true')
     const chain = slot('ledger-audit-chain', row)!
-    expect(chain.textContent).toContain('POST /v1/auto/runs/run_test_1/resume')
+    expect(chain.textContent).toContain('POST /v1/autopilot/runs/run_test_1/resume')
     expect(chain.textContent).toContain('Sequence41')
     expect(chain.textContent).toContain(`Hash${'a'.repeat(64)}`)
     expect(chain.textContent).toContain(`Previous hash${'b'.repeat(64)}`)

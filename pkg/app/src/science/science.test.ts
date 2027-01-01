@@ -631,7 +631,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           { status: 200 },
         )
       }
-      if (url === 'http://127.0.0.1:3690/v1/science/health') {
+      if (url === 'http://127.0.0.1:3690/v1/research/health') {
         return new Response(JSON.stringify({ ok: true, sandbox: 'hanzo-vm', hanzo_vm_available: true }), {
           status: 200,
         })
@@ -681,10 +681,10 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
       if (url === 'https://api.hanzo.ai/v1/agent/targets') {
         return new Response(JSON.stringify({ targets: [] }), { status: 200 })
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/namespaces' && method === 'POST') {
+      if (url === 'https://api.hanzo.ai/v1/flows/engine/namespaces' && method === 'POST') {
         return new Response(JSON.stringify({ ok: true }), { status: 200 })
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/activities' && method === 'POST') {
+      if (url === 'https://api.hanzo.ai/v1/flows/engine/namespaces/gpu-jobs/activities' && method === 'POST') {
         const b = body as Record<string, unknown>
         return new Response(
           JSON.stringify({
@@ -709,10 +709,10 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           { status: 200 },
         )
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/schedules' && method === 'POST') {
+      if (url === 'https://api.hanzo.ai/v1/flows/engine/namespaces/gpu-jobs/schedules' && method === 'POST') {
         return new Response(JSON.stringify(body), { status: 200 })
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/schedules' && method === 'GET') {
+      if (url === 'https://api.hanzo.ai/v1/flows/engine/namespaces/gpu-jobs/schedules' && method === 'GET') {
         return new Response(
           JSON.stringify({
             schedules: [
@@ -733,7 +733,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
           { status: 200 },
         )
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/schedules/sweep-evo' && method === 'GET') {
+      if (url === 'https://api.hanzo.ai/v1/flows/engine/namespaces/gpu-jobs/schedules/sweep-evo' && method === 'GET') {
         return new Response(
           JSON.stringify({
             scheduleId: 'sweep-evo',
@@ -749,10 +749,10 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
       if (url.endsWith('/pause') || url.endsWith('/unpause') || url.endsWith('/trigger')) {
         return new Response(JSON.stringify({ status: 'ok' }), { status: 200 })
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/schedules/sweep-evo' && method === 'DELETE') {
+      if (url === 'https://api.hanzo.ai/v1/flows/engine/namespaces/gpu-jobs/schedules/sweep-evo' && method === 'DELETE') {
         return new Response(JSON.stringify({ status: 'deleted' }), { status: 200 })
       }
-      if (url === 'https://api.hanzo.ai/v1/workflow/events') {
+      if (url === 'https://api.hanzo.ai/v1/flows/engine/events') {
         const ssePayload = [
           'event: activity.completed',
           'data: {"kind":"activity.completed","namespace":"gpu-jobs","activityId":"job-sse-1","runId":"job-sse-1"}',
@@ -781,7 +781,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     expect(machines.map((m) => m.id)).toEqual(['dgx-hanzod', 'evo'])
     expect(machines.find((m) => m.id === 'evo')?.busy_reason).toBe('gpu_utilization_high')
     expect(calls.some((c) => c.url === 'https://api.hanzo.ai/v1/fleet/workers')).toBe(true)
-    expect(calls.some((c) => c.url.includes('/v1/compute/fleet'))).toBe(false)
+    expect(calls.some((c) => c.url.includes('/v1/devices/fleet'))).toBe(false)
 
     // Multi-machine fan-out (`evo,dgx`)
     const fanout = await dispatchResearchActivities({

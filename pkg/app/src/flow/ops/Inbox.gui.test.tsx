@@ -15,7 +15,7 @@ afterEach(async () => {
 // ── Fixtures, as the Go structs marshal them (apps/auto types.go FlowRun, approval.go Approval) ──
 
 const NOW = Date.now()
-const RUNS = 'GET /v1/auto/runs'
+const RUNS = 'GET /v1/autopilot/runs'
 const DIGEST = '5f2d7c1e9a4b3c8d6e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d'
 const PARAMS = { input: { reason: 'synthetic reason' }, then: [{ name: 'step_2', piece: 'piece_test', action: 'action_test', input: { to: 'address_test' } }] }
 
@@ -39,7 +39,7 @@ const approval = (runId: string, over: Record<string, unknown> = {}) => ({
 const required = (record: unknown): Answer => ({ status: 428, body: { error: 'approval_required', msg: 'present this approval\'s id and digest to decide it', approval: record } })
 const decided = (id: string, decision: 'approved' | 'denied'): Answer => ok({ resumed: decision === 'approved', decision, approval: id })
 
-const resumeKey = (runId: string) => `POST /v1/auto/runs/${runId}/resume`
+const resumeKey = (runId: string) => `POST /v1/autopilot/runs/${runId}/resume`
 type Answering = Answer | ((call: Call) => Answer | Promise<Answer>)
 /** The lookup and the decision share one address: with `approval` presented it is the decision. */
 const resume = (lookup: Answering, decision: Answering = refuse(500, 'no decision was expected')): Route => (call) => {
@@ -122,7 +122,7 @@ describe('reading', () => {
       [resumeKey('run_test_2')]: resume(required(approval('run_test_2'))),
     })
     await draw(f)
-    expect(f.calls).toEqual(['GET /v1/auto/runs?limit=100', resumeKey('run_test_2')])
+    expect(f.calls).toEqual(['GET /v1/autopilot/runs?limit=100', resumeKey('run_test_2')])
     expect(document.querySelectorAll('[data-slot="flow-ops-inbox-row"]').length).toBe(1)
   })
 
@@ -130,7 +130,7 @@ describe('reading', () => {
     const f = fake({ [RUNS]: ok({ data: [run('run_test_1', 'SUCCEEDED')] }) })
     await draw(f)
     expect(slot('flow-ops-empty')!.textContent).toContain('Nothing is waiting for a decision')
-    expect(f.calls).toEqual(['GET /v1/auto/runs?limit=100'])
+    expect(f.calls).toEqual(['GET /v1/autopilot/runs?limit=100'])
     expect(button('Approve')).toBeNull()
   })
 
@@ -394,7 +394,7 @@ describe('deciding', () => {
     f.on(RUNS, ok({ data: [run('run_test_1', 'RUNNING')] }))
     await tap(go)
     await land()
-    expect(decisions(f)).toEqual([`POST /v1/auto/runs/run_test_1/resume?approval=appr_run_test_1&digest=${DIGEST}`])
+    expect(decisions(f)).toEqual([`POST /v1/autopilot/runs/run_test_1/resume?approval=appr_run_test_1&digest=${DIGEST}`])
     const done = notices('done')
     expect(done.length).toBe(1)
     expect(done[0].getAttribute('role')).toBe('status')
@@ -414,7 +414,7 @@ describe('deciding', () => {
     f.on(RUNS, ok({ data: [run('run_test_1', 'FAILED')] }))
     await tap(go)
     await land()
-    expect(decisions(f)).toEqual([`POST /v1/auto/runs/run_test_1/resume?approval=appr_run_test_1&digest=${DIGEST}&decision=deny`])
+    expect(decisions(f)).toEqual([`POST /v1/autopilot/runs/run_test_1/resume?approval=appr_run_test_1&digest=${DIGEST}&decision=deny`])
     expect(notices('done')[0].textContent).toContain('Denied. The run was not released.')
     expect(f.count(RUNS)).toBe(2)
   })
@@ -647,7 +647,7 @@ describe('deciding', () => {
     f.on(RUNS, ok({ data: [] }))
     await press('Enter')
     await land()
-    expect(decisions(f)).toEqual([`POST /v1/auto/runs/run_test_1/resume?approval=appr_run_test_1&digest=${DIGEST}`])
+    expect(decisions(f)).toEqual([`POST /v1/autopilot/runs/run_test_1/resume?approval=appr_run_test_1&digest=${DIGEST}`])
     expect(notices('done')[0].textContent).toContain('Approved')
     // The answer takes focus, since the card it was made on is gone.
     expect(slot('flow-ops-inbox-results')!.contains(document.activeElement)).toBe(true)

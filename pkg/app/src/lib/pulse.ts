@@ -3,15 +3,15 @@
 /**
  * Unified Attention & Pulse data layer for Hanzo App (Home, Inbox, Activity, Briefing, Schedule).
  *
- * Converges onto ONE authoritative HIP-1452 Inbox backend (`/v1/auto/inbox`) and
+ * Converges onto ONE authoritative HIP-1452 Inbox backend (`/v1/autopilot/inbox`) and
  * Hanzo Mail (`/v1/notify/mail/threads`) without competing approval endpoints or hardcoded
  * demo cards:
- * - Authoritative Inbox & Approvals: `GET /v1/auto/inbox`, `POST /v1/auto/inbox/:id/approve`,
- *   `POST /v1/auto/inbox/:id/deny`, `POST /v1/auto/inbox/:id/read`, `POST /v1/auto/inbox` (revisions)
+ * - Authoritative Inbox & Approvals: `GET /v1/autopilot/inbox`, `POST /v1/autopilot/inbox/:id/approve`,
+ *   `POST /v1/autopilot/inbox/:id/deny`, `POST /v1/autopilot/inbox/:id/read`, `POST /v1/autopilot/inbox` (revisions)
  * - Mail threads: `GET /v1/notify/mail/threads` (merged into Unified Inbox filters)
- * - Paused `/v1/auto/runs` & paused agent sessions
+ * - Paused `/v1/autopilot/runs` & paused agent sessions
  * - To-dos: `/v1/task/board` (live issues only — never synthetic fallback cards)
- * - Schedules: `/v1/auto/automations` (reuses the platform's existing scheduler)
+ * - Schedules: `/v1/autopilot/routines` (reuses the platform's existing scheduler)
  *
  * Every counter and feed distinguishes `loading`, `signed_out`, `error`, and `ready`
  * so unknown or failed reads are NEVER rendered as `0` or empty.
@@ -924,10 +924,10 @@ export interface ActionResult {
  * Execute an idempotent, scoped Inbox card action against the authoritative backend.
  *
  * - `Decision` cards enforce expiry + reviewed `policy_version` / `params_digest`
- *   binding and call strictly `/v1/auto/inbox/:id/approve` or
- *   `/v1/auto/inbox/:id/deny` with an RFC 4122 v4 UUID `Idempotency-Key`
- *   (or `/v1/auto/runs/:id/resume` / `sessions.steer` for runtime-only pauses).
- * - `To-do` cards update `/v1/auto/inbox/:id/read` (`{ complete: true }`) or
+ *   binding and call strictly `/v1/autopilot/inbox/:id/approve` or
+ *   `/v1/autopilot/inbox/:id/deny` with an RFC 4122 v4 UUID `Idempotency-Key`
+ *   (or `/v1/autopilot/runs/:id/resume` / `sessions.steer` for runtime-only pauses).
+ * - `To-do` cards update `/v1/autopilot/inbox/:id/read` (`{ complete: true }`) or
  *   `/v1/task/projects/:key/issues/:num`.
  * - `Read` cards ONLY mark read (never invoke approval or policy mutation endpoints).
  */
@@ -957,7 +957,7 @@ export async function executeInboxAction(
       try {
         await client.http.json({
           method: 'POST',
-          path: `/v1/auto/inbox/${encodeURIComponent(card.id)}/read`,
+          path: `/v1/autopilot/inbox/${encodeURIComponent(card.id)}/read`,
           headers: { 'Idempotency-Key': gate.idempotencyKey },
           body: {},
         })
@@ -1027,7 +1027,7 @@ export async function executeInboxAction(
         const paramsDigest = card.revision!.trim()
         await client.http.json({
           method: 'POST',
-          path: `/v1/auto/inbox/${encodeURIComponent(card.id)}/${endpoint}`,
+          path: `/v1/autopilot/inbox/${encodeURIComponent(card.id)}/${endpoint}`,
           headers,
           body: {
             policy_version: card.policyVersion,
@@ -1045,7 +1045,7 @@ export async function executeInboxAction(
         const qs = params.toString()
         await client.http.json({
           method: 'POST',
-          path: `/v1/auto/runs/${encodeURIComponent(card.runId)}/resume${qs ? `?${qs}` : ''}`,
+          path: `/v1/autopilot/runs/${encodeURIComponent(card.runId)}/resume${qs ? `?${qs}` : ''}`,
           headers,
           body: opts?.note ? { note: opts.note } : {},
         })
@@ -1067,7 +1067,7 @@ export async function executeInboxAction(
       if (card.source === 'approval' && action === 'complete') {
         await client.http.json({
           method: 'POST',
-          path: `/v1/auto/inbox/${encodeURIComponent(card.id)}/read`,
+          path: `/v1/autopilot/inbox/${encodeURIComponent(card.id)}/read`,
           headers: { 'Idempotency-Key': gate.idempotencyKey },
           body: { complete: true },
         })
@@ -1108,7 +1108,7 @@ export async function fetchApprovalsSource(
   signal?: AbortSignal,
 ): Promise<{ items: InboxCard[]; supported: boolean }> {
   try {
-    const raw = await client.http.json<unknown>({ path: '/v1/auto/inbox', signal })
+    const raw = await client.http.json<unknown>({ path: '/v1/autopilot/inbox', signal })
     const envelope = obj(raw)
     const rows = Array.isArray(raw)
       ? raw
@@ -1134,7 +1134,7 @@ export async function fetchAutoRunsSource(
   signal?: AbortSignal,
 ): Promise<{ summary: AutoRunsSummary; supported: boolean }> {
   try {
-    const raw = await client.http.json<unknown>({ path: '/v1/auto/runs', signal })
+    const raw = await client.http.json<unknown>({ path: '/v1/autopilot/runs', signal })
     return { summary: normalizeAutoRuns(raw, defaultOrg, ackReads), supported: true }
   } catch (err) {
     if (isUnsupportedStatus(err)) {
@@ -1185,7 +1185,7 @@ function formatScheduleLabel(rawSchedule: unknown): { label: string; cron?: stri
 
 export async function fetchScheduleRoutines(client: AiClient, signal?: AbortSignal): Promise<ScheduleRoutine[]> {
   try {
-    const raw = await client.http.json<unknown>({ path: '/v1/auto/automations', signal })
+    const raw = await client.http.json<unknown>({ path: '/v1/autopilot/routines', signal })
     const envelope = obj(raw)
     const rows = Array.isArray(raw)
       ? raw
@@ -1244,7 +1244,7 @@ export interface PulseDataHook {
 
 /**
  * React hook powering Home (Pulse), Inbox (including `/approvals`), Activity, and Briefing.
- * Aggregates live org-scoped reads (`/v1/auto/inbox`, `/v1/notify/mail/threads`, sessions, tasks,
+ * Aggregates live org-scoped reads (`/v1/autopilot/inbox`, `/v1/notify/mail/threads`, sessions, tasks,
  * and automation runs) with honest loading/error states and idempotent actions.
  */
 export function usePulseData(): PulseDataHook {
@@ -1655,7 +1655,7 @@ export function useScheduleRoutines(): ScheduleRoutinesHook {
       try {
         await client.http.json({
           method: 'PATCH',
-          path: `/v1/auto/automations/${encodeURIComponent(routine.id)}`,
+          path: `/v1/autopilot/routines/${encodeURIComponent(routine.id)}`,
           body: { enabled: !routine.enabled },
         })
         setRoutines((prev) => prev.map((r) => (r.id === routine.id ? { ...r, enabled: !r.enabled } : r)))
@@ -1679,7 +1679,7 @@ export function useScheduleRoutines(): ScheduleRoutinesHook {
       try {
         await client.http.json({
           method: 'POST',
-          path: `/v1/auto/automations/${encodeURIComponent(routine.id)}/run`,
+          path: `/v1/autopilot/routines/${encodeURIComponent(routine.id)}/run`,
           body: {},
         })
         reload()

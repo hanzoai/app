@@ -20,7 +20,7 @@
 // in on, and `conversations.ts` keys the two apart so one selection slot never
 // holds two id spaces.
 //
-// IT IS TWO-WAY. The platform publishes `POST /v1/transport/{transport}/send`
+// IT IS TWO-WAY. The platform publishes `POST /v1/social/transport/{transport}/send`
 // (HIP-1066), and `@hanzo/ai`'s transports client has no send method, so the
 // reply goes through `client.http` here; when the SDK gains one, this call site
 // is the only thing that moves.
@@ -385,7 +385,7 @@ function Reading({
     try {
       await client.http.json({
         method: 'POST',
-        path: `/v1/transport/${encodeURIComponent(channel.transport)}/send`,
+        path: `/v1/social/transport/${encodeURIComponent(channel.transport)}/send`,
         body: { channel: { id: channel.channelId }, text },
       })
       setDraft('')

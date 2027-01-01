@@ -1,5 +1,5 @@
 /**
- * Native Hanzo Cloud API client for `/v1/cyber/*`.
+ * Native Hanzo Cloud API client for `/v1/security/cyber/*`.
  *
  * Authenticates every request with the reader's standard Hanzo IAM (`hanzo.ai`)
  * bearer token and active organization header (`X-Org-Id`). Never hardcodes an
@@ -51,7 +51,7 @@ export function cyberHeaders(json = true): Record<string, string> {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const hasBody = init.body !== undefined
-  const url = `${api()}/v1/cyber${path}`
+  const url = `${api()}/v1/security/cyber${path}`
   const res = await fetch(url, {
     ...init,
     credentials: 'omit',

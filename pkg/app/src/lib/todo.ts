@@ -162,7 +162,7 @@ export const DEFAULT_CARDS: Card[] = [
     kind: 'task',
     source: 'team',
     title: 'Sovereign Cloud Exec Runner & MicroVM Sandbox',
-    description: '- [x] Mount /v1/exec native command runner\n- [x] Add gVisor runtime container isolation\n- [ ] Add real-time PTY terminal streaming',
+    description: '- [x] Mount /v1/sandbox native command runner\n- [x] Add gVisor runtime container isolation\n- [ ] Add real-time PTY terminal streaming',
     status: 'in_progress',
     priority: 'urgent',
     assignee: 'Satoshi',

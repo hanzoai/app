@@ -185,10 +185,10 @@ async function step3BotAutomation(client: any, taskId: string, trace: Trace, iss
   const actor = getIdentityLabel()
   
   try {
-    // Create a bot automation - POST /v1/auto/automations
+    // Create a bot automation - POST /v1/autopilot/routines
     const automation = await client.http.json({
       method: 'POST',
-      path: '/v1/auto/automations',
+      path: '/v1/autopilot/routines',
       body: {
         name: `Cross-app demo: ${taskId}`,
         instructions: `Process the Hanzo Team issue ${issueId} created by the cross-app demo. 
@@ -237,10 +237,10 @@ async function step4RunAutomation(client: any, taskId: string, trace: Trace, aut
   const actor = getIdentityLabel()
   
   try {
-    // Trigger the automation - POST /v1/auto/automations/{id}/run
+    // Trigger the automation - POST /v1/autopilot/routines/{id}/run
     const run = await client.http.json({
       method: 'POST',
-      path: `/v1/auto/automations/${encodeURIComponent(automationId)}/run`,
+      path: `/v1/autopilot/routines/${encodeURIComponent(automationId)}/run`,
       body: {},
     })
     

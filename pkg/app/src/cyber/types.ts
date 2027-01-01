@@ -1,7 +1,7 @@
 /**
  * Wire types, route helpers, and deterministic helpers for Hanzo Cyber (`/cyber`).
  *
- * All data is served natively by Hanzo Cloud at `/v1/cyber/*` using the reader's
+ * All data is served natively by Hanzo Cloud at `/v1/security/cyber/*` using the reader's
  * standard Hanzo IAM (`hanzo.ai`) bearer session and active organization.
  */
 

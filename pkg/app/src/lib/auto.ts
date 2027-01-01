@@ -1,9 +1,9 @@
 /**
- * SCHEDULED — a prompt from Chat that runs itself (`/v1/auto`).
+ * SCHEDULED — a prompt from Chat that runs itself (`/v1/autopilot`).
  *
  * The one scheduler is the platform's automations: a schedule said the way a
  * person says it ("every Monday at 9am") is turned into one by `POST
- * /v1/auto/cron` in the reader's own time zone, and `POST /v1/auto/automations`
+ * /v1/autopilot/cron` in the reader's own time zone, and `POST /v1/autopilot/routines`
  * keeps it, made in Chat (`source: "chat"`). Each run's answer lands in the
  * reader's Library; the list of them is Scheduled tasks in Dev.
  */
@@ -51,7 +51,7 @@ export function when(raw: unknown): When | null {
 
 /** Turns words into a schedule, in `tz`. */
 export async function cron(api: Api, text: string, tz: string, signal?: AbortSignal): Promise<When> {
-  const got = when(await api.http.json<unknown>({ method: 'POST', path: '/v1/auto/cron', body: { text, tz }, signal }))
+  const got = when(await api.http.json<unknown>({ method: 'POST', path: '/v1/autopilot/cron', body: { text, tz }, signal }))
   if (!got) throw new Error('That is not a time the scheduler can read.')
   return got
 }
@@ -73,7 +73,7 @@ export async function schedule(api: Api, prompt: string, at: Schedule, model?: s
     notify: true,
   }
   if (model) body.model = model
-  const got = obj(await api.http.json<unknown>({ method: 'POST', path: '/v1/auto/automations', body }))
+  const got = obj(await api.http.json<unknown>({ method: 'POST', path: '/v1/autopilot/routines', body }))
   const id = str(got.id)
   if (!id) throw new Error('The scheduler answered with no task.')
   return id

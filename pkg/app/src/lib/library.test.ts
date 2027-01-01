@@ -99,7 +99,7 @@ describe('Schedule this', () => {
   test('creates an automation made in Chat that asks first and says how it went', async () => {
     const { api, sent } = fake({ id: 'flow_1' })
     expect(await schedule(api, ' Summarize the news ', { kind: 'cron', cron: '*/5 * * * *', tz: 'UTC' }, 'zen5')).toBe('flow_1')
-    expect(sent[0]).toMatchObject({ method: 'POST', path: '/v1/auto/automations' })
+    expect(sent[0]).toMatchObject({ method: 'POST', path: '/v1/autopilot/routines' })
     expect(sent[0]!.body).toEqual({
       name: 'Summarize the news',
       instructions: 'Summarize the news',

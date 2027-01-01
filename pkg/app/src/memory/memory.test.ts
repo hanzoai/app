@@ -309,7 +309,7 @@ describe('Cloud Registry & gpu-jobs API decoding', () => {
         },
       },
     )
-    expect(trainUrl).toBe('https://api.hanzo.ai/v1/workflow/namespaces/gpu-jobs/activities')
+    expect(trainUrl).toBe('https://api.hanzo.ai/v1/flows/engine/namespaces/gpu-jobs/activities')
     expect(trainBody.command).toBe('hanzo memory train')
     expect(trainBody.namespace).toBe('gpu-jobs')
     expect((trainBody.input as Record<string, unknown>).revenue_split).toEqual({

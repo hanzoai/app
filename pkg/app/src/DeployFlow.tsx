@@ -83,7 +83,7 @@ function Deployment({
         setRun(data)
         setFailure('')
         if (data.status === 'done') {
-          const result = await fetch(`${base}/v1/agent/coding/${id}/artifacts`, { headers, signal: stop.signal })
+          const result = await fetch(`${base}/v1/dev/runs/${id}/artifacts`, { headers, signal: stop.signal })
           if (!result.ok) throw new Error('Could not read deployment artifacts.')
           const { artifacts } = (await result.json()) as { artifacts: { kind: string; url?: string }[] }
           const live = artifacts.find((artifact) => artifact.kind === 'deploy' && artifact.url?.startsWith('https://'))

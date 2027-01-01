@@ -540,7 +540,7 @@ describe('FlowPane, FlowPlayground, FlowKnowledgePanel, FlowMcpDrawer, and flowN
     })
   })
 
-  test('falls back to live Autopilot (/v1/auto) for status badge, /flow/scheduled automations+flows, and /flow/runs when /v1/flow/* returns 404', async () => {
+  test('falls back to live Autopilot (/v1/autopilot) for status badge, /flow/scheduled automations+flows, and /flow/runs when /v1/flow/* returns 404', async () => {
     localStorage.setItem('hanzo_iam_access_token', 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1MSJ9.sig')
     const calls: Array<{ method: string; path: string }> = []
     vi.stubGlobal(
@@ -552,7 +552,7 @@ describe('FlowPane, FlowPlayground, FlowKnowledgePanel, FlowMcpDrawer, and flowN
         if (path.startsWith('/v1/flow/') || path.startsWith('/v1/autopilot/')) {
           return new Response('not found', { status: 404 })
         }
-        if (method === 'GET' && path === '/v1/auto/automations') {
+        if (method === 'GET' && path === '/v1/autopilot/routines') {
           return new Response(
             JSON.stringify({
               data: [
@@ -567,7 +567,7 @@ describe('FlowPane, FlowPlayground, FlowKnowledgePanel, FlowMcpDrawer, and flowN
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (method === 'GET' && path === '/v1/auto/flows') {
+        if (method === 'GET' && path === '/v1/autopilot/flows') {
           return new Response(
             JSON.stringify({
               data: [
@@ -582,7 +582,7 @@ describe('FlowPane, FlowPlayground, FlowKnowledgePanel, FlowMcpDrawer, and flowN
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (method === 'GET' && path === '/v1/auto/runs') {
+        if (method === 'GET' && path === '/v1/autopilot/runs') {
           return new Response(
             JSON.stringify({
               data: [
@@ -612,10 +612,10 @@ describe('FlowPane, FlowPlayground, FlowKnowledgePanel, FlowMcpDrawer, and flowN
             { status: 200, headers: { 'content-type': 'application/json' } },
           )
         }
-        if (method === 'PATCH' && path === '/v1/auto/automations/auto_live_1') {
+        if (method === 'PATCH' && path === '/v1/autopilot/routines/auto_live_1') {
           return new Response(JSON.stringify({ id: 'auto_live_1', enabled: false }), { status: 200 })
         }
-        if (method === 'POST' && path === '/v1/auto/automations/auto_live_1/run') {
+        if (method === 'POST' && path === '/v1/autopilot/routines/auto_live_1/run') {
           return new Response(
             JSON.stringify({ run: { id: 'run_triggered_1', status: 'running', at: '2026-12-19T19:05:00Z' } }),
             { status: 200, headers: { 'content-type': 'application/json' } },
@@ -643,23 +643,23 @@ describe('FlowPane, FlowPlayground, FlowKnowledgePanel, FlowMcpDrawer, and flowN
     expect(schedHost.textContent).toContain('CRM Nightly Sync')
     expect(schedHost.textContent).not.toContain('Scheduled Intelligence Brief')
 
-    // Toggle automation enabled -> PATCH /v1/auto/automations/auto_live_1
+    // Toggle automation enabled -> PATCH /v1/autopilot/routines/auto_live_1
     const toggle = schedHost.querySelector('[data-slot="scheduled-toggle-auto_live_1"]') as HTMLInputElement
     expect(toggle).toBeTruthy()
     await act(async () => {
       toggle.click()
       await new Promise((r) => setTimeout(r, 20))
     })
-    expect(calls.some((c) => c.method === 'PATCH' && c.path === '/v1/auto/automations/auto_live_1')).toBe(true)
+    expect(calls.some((c) => c.method === 'PATCH' && c.path === '/v1/autopilot/routines/auto_live_1')).toBe(true)
 
-    // Run now button -> POST /v1/auto/automations/auto_live_1/run
+    // Run now button -> POST /v1/autopilot/routines/auto_live_1/run
     const runBtn = schedHost.querySelector('[data-slot="scheduled-run-auto_live_1"]') as HTMLButtonElement
     expect(runBtn).toBeTruthy()
     await act(async () => {
       runBtn.click()
       await new Promise((r) => setTimeout(r, 30))
     })
-    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/auto/automations/auto_live_1/run')).toBe(true)
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/autopilot/routines/auto_live_1/run')).toBe(true)
     expect(schedHost.querySelector('[data-slot="scheduled-notice"]')?.textContent).toContain('Morning Revenue Pulse')
     await act(async () => {
       schedRoot.unmount()

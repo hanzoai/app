@@ -7,14 +7,14 @@
  * `kai_decision_id`, `risk_level`, `estimated_cost_micro_usd`, `scope`, live
  * expiry countdown) and executes idempotent Approve and Deny decisions strictly
  * against:
- *   - `POST /v1/auto/inbox/{id}/approve`
- *   - `POST /v1/auto/inbox/{id}/deny`
+ *   - `POST /v1/autopilot/inbox/{id}/approve`
+ *   - `POST /v1/autopilot/inbox/{id}/deny`
  * passing reviewed `policy_version` + `params_digest` + a stable per-attempt
  * RFC 4122 v4 UUID `Idempotency-Key`.
  *
  * Security invariant (Edit creates a new revision):
  * Editing a proposed payload NEVER approves an unseen mutation in place. It
- * submits a new policy-reviewed revision via `POST /v1/auto/inbox`, superseding
+ * submits a new policy-reviewed revision via `POST /v1/autopilot/inbox`, superseding
  * the current approval until the revised payload passes fresh policy review.
  */
 

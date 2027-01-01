@@ -2,14 +2,14 @@
  * Hanzo Dataroom (`/v1/legal/dataroom/*`) clean-room typed API client.
  *
  * Canonical first-party API paths only (HIP-0119 / HIP-0128):
- *   - GET  /v1/legal/dataroom/datarooms
- *   - POST /v1/legal/dataroom/datarooms
- *   - GET  /v1/legal/dataroom/datarooms/:id
- *   - GET  /v1/legal/dataroom/datarooms/:id/drive
- *   - POST /v1/legal/dataroom/datarooms/:id/drive/link
- *   - POST /v1/legal/dataroom/datarooms/:id/drive/sync
+ *   - GET  /v1/legal/dataroom/rooms
+ *   - POST /v1/legal/dataroom/rooms
+ *   - GET  /v1/legal/dataroom/rooms/:id
+ *   - GET  /v1/legal/dataroom/rooms/:id/drive
+ *   - POST /v1/legal/dataroom/rooms/:id/drive/link
+ *   - POST /v1/legal/dataroom/rooms/:id/drive/sync
  *   - GET  /v1/legal/dataroom/documents
- *   - POST /v1/legal/dataroom/datarooms/:id/documents
+ *   - POST /v1/legal/dataroom/rooms/:id/documents
  *   - GET  /v1/legal/dataroom/links
  *   - POST /v1/legal/dataroom/links
  *   - GET  /v1/legal/dataroom/view/:linkId
@@ -370,7 +370,7 @@ function normalizeSummary(raw: unknown): DataroomSummary {
 }
 
 export async function listDatarooms(ctx: DataroomRequestContext = {}): Promise<DataroomSummary[]> {
-  const data = await requestJson<unknown>('/v1/legal/dataroom/datarooms', { method: 'GET' }, ctx)
+  const data = await requestJson<unknown>('/v1/legal/dataroom/rooms', { method: 'GET' }, ctx)
   return asArray<unknown>(data, ['datarooms', 'items', 'data']).map(normalizeSummary)
 }
 
@@ -379,7 +379,7 @@ export async function createDataroom(
   ctx: DataroomRequestContext = {},
 ): Promise<DataroomDetail> {
   const data = await requestJson<Record<string, unknown>>(
-    '/v1/legal/dataroom/datarooms',
+    '/v1/legal/dataroom/rooms',
     { method: 'POST', body: input },
     ctx,
   )
@@ -397,7 +397,7 @@ export async function getDataroom(
   ctx: DataroomRequestContext = {},
 ): Promise<DataroomDetail> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/legal/dataroom/datarooms/${encodeURIComponent(id)}`,
+    `/v1/legal/dataroom/rooms/${encodeURIComponent(id)}`,
     { method: 'GET' },
     ctx,
   )
@@ -415,7 +415,7 @@ export async function getDataroomDrive(
   ctx: DataroomRequestContext = {},
 ): Promise<DataroomDriveLink | null> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/legal/dataroom/datarooms/${encodeURIComponent(id)}/drive`,
+    `/v1/legal/dataroom/rooms/${encodeURIComponent(id)}/drive`,
     { method: 'GET' },
     ctx,
   )
@@ -429,7 +429,7 @@ export async function linkDataroomDrive(
   ctx: DataroomRequestContext = {},
 ): Promise<DataroomDriveLink> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/legal/dataroom/datarooms/${encodeURIComponent(id)}/drive/link`,
+    `/v1/legal/dataroom/rooms/${encodeURIComponent(id)}/drive/link`,
     { method: 'POST', body: input },
     ctx,
   )
@@ -450,7 +450,7 @@ export async function syncDataroomDrive(
   ctx: DataroomRequestContext = {},
 ): Promise<DataroomDriveSyncResult> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/legal/dataroom/datarooms/${encodeURIComponent(id)}/drive/sync`,
+    `/v1/legal/dataroom/rooms/${encodeURIComponent(id)}/drive/sync`,
     { method: 'POST', body: input },
     ctx,
   )
@@ -486,7 +486,7 @@ export async function addDataroomDocument(
   ctx: DataroomRequestContext = {},
 ): Promise<DataroomDocument> {
   const data = await requestJson<Record<string, unknown>>(
-    `/v1/legal/dataroom/datarooms/${encodeURIComponent(dataroomId)}/documents`,
+    `/v1/legal/dataroom/rooms/${encodeURIComponent(dataroomId)}/documents`,
     { method: 'POST', body: input },
     ctx,
   )

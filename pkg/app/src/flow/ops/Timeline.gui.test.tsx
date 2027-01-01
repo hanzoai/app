@@ -92,7 +92,7 @@ const canvasRuns = (runs: unknown[]) => ({ vertex_builds: {}, engine: 'hanzo-flo
 /** A platform with runs and no canvas workflows, unless a test says otherwise. */
 const platform = (routes: Record<string, Route> = {}): Fake =>
   fake({
-    'GET /v1/auto/runs': ok({ data: EVERY }),
+    'GET /v1/autopilot/runs': ok({ data: EVERY }),
     'GET /v1/flow/workflows': ok({ items: [], total: 0, page: 1, size: 100, pages: 0 }),
     ...routes,
   })
@@ -116,7 +116,7 @@ const expandAll = async () => {
 const off = (el: HTMLElement) => el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled === true
 
 /** The requests made for the durable list, in order. */
-const listed = (f: Fake) => f.calls.filter((c) => c === 'GET /v1/auto/runs' || c.startsWith('GET /v1/auto/runs?'))
+const listed = (f: Fake) => f.calls.filter((c) => c === 'GET /v1/autopilot/runs' || c.startsWith('GET /v1/autopilot/runs?'))
 
 /** A working control named Retry or Cancel, however it is drawn. */
 const acting = (name: string) =>
@@ -130,7 +130,7 @@ const acting = (name: string) =>
 describe('durable runs: reading', () => {
   test('waits while the platform reads, then shows what it sent', async () => {
     const f = platform()
-    const release = f.hold('GET /v1/auto/runs')
+    const release = f.hold('GET /v1/autopilot/runs')
     await draw(f)
     const loading = slot('flow-ops-loading', slot('flow-ops-durable')!)!
     expect(loading.getAttribute('role')).toBe('status')
@@ -157,11 +157,11 @@ describe('durable runs: reading', () => {
       expect(first.textContent).toContain('flow_test_1')
       expect(first.textContent).toContain('ver_test_1')
       expect(first.querySelector('bdi[dir="ltr"]')!.textContent).toBe('run_test_queued')
-      expect([...f.calls].sort()).toEqual(['GET /v1/auto/runs?flowId=flow_test_1&limit=100', 'GET /v1/flow/workflows?page=1&size=100'])
+      expect([...f.calls].sort()).toEqual(['GET /v1/autopilot/runs?flowId=flow_test_1&limit=100', 'GET /v1/flow/workflows?page=1&size=100'])
     })
 
   test('empty: says there are no runs, and that is not a failure', async () => {
-    const f = platform({ 'GET /v1/auto/runs': ok({ data: [] }) })
+    const f = platform({ 'GET /v1/autopilot/runs': ok({ data: [] }) })
     await draw(f)
     expect(slot('flow-ops-empty', slot('flow-ops-durable')!)!.textContent).toContain('No runs yet')
     expect(slot('flow-ops-failed')).toBeNull()
@@ -169,24 +169,24 @@ describe('durable runs: reading', () => {
   })
 
   test('failed: says why in the platform\'s words, and Try again reads again', async () => {
-    const f = platform({ 'GET /v1/auto/runs': refuse(503, 'the run store is not ready') })
+    const f = platform({ 'GET /v1/autopilot/runs': refuse(503, 'the run store is not ready') })
     await draw(f)
     const failed = slot('flow-ops-failed')!
     expect(failed.getAttribute('role')).toBe('alert')
     expect(failed.textContent).toContain('the run store is not ready')
     expect(shownRuns()).toEqual([])
-    f.on('GET /v1/auto/runs', ok({ data: EVERY }))
+    f.on('GET /v1/autopilot/runs', ok({ data: EVERY }))
     await tap(button('Try again', failed)!)
     await act(() => settle())
     expect(slot('flow-ops-failed')).toBeNull()
     expect(shownRuns()).toHaveLength(EVERY.length)
-    expect(f.count('GET /v1/auto/runs')).toBe(2)
+    expect(f.count('GET /v1/autopilot/runs')).toBe(2)
   })
 
   test('with no flow it asks for runs without a flowId, and the lede says whose runs these are', async () => {
     const f = platform()
     await draw(f, { flowId: null })
-    expect(listed(f)).toEqual(['GET /v1/auto/runs?limit=100'])
+    expect(listed(f)).toEqual(['GET /v1/autopilot/runs?limit=100'])
     expect(f.calls.some((c) => c.includes('flowId'))).toBe(false)
     expect(screen().textContent).toContain('Your latest 100 runs across every flow')
   })
@@ -194,15 +194,15 @@ describe('durable runs: reading', () => {
   test('with a flow it asks for that flow\'s runs, and the lede says so', async () => {
     const f = platform()
     await draw(f, { flowId: 'flow_test_9' })
-    expect(listed(f)).toEqual(['GET /v1/auto/runs?flowId=flow_test_9&limit=100'])
+    expect(listed(f)).toEqual(['GET /v1/autopilot/runs?flowId=flow_test_9&limit=100'])
     expect(screen().textContent).toContain('The latest 100 runs of this flow')
   })
 
   test('Refresh reads the list again, says it is refreshing, and a second press sends nothing more', async () => {
     const f = platform()
     await draw(f)
-    expect(f.count('GET /v1/auto/runs')).toBe(1)
-    const release = f.hold('GET /v1/auto/runs')
+    expect(f.count('GET /v1/autopilot/runs')).toBe(1)
+    const release = f.hold('GET /v1/autopilot/runs')
     await tap(button('Refresh')!)
     const busy = slot('flow-ops-runs-refresh')!
     expect(busy.textContent).toContain('Refreshing')
@@ -211,13 +211,13 @@ describe('durable runs: reading', () => {
     // What was on screen stays there while the new answer is on its way.
     expect(shownRuns()).toHaveLength(EVERY.length)
     await tap(busy)
-    expect(f.count('GET /v1/auto/runs')).toBe(2)
-    f.on('GET /v1/auto/runs', ok({ data: [run('run_test_new', 'SUCCEEDED', { finishTime: T0 + 10 })] }))
+    expect(f.count('GET /v1/autopilot/runs')).toBe(2)
+    f.on('GET /v1/autopilot/runs', ok({ data: [run('run_test_new', 'SUCCEEDED', { finishTime: T0 + 10 })] }))
     await act(async () => {
       release()
       await settle()
     })
-    expect(f.count('GET /v1/auto/runs')).toBe(2)
+    expect(f.count('GET /v1/autopilot/runs')).toBe(2)
     expect(button('Refresh')).not.toBeNull()
   })
 
@@ -266,7 +266,7 @@ describe('durable runs: what a row says', () => {
   })
 
   test('a run whose finish is before its start shows no invented duration', async () => {
-    const f = platform({ 'GET /v1/auto/runs': ok({ data: [run('run_test_backwards', 'FAILED', { finishTime: T0 - 5 })] }) })
+    const f = platform({ 'GET /v1/autopilot/runs': ok({ data: [run('run_test_backwards', 'FAILED', { finishTime: T0 - 5 })] }) })
     await draw(f)
     expect(row('run_test_backwards')!.textContent).not.toContain('Duration')
   })
@@ -301,11 +301,11 @@ describe('durable runs: the filter', () => {
     await tap(button('All', group)!)
     expect(shownRuns()).toEqual(EVERY.map((r) => r.id))
     // The filter is the reader's own; it asks the platform nothing.
-    expect(f.count('GET /v1/auto/runs')).toBe(1)
+    expect(f.count('GET /v1/autopilot/runs')).toBe(1)
   })
 
   test('a filter that matches nothing says so, and says how far it looked', async () => {
-    const f = platform({ 'GET /v1/auto/runs': ok({ data: [run('run_test_done', 'SUCCEEDED', { finishTime: T0 + 5 })] }) })
+    const f = platform({ 'GET /v1/autopilot/runs': ok({ data: [run('run_test_done', 'SUCCEEDED', { finishTime: T0 + 5 })] }) })
     await draw(f)
     await tap(button('Needs attention')!)
     expect(shownRuns()).toEqual([])
@@ -459,12 +459,12 @@ describe('durable runs: an opened run', () => {
 
 describe('durable runs: checking a run with the platform', () => {
   test('asks for that one run, replaces the row with the answer, and says what changed', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_running': ok(run('run_test_running', 'SUCCEEDED', { finishTime: T0 + 8_000, updated: T0 + 8_000 })) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_running': ok(run('run_test_running', 'SUCCEEDED', { finishTime: T0 + 8_000, updated: T0 + 8_000 })) })
     await draw(f)
     await tap(toggle('run_test_running'))
     await tap(checkButton('run_test_running'))
     await act(() => settle())
-    expect(f.calls.filter((c) => c.startsWith('GET /v1/auto/runs/'))).toEqual(['GET /v1/auto/runs/run_test_running'])
+    expect(f.calls.filter((c) => c.startsWith('GET /v1/autopilot/runs/'))).toEqual(['GET /v1/autopilot/runs/run_test_running'])
     const notice = slot('flow-ops-notice', row('run_test_running')!)!
     expect(notice.getAttribute('role')).toBe('status')
     expect(notice.getAttribute('data-tone')).toBe('done')
@@ -476,11 +476,11 @@ describe('durable runs: checking a run with the platform', () => {
     expect(slot('flow-ops-unavailable-cancel', row('run_test_running')!)).toBeNull()
     expect(checkButton('run_test_running').textContent).toBe('Read status again')
     // The list itself was not read again.
-    expect(f.count('GET /v1/auto/runs')).toBe(1)
+    expect(f.count('GET /v1/autopilot/runs')).toBe(1)
   })
 
   test('an answer that matches is a confirmation, not a change', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_running': ok(run('run_test_running', 'RUNNING')) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_running': ok(run('run_test_running', 'RUNNING')) })
     await draw(f)
     await tap(toggle('run_test_running'))
     await tap(checkButton('run_test_running'))
@@ -490,7 +490,7 @@ describe('durable runs: checking a run with the platform', () => {
   })
 
   test('a change to or from a status this app does not know keeps the server\'s word', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_odd': ok(run('run_test_odd', 'FAILED', { finishTime: T0 + 1 })) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_odd': ok(run('run_test_odd', 'FAILED', { finishTime: T0 + 1 })) })
     await draw(f)
     await tap(toggle('run_test_odd'))
     await tap(checkButton('run_test_odd'))
@@ -499,11 +499,11 @@ describe('durable runs: checking a run with the platform', () => {
   })
 
   test('a double press sends one request, shows it in flight, and every other check waits', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_running': ok(run('run_test_running', 'RUNNING')) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_running': ok(run('run_test_running', 'RUNNING')) })
     await draw(f)
     await tap(toggle('run_test_running'))
     await tap(toggle('run_test_queued'))
-    const release = f.hold('GET /v1/auto/runs/run_test_running')
+    const release = f.hold('GET /v1/autopilot/runs/run_test_running')
     await tap(checkButton('run_test_running'))
     expect(checkButton('run_test_running').textContent).toBe('Checking')
     expect(checkButton('run_test_running').getAttribute('aria-busy')).toBe('true')
@@ -512,23 +512,23 @@ describe('durable runs: checking a run with the platform', () => {
     expect(slot('flow-ops-notice')).toBeNull()
     await tap(checkButton('run_test_running'))
     await tap(checkButton('run_test_queued'))
-    expect(f.count('GET /v1/auto/runs/run_test_running')).toBe(1)
-    expect(f.count('GET /v1/auto/runs/run_test_queued')).toBe(0)
+    expect(f.count('GET /v1/autopilot/runs/run_test_running')).toBe(1)
+    expect(f.count('GET /v1/autopilot/runs/run_test_queued')).toBe(0)
     await act(async () => {
       release()
       await settle()
     })
-    expect(f.count('GET /v1/auto/runs/run_test_running')).toBe(1)
+    expect(f.count('GET /v1/autopilot/runs/run_test_running')).toBe(1)
     expect(checkButton('run_test_running').textContent).toBe('Check with the engine')
     expect(off(checkButton('run_test_queued'))).toBe(false)
     // One press, one request: a second press after the answer is a second request.
     await tap(checkButton('run_test_running'))
     await act(() => settle())
-    expect(f.count('GET /v1/auto/runs/run_test_running')).toBe(2)
+    expect(f.count('GET /v1/autopilot/runs/run_test_running')).toBe(2)
   })
 
   test('a refusal shows the server\'s sentence and changes nothing on screen', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_running': refuse(403, 'only a member of this organization may read this run') })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_running': refuse(403, 'only a member of this organization may read this run') })
     await draw(f)
     await tap(toggle('run_test_running'))
     const before = slot('flow-ops-outcome', row('run_test_running')!)!.textContent
@@ -544,7 +544,7 @@ describe('durable runs: checking a run with the platform', () => {
   })
 
   test('no answer at all is a failure, and an answer about another run is not accepted', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_running': { status: 0, body: null }, 'GET /v1/auto/runs/run_test_queued': ok(run('run_test_other', 'SUCCEEDED')) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_running': { status: 0, body: null }, 'GET /v1/autopilot/runs/run_test_queued': ok(run('run_test_other', 'SUCCEEDED')) })
     await draw(f)
     await tap(toggle('run_test_running'))
     await tap(checkButton('run_test_running'))
@@ -561,19 +561,19 @@ describe('durable runs: checking a run with the platform', () => {
   })
 
   test('the keyboard checks a run: Enter on the focused button sends the request', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_timeout': ok(run('run_test_timeout', 'TIMEOUT', { finishTime: T0 + 3_600_000 })) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_timeout': ok(run('run_test_timeout', 'TIMEOUT', { finishTime: T0 + 3_600_000 })) })
     await draw(f)
     toggle('run_test_timeout').focus()
     await press('Enter')
     checkButton('run_test_timeout').focus()
     await press('Enter')
     await act(() => settle())
-    expect(f.count('GET /v1/auto/runs/run_test_timeout')).toBe(1)
+    expect(f.count('GET /v1/autopilot/runs/run_test_timeout')).toBe(1)
     expect(slot('flow-ops-notice', row('run_test_timeout')!)!.textContent).toBe('Status confirmed: Timed out')
   })
 
   test('a run just checked stays in view under a filter it no longer matches, until the filter is chosen again', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_running': ok(run('run_test_running', 'FAILED', { finishTime: T0 + 30 })) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_running': ok(run('run_test_running', 'FAILED', { finishTime: T0 + 30 })) })
     await draw(f)
     await tap(button('Running')!)
     await tap(toggle('run_test_running'))
@@ -589,13 +589,13 @@ describe('durable runs: checking a run with the platform', () => {
   })
 
   test('a fresh read of the list supersedes what a check said', async () => {
-    const f = platform({ 'GET /v1/auto/runs/run_test_running': ok(run('run_test_running', 'SUCCEEDED', { finishTime: T0 + 30 })) })
+    const f = platform({ 'GET /v1/autopilot/runs/run_test_running': ok(run('run_test_running', 'SUCCEEDED', { finishTime: T0 + 30 })) })
     await draw(f)
     await tap(toggle('run_test_running'))
     await tap(checkButton('run_test_running'))
     await act(() => settle())
     expect(slot('flow-ops-notice')).not.toBeNull()
-    f.on('GET /v1/auto/runs', ok({ data: [run('run_test_running', 'CANCELED', { finishTime: T0 + 40 })] }))
+    f.on('GET /v1/autopilot/runs', ok({ data: [run('run_test_running', 'CANCELED', { finishTime: T0 + 40 })] }))
     await tap(button('Refresh')!)
     await act(() => settle())
     expect(slot('flow-ops-notice')).toBeNull()
@@ -607,7 +607,7 @@ describe('durable runs: motion', () => {
   test('with reduced motion nothing on the screen spins, loading or ready', async () => {
     const restore = motion(true)
     const f = platform()
-    const release = f.hold('GET /v1/auto/runs')
+    const release = f.hold('GET /v1/autopilot/runs')
     await draw(f)
     expect(slot('flow-ops-loading')).not.toBeNull()
     expect(screen().querySelector('.animate-spin')).toBeNull()
@@ -623,10 +623,10 @@ describe('durable runs: motion', () => {
 
   test('a check in flight shows a word, not a spinner of its own', async () => {
     const restore = motion(true)
-    const f = platform({ 'GET /v1/auto/runs': ok({ data: [run('run_test_queued', 'QUEUED')] }), 'GET /v1/auto/runs/run_test_queued': ok(run('run_test_queued', 'QUEUED')) })
+    const f = platform({ 'GET /v1/autopilot/runs': ok({ data: [run('run_test_queued', 'QUEUED')] }), 'GET /v1/autopilot/runs/run_test_queued': ok(run('run_test_queued', 'QUEUED')) })
     await draw(f)
     await tap(toggle('run_test_queued'))
-    const release = f.hold('GET /v1/auto/runs/run_test_queued')
+    const release = f.hold('GET /v1/autopilot/runs/run_test_queued')
     await tap(checkButton('run_test_queued'))
     expect(checkButton('run_test_queued').textContent).toBe('Checking')
     expect(screen().querySelector('.animate-spin')).toBeNull()
@@ -899,7 +899,7 @@ describe('canvas runs: the step timeline', () => {
 describe('the whole screen', () => {
   test('every gap this screen owns is drawn as a note, never as a button, and the screen only ever reads', async () => {
     const f = withCanvas([canvasRun('crun_test_failed', 'failed', STEPS)], {
-      'GET /v1/auto/runs/run_test_running': ok(run('run_test_running', 'RUNNING')),
+      'GET /v1/autopilot/runs/run_test_running': ok(run('run_test_running', 'RUNNING')),
     })
     await draw(f)
     await expandAll()
@@ -926,6 +926,6 @@ describe('the whole screen', () => {
     }
     // Nothing but reads, and nothing the test did not expect.
     expect(f.calls.every((c) => c.startsWith('GET '))).toBe(true)
-    expect([...new Set(f.calls.map((c) => c.split('?')[0]))].sort()).toEqual(['GET /v1/auto/runs', 'GET /v1/auto/runs/run_test_running', 'GET /v1/flow/runs', 'GET /v1/flow/workflows'])
+    expect([...new Set(f.calls.map((c) => c.split('?')[0]))].sort()).toEqual(['GET /v1/autopilot/runs', 'GET /v1/autopilot/runs/run_test_running', 'GET /v1/flow/runs', 'GET /v1/flow/workflows'])
   })
 })

@@ -250,7 +250,7 @@ describe('what Setup reads as connected', () => {
     expect(linked(null, null)).toBeNull()
   })
 
-  test('/v1/connection is read by its connections; a connectors list is not', () => {
+  test('/v1/provider/connection is read by its connections; a connectors list is not', () => {
     expect(linked(null, { connectors: [{ provider: 'github-user' }] })).toBeNull()
   })
 
@@ -274,7 +274,7 @@ describe('what Setup reads as connected', () => {
 describe('GitHub changed on the page', () => {
   const answers: Record<string, unknown> = {
     '/v1/provider': { providers: [{ id: 'github', connected: false }] },
-    '/v1/connection': { connections: [{ provider: 'github-user', account: 'octo' }] },
+    '/v1/provider/connection': { connections: [{ provider: 'github-user', account: 'octo' }] },
   }
   let calls: { path: string; method: string }[]
   let root: Root
@@ -303,7 +303,7 @@ describe('GitHub changed on the page', () => {
     vi.unstubAllGlobals()
   })
 
-  const reads = () => calls.filter((c) => c.path === '/v1/connection').length
+  const reads = () => calls.filter((c) => c.path === '/v1/provider/connection').length
   const settle = () =>
     act(async () => {
       for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0))

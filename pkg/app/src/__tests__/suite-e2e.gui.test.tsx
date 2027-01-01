@@ -489,7 +489,7 @@ function createStatefulBackend() {
     }
 
     // ── Dataroom routes ──
-    if (method === 'GET' && path === '/v1/legal/dataroom/datarooms') {
+    if (method === 'GET' && path === '/v1/legal/dataroom/rooms') {
       return json({
         datarooms: [
           {
@@ -509,7 +509,7 @@ function createStatefulBackend() {
         ],
       })
     }
-    if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_series_a') {
+    if (method === 'GET' && path === '/v1/legal/dataroom/rooms/dr_series_a') {
       return json({
         id: 'dr_series_a',
         name: 'Hanzo Series A Diligence',
@@ -527,7 +527,7 @@ function createStatefulBackend() {
         ],
       })
     }
-    if (method === 'GET' && path === '/v1/legal/dataroom/datarooms/dr_series_a/drive') {
+    if (method === 'GET' && path === '/v1/legal/dataroom/rooms/dr_series_a/drive') {
       return json({
         linked: true,
         sharedDrive: true,
@@ -540,7 +540,7 @@ function createStatefulBackend() {
         pushed: driveSyncedCount > 0 ? 1 : undefined,
       })
     }
-    if (method === 'POST' && path === '/v1/legal/dataroom/datarooms/dr_series_a/drive/sync') {
+    if (method === 'POST' && path === '/v1/legal/dataroom/rooms/dr_series_a/drive/sync') {
       driveSyncedCount += 1
       return json({
         pulled: 5,
@@ -763,7 +763,7 @@ describe('Round 2 Full End-to-End Suite (CapTable · eSign · Dataroom)', () => 
     // 2. Click Sync Drive Now -> assert POST .../drive/sync and sync summary counts
     await tap(document.querySelector('[data-slot="dataroom-drive-sync-btn"]')!)
     await settle(200)
-    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/datarooms/dr_series_a/drive/sync')).toBe(true)
+    expect(backend.calls.some((c) => c.method === 'POST' && c.path === '/v1/legal/dataroom/rooms/dr_series_a/drive/sync')).toBe(true)
     const syncCounts = document.querySelector('[data-slot="dataroom-drive-sync-counts"]')?.textContent ?? ''
     expect(syncCounts).toContain('Pulled: 5')
     expect(syncCounts).toContain('Updated: 2')

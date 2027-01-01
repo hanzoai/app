@@ -179,14 +179,14 @@ export async function fetchResearchAllocation(ctx: ApiCtx): Promise<ResearchAllo
       updated_at: 0,
     }
   }
-  return reqJson<ResearchAllocation>(ctx, '/v1/leaderboard/allocation', {
+  return reqJson<ResearchAllocation>(ctx, '/v1/benchmarks/ranks/allocation', {
     headers: authHeaders(ctx),
   })
 }
 
 export async function updateResearchAllocation(ctx: ApiCtx, pct: number): Promise<ResearchAllocation> {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)))
-  return reqJson<ResearchAllocation>(ctx, '/v1/leaderboard/allocation', {
+  return reqJson<ResearchAllocation>(ctx, '/v1/benchmarks/ranks/allocation', {
     method: 'PUT',
     headers: authHeaders(ctx, true),
     body: JSON.stringify({ research_allocation_pct: clamped }),
@@ -204,25 +204,25 @@ export async function fetchBenchmarkLeaderboard(
   if (opts?.includeUnverified) q.set('include_unverified', 'true')
   if (opts?.limit) q.set('limit', String(opts.limit))
   const qs = q.toString()
-  return reqJson<BenchmarkBoard>(ctx, `/v1/leaderboard/benchmarks${qs ? `?${qs}` : ''}`, {
+  return reqJson<BenchmarkBoard>(ctx, `/v1/benchmarks/hardware${qs ? `?${qs}` : ''}`, {
     headers: authHeaders(ctx),
   })
 }
 
 export async function fetchBenchmarkSummary(ctx: ApiCtx): Promise<BenchmarkSummary> {
-  return reqJson<BenchmarkSummary>(ctx, '/v1/leaderboard/benchmarks/summary', {
+  return reqJson<BenchmarkSummary>(ctx, '/v1/benchmarks/hardware/summary', {
     headers: authHeaders(ctx),
   })
 }
 
 export async function fetchBenchmarkCard(ctx: ApiCtx, id: string): Promise<BenchmarkCard> {
-  return reqJson<BenchmarkCard>(ctx, `/v1/leaderboard/benchmarks/${encodeURIComponent(id)}`, {
+  return reqJson<BenchmarkCard>(ctx, `/v1/benchmarks/hardware/${encodeURIComponent(id)}`, {
     headers: authHeaders(ctx),
   })
 }
 
 export async function fetchPayouts(ctx: ApiCtx): Promise<PayoutsSummary> {
-  return reqJson<PayoutsSummary>(ctx, '/v1/leaderboard/payouts', {
+  return reqJson<PayoutsSummary>(ctx, '/v1/benchmarks/ranks/payouts', {
     headers: authHeaders(ctx),
   })
 }
@@ -231,7 +231,7 @@ export async function requestBenchmarkChallenge(
   ctx: ApiCtx,
   opts: { work_kind?: WorkKind; model?: string; quant?: string },
 ): Promise<BenchmarkChallenge> {
-  return reqJson<BenchmarkChallenge>(ctx, '/v1/leaderboard/benchmarks/challenge', {
+  return reqJson<BenchmarkChallenge>(ctx, '/v1/benchmarks/hardware/challenge', {
     method: 'POST',
     headers: authHeaders(ctx, true),
     body: JSON.stringify(opts),
@@ -398,7 +398,7 @@ export async function executeHanzodVerifiedBenchmark(opts: {
   }
 
   const defaultRuntime = status.default_runtime || 'hanzo-engine'
-  return reqJson<BenchmarkSubmitResult>(opts.ctx, '/v1/leaderboard/benchmarks', {
+  return reqJson<BenchmarkSubmitResult>(opts.ctx, '/v1/benchmarks/hardware', {
     method: 'POST',
     headers: authHeaders(opts.ctx, true),
     body: JSON.stringify({

@@ -271,7 +271,7 @@ describe('Unified Inbox filtering, counts, fallback mapping, and command bar par
     expect(filterInboxItems(items, 'unread').map((i) => i.id)).toEqual(['m1', 'ag1'])
   })
 
-  test('maps legacy /v1/transport/inbox conversations cleanly for fallback mode', () => {
+  test('maps legacy /v1/social/transport/inbox conversations cleanly for fallback mode', () => {
     const mapped = mapTransportConversationsToInboxItems([
       {
         key: 'net:slack:C123',
@@ -390,7 +390,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
     expect(countsRes.counts).toBeNull()
   })
 
-  test('decideApproval posts strictly to /v1/auto/inbox/{id}/approve and /deny with policy_version, params_digest, and UUID Idempotency-Key', async () => {
+  test('decideApproval posts strictly to /v1/autopilot/inbox/{id}/approve and /deny with policy_version, params_digest, and UUID Idempotency-Key', async () => {
     const fetchApprove = mockFetch({
       status: 200,
       body: { approvalId: 'appr-42', decision: 'approved', decision_id: 'dec-99', decided_at: '2026-12-11T01:00:00Z' },
@@ -414,7 +414,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
     expect(res.params_digest).toBe('sha256:abcdef123456')
 
     const [url, init] = fetchApprove.mock.calls[0]!
-    expect(url).toBe('https://api.test/v1/auto/inbox/appr-42/approve')
+    expect(url).toBe('https://api.test/v1/autopilot/inbox/appr-42/approve')
     expect(init?.method).toBe('POST')
     expect((init?.headers as Record<string, string>)['Idempotency-Key']).toBe(key)
     expect((init?.headers as Record<string, string>)['X-Org-Id']).toBe('acme')
@@ -442,7 +442,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
       { baseUrl: 'https://api.test', token: 'tok', orgId: 'acme', fetchImpl: fetchDeny },
     )
     expect(denied.status).toBe('denied')
-    expect(fetchDeny.mock.calls[0]?.[0]).toBe('https://api.test/v1/auto/inbox/appr-42/deny')
+    expect(fetchDeny.mock.calls[0]?.[0]).toBe('https://api.test/v1/autopilot/inbox/appr-42/deny')
     expect(JSON.parse(String(fetchDeny.mock.calls[0]?.[1]?.body))).toMatchObject({
       policy_version: 2,
       params_digest: 'sha256:abcdef123456',
@@ -481,7 +481,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
     ).rejects.toThrow('In-place edited approval is forbidden')
   })
 
-  test('submitApprovalRevision creates a NEW policy-reviewed revision via POST /v1/auto/inbox (never approves in place)', async () => {
+  test('submitApprovalRevision creates a NEW policy-reviewed revision via POST /v1/autopilot/inbox (never approves in place)', async () => {
     const fetchRevise = mockFetch({
       status: 201,
       body: {
@@ -518,7 +518,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
       idempotency_key: key,
     })
     const [url, init] = fetchRevise.mock.calls[0]!
-    expect(url).toBe('https://api.test/v1/auto/inbox')
+    expect(url).toBe('https://api.test/v1/autopilot/inbox')
     expect(init?.method).toBe('POST')
     expect((init?.headers as Record<string, string>)['Idempotency-Key']).toBe(key)
     expect(JSON.parse(String(init?.body))).toMatchObject({
@@ -541,7 +541,7 @@ describe('API client endpoints & HTTP 202 / 404 contracts', () => {
     )
     expect(ack.status).toBe('read')
     expect(isValidIdempotencyKey(ack.idempotency_key)).toBe(true)
-    expect(fetchAck.mock.calls[0]?.[0]).toBe('https://api.test/v1/auto/inbox/card_read_9/read')
+    expect(fetchAck.mock.calls[0]?.[0]).toBe('https://api.test/v1/autopilot/inbox/card_read_9/read')
 
     const mappedMail = mapMailThreadsToInboxItems([
       {

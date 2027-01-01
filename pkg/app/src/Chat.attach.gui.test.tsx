@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // UX 030 (hanzo-inc/app issue 359): a failed upload can be recovered, and what a message carried is known.
 // Signed in, a file held on the composer goes up to the workspace's storage; here the stand-in
-// platform serves no storage (`GET /v1/s3/buckets` answers 404 "not found"), so every upload fails.
+// platform serves no storage (`GET /v1/storage/buckets` answers 404 "not found"), so every upload fails.
 import { act } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Mounted } from '../vitest.real'
@@ -54,7 +54,7 @@ const holdStorage = (): (() => void)[] => {
   const platformFetch = globalThis.fetch
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    if (new URL(href, 'http://localhost/').pathname === '/v1/s3/buckets') await new Promise<void>((r) => answer.push(r))
+    if (new URL(href, 'http://localhost/').pathname === '/v1/storage/buckets') await new Promise<void>((r) => answer.push(r))
     return platformFetch(input, init)
   })
   return answer

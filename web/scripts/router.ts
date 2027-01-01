@@ -172,11 +172,11 @@ export const REGISTERED_OPERATIONS: readonly RegisteredOperation[] = [
   {
     id: 'research.surface',
     service: 'research',
-    samplePath: '/v1/science/health',
+    samplePath: '/v1/research/health',
     methods: ['GET', 'POST'],
     match: (p) =>
-      p === '/v1/science/health' ||
-      p === '/v1/science/runs' ||
+      p === '/v1/research/health' ||
+      p === '/v1/research/runs' ||
       /^\/v1\/research\/runs\/[A-Za-z0-9._-]+$/.test(p),
     kind: 'runtime',
     mutating: true,

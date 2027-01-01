@@ -7,7 +7,7 @@
  * The platform has no list of open approvals (GAPS.approvalList), so this screen
  * assembles one: it reads the latest runs (`client.runs`), keeps those whose
  * status reads as waiting, and asks each in turn for the approval it is parked on
- * (`client.approval`: `POST /v1/auto/runs/{id}/resume` with nothing presented,
+ * (`client.approval`: `POST /v1/autopilot/runs/{id}/resume` with nothing presented,
  * which answers 428 with the record and decides nothing). A decision presents the
  * id and digest that were shown (`client.decide`). What a card says after a
  * decision is the server's own answer, never a guess made before it.

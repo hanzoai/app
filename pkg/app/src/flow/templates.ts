@@ -1701,7 +1701,7 @@ export const FLOW_TEMPLATES: readonly FlowTemplate[] = [
         kind: 'trigger',
         subtype: 'webhook',
         title: 'Inbound Lead Webhook',
-        description: 'POST /v1/workflow/hooks/leads',
+        description: 'POST /v1/flows/engine/hooks/leads',
         position: { x: 48, y: 160 },
         config: {
           sampleInput:
