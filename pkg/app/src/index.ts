@@ -28,5 +28,20 @@ export const MemoryStudio = lazy(() =>
   import('./memory/MemoryStudio').then((m) => ({ default: m.MemoryStudio })),
 )
 export * from './defi/api'
+// Standalone app workspace client, pure state/preview engine, and MCP bridge (Node-safe, zero UI/RN imports;
+// React workspace chrome and animated preview load via @hanzo/app/app-workspace and @hanzo/app/app-preview).
+export * from './app-client'
+export * from './app-state'
+export * from './app-mcp'
+export type {
+  AppStoreProviderProps,
+  AppWorkspaceFrameProps,
+  ContextMenuProps,
+  FloatingMenuProps,
+  WorkspaceMcpTool,
+  WorkspaceMenuItem,
+  WorkspacePanelProps,
+} from './app-workspace'
+export type { AppPreviewMode, AppPreviewProps } from './app-preview'
 // Desktop UI loads through @hanzo/app/WindowControls and @hanzo/app/Editor; keep the root usable
 // by Node tools without loading @hanzo/ui and React Native.

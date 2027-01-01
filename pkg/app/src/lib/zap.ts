@@ -280,7 +280,7 @@ export class ZapClient {
                 method: ZapMethod.UNSUBSCRIBE,
                 promiseId,
                 payload: encodeUnsubscribeReq({ version: ZAP_WIRE_VERSION, subId }),
-              }),
+              }) as BufferSource,
             )
           } catch {
             // ignore send errors during teardown
@@ -417,7 +417,7 @@ export class ZapClient {
       }, timeoutMs)
       this.pending.set(promiseId, { resolve, reject, timer })
       try {
-        sock.send(frame)
+        sock.send(frame as BufferSource)
       } catch (err) {
         clearTimeout(timer)
         this.pending.delete(promiseId)

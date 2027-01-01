@@ -22,6 +22,31 @@
       "import": "./dist/LocalNodePanel.js",
       "default": "./dist/LocalNodePanel.js"
     },
+    "./app-client": {
+      "types": "./dist/app-client.d.ts",
+      "import": "./dist/app-client.js",
+      "default": "./dist/app-client.js"
+    },
+    "./app-state": {
+      "types": "./dist/app-state.d.ts",
+      "import": "./dist/app-state.js",
+      "default": "./dist/app-state.js"
+    },
+    "./app-mcp": {
+      "types": "./dist/app-mcp.d.ts",
+      "import": "./dist/app-mcp.js",
+      "default": "./dist/app-mcp.js"
+    },
+    "./app-workspace": {
+      "types": "./dist/app-workspace.d.ts",
+      "import": "./dist/app-workspace.js",
+      "default": "./dist/app-workspace.js"
+    },
+    "./app-preview": {
+      "types": "./dist/app-preview.d.ts",
+      "import": "./dist/app-preview.js",
+      "default": "./dist/app-preview.js"
+    },
     "./*": {
       "types": "./dist/*.d.ts",
       "import": "./dist/*.js",
