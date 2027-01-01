@@ -642,7 +642,7 @@ export function readStoredOssRef(opts?: {
 }
 
 /**
- * Public click telemetry (`POST /v1/affiliate/click`).
+ * Public click telemetry (`POST /v1/commerce/affiliate/click`).
  */
 export async function recordOssBadgeClick(
   apiBase: string,
@@ -651,7 +651,7 @@ export async function recordOssBadgeClick(
 ): Promise<void> {
   if (!req.via) return
   try {
-    await fetchImpl(`${apiBase.replace(/\/$/, '')}/v1/affiliate/click`, {
+    await fetchImpl(`${apiBase.replace(/\/$/, '')}/v1/commerce/affiliate/click`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: req.via }),
@@ -663,7 +663,7 @@ export async function recordOssBadgeClick(
 }
 
 /**
- * First-touch attribution for signed-in visitors (`POST /v1/affiliate/attribute` + `POST /v1/referral/claim`).
+ * First-touch attribution for signed-in visitors (`POST /v1/commerce/affiliate/attribute` + `POST /v1/commerce/referral/claim`).
  */
 export async function claimOssAttribution(
   apiBase: string,
@@ -693,12 +693,12 @@ export async function claimOssAttribution(
   if (orgId) headers['X-Org-Id'] = orgId
 
   const [affRes, refRes] = await Promise.allSettled([
-    fetchImpl(`${base}/v1/affiliate/attribute`, {
+    fetchImpl(`${base}/v1/commerce/affiliate/attribute`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ code }),
     }),
-    fetchImpl(`${base}/v1/referral/claim`, {
+    fetchImpl(`${base}/v1/commerce/referral/claim`, {
       method: 'POST',
       headers,
       body: JSON.stringify({ code }),
