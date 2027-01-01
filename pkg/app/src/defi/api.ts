@@ -7,7 +7,7 @@
  *  - Chain RPC:    `${apiBase}/v1/chain/hanzo/rpc` (Hanzo L1, chainID 36963, native `$AI`)
  *  - AMM GraphQL:  `${apiBase}/v1/graph/hanzo/amm/graphql`
  *  - Indexer:      `${apiBase}/v1/indexer/hanzo/...`
- *  - PQ Wallets:   `${apiBase}/v1/wallet` (with `/v1/wallets` discovery fallback)
+ *  - PQ Wallets:   `${apiBase}/v1/payments/wallets` (with `/v1/wallets` discovery fallback)
  *
  * Zero hardcoded balances, TVL, APYs, or token prices.
  */
@@ -888,8 +888,8 @@ export async function listPqWallets(ctx: DefiRequestContext = {}): Promise<PqWal
   const base = resolveApiBase(ctx.apiBase)
   const headers = buildHeaders(ctx)
 
-  // Canonical `/v1/wallet` (shipped in PR 887), with `/v1/wallets` fallback for gateway aliases.
-  let res = await fetcher(`${base}/v1/wallet`, { headers, signal: ctx.signal })
+  // Canonical `/v1/payments/wallets` (shipped in PR 887), with `/v1/wallets` fallback for gateway aliases.
+  let res = await fetcher(`${base}/v1/payments/wallets`, { headers, signal: ctx.signal })
   if (res.status === 404) {
     res = await fetcher(`${base}/v1/wallets`, { headers, signal: ctx.signal })
   }
@@ -914,7 +914,7 @@ export async function createPqWallet(
 
   let accountId = input.accountId?.trim() ?? ''
   if (!accountId) {
-    const acctRes = await fetcher(`${base}/v1/wallet/accounts`, {
+    const acctRes = await fetcher(`${base}/v1/payments/wallets/accounts`, {
       headers: buildHeaders(ctx),
       signal: ctx.signal,
     })
@@ -925,7 +925,7 @@ export async function createPqWallet(
       }
     }
     if (!accountId) {
-      const createAcctRes = await fetcher(`${base}/v1/wallet/accounts`, {
+      const createAcctRes = await fetcher(`${base}/v1/payments/wallets/accounts`, {
         method: 'POST',
         headers: buildHeaders(ctx, true),
         body: JSON.stringify({ name: 'Primary' }),
@@ -939,7 +939,7 @@ export async function createPqWallet(
     }
   }
 
-  const res = await fetcher(`${base}/v1/wallet`, {
+  const res = await fetcher(`${base}/v1/payments/wallets`, {
     method: 'POST',
     headers: buildHeaders(ctx, true),
     body: JSON.stringify({
@@ -989,7 +989,7 @@ export async function signAndBroadcastPqTx(
     gasPrice: toHexQuantity(gasPriceWei),
   }
 
-  let res = await fetcher(`${base}/v1/wallet/${encodeURIComponent(walletId)}/sign`, {
+  let res = await fetcher(`${base}/v1/payments/wallets/${encodeURIComponent(walletId)}/sign`, {
     method: 'POST',
     headers: buildHeaders(ctx, true),
     body: JSON.stringify(payload),

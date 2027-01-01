@@ -287,7 +287,7 @@ describe('Live RPC, AMM GraphQL, Indexer, $SI Governance, HmemMarket, and PQ Sig
     const fetcher: typeof fetch = vi.fn(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
-      if (url.endsWith('/v1/wallet') && method === 'GET') {
+      if (url.endsWith('/v1/payments/wallets') && method === 'GET') {
         return jsonResponse({
           wallets: [
             {
@@ -306,14 +306,14 @@ describe('Live RPC, AMM GraphQL, Indexer, $SI Governance, HmemMarket, and PQ Sig
           ],
         })
       }
-      if (url.endsWith('/v1/wallet/accounts') && method === 'GET') {
+      if (url.endsWith('/v1/payments/wallets/accounts') && method === 'GET') {
         return jsonResponse({ accounts: [{ id: 'acct_1' }] })
       }
-      if (url.endsWith('/v1/wallet') && method === 'POST') {
+      if (url.endsWith('/v1/payments/wallets') && method === 'POST') {
         const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
         return jsonResponse({ id: 'w_pq_2', address: BOB, ...body, pq_protected: true })
       }
-      if (url.endsWith('/v1/wallet/w_pq_1/sign') && method === 'POST') {
+      if (url.endsWith('/v1/payments/wallets/w_pq_1/sign') && method === 'POST') {
         signPayloads.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>)
         return jsonResponse({ rawTransaction: '0x50abcdef' })
       }
