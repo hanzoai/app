@@ -179,14 +179,14 @@ export async function fetchResearchAllocation(ctx: ApiCtx): Promise<ResearchAllo
       updated_at: 0,
     }
   }
-  return reqJson<ResearchAllocation>(ctx, '/v1/benchmarks/ranks/allocation', {
+  return reqJson<ResearchAllocation>(ctx, '/v1/benchmarks/allocation', {
     headers: authHeaders(ctx),
   })
 }
 
 export async function updateResearchAllocation(ctx: ApiCtx, pct: number): Promise<ResearchAllocation> {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)))
-  return reqJson<ResearchAllocation>(ctx, '/v1/benchmarks/ranks/allocation', {
+  return reqJson<ResearchAllocation>(ctx, '/v1/benchmarks/allocation', {
     method: 'PUT',
     headers: authHeaders(ctx, true),
     body: JSON.stringify({ research_allocation_pct: clamped }),
@@ -222,7 +222,7 @@ export async function fetchBenchmarkCard(ctx: ApiCtx, id: string): Promise<Bench
 }
 
 export async function fetchPayouts(ctx: ApiCtx): Promise<PayoutsSummary> {
-  return reqJson<PayoutsSummary>(ctx, '/v1/benchmarks/ranks/payouts', {
+  return reqJson<PayoutsSummary>(ctx, '/v1/benchmarks/payouts', {
     headers: authHeaders(ctx),
   })
 }

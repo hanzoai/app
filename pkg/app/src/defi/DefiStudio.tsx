@@ -8,7 +8,7 @@
  *  - `/v1/chain/hanzo/rpc` (Hanzo L1, chainID 36963, native `$AI` + `$SI` governance)
  *  - `/v1/graph/hanzo/amm/graphql` (live AMM pools & reserves)
  *  - `/v1/indexer/hanzo/...` (live balances, tx history, PoAI staking, `$SI` governance, `.hmem`)
- *  - `/v1/wallet` (native Post-Quantum `ML-DSA-65` custody & EIP-2718 `0x50` signing)
+ *  - `/v1/payments/wallets` (native Post-Quantum `ML-DSA-65` custody & EIP-2718 `0x50` signing)
  *
  * Zero fake balances, TVL, APYs, or token prices.
  */
