@@ -430,6 +430,35 @@ describe('ZapClient live /v1/ws multiplexing, reconnect cursor replay, and POST 
     expect(client.connected).toBe(false)
   })
 
+  test('stops on a refused subscription and closes the socket', async () => {
+    let asked = 0
+    MockZapWebSocket.onFrame = (ws, raw) => {
+      const req = parseRequestEnvelopeForTest(raw)
+      if (req.method === ZapMethod.AUTH) {
+        ws.deliver(buildZapResponseEnvelope(200, req.promiseId, encodeAuthAck({ version: 1, sessionId: 1n, org: 'hanzo', subject: 'alice' })))
+        return
+      }
+      asked++
+      ws.deliver(buildZapResponseEnvelope(403, req.promiseId, textEnc.encode('another organization')))
+    }
+    const client = new ZapClient({ apiBase: 'https://api.hanzo.ai', getToken: () => 't', WebSocketImpl: MockZapWebSocket as unknown as typeof WebSocket })
+    await expect(client.subscribe('t-other-pubsub.events', () => {})).rejects.toThrow(ZapStatusError)
+    expect(client.connected).toBe(false)
+
+    const states: string[] = []
+    await subscribeZapTopic({
+      apiBase: 'https://api.hanzo.ai',
+      topic: ZapTopic.PUBSUB_EVENTS,
+      org: 'other',
+      token: 't',
+      signal: new AbortController().signal,
+      WebSocketImpl: MockZapWebSocket as unknown as typeof WebSocket,
+      onConnectionChange: (s) => states.push(s),
+    })
+    expect(states).toEqual(['unsupported'])
+    expect(asked).toBe(2)
+  })
+
   test('executes one-shot POST /v1/zap binary cursor replay and handles 404 unsupported cleanly', async () => {
     let capturedUrl = ''
     let capturedContentType = ''

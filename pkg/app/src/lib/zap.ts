@@ -265,6 +265,7 @@ export class ZapClient {
       sub.onStateChange?.('connected')
     } catch (err) {
       this.subs.delete(subId)
+      if (this.subs.size === 0) this.close()
       throw err
     }
 
@@ -532,8 +533,9 @@ export interface SubscribeZapTopicOptions {
   maxBackoffMs?: number
 }
 
-function isUnsupportedStatus(status: number): boolean {
-  return status === 404 || status === 405 || status === 501
+/** A refusal or a missing route: asking again answers the same. */
+function isFinal(status: number): boolean {
+  return [401, 403, 404, 405, 501].includes(status)
 }
 
 function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
@@ -595,7 +597,7 @@ export async function subscribeZapTopic(options: SubscribeZapTopicOptions): Prom
       for (const ev of replayed.events) deliver(ev)
     } catch (err) {
       if (options.signal.aborted) return
-      if (err instanceof ZapStatusError && isUnsupportedStatus(err.status)) {
+      if (err instanceof ZapStatusError && isFinal(err.status)) {
         options.onConnectionChange?.('unsupported')
         return
       }
@@ -629,7 +631,7 @@ export async function subscribeZapTopic(options: SubscribeZapTopicOptions): Prom
         return
       } catch (err) {
         if (options.signal.aborted) return
-        if (err instanceof ZapStatusError && isUnsupportedStatus(err.status)) {
+        if (err instanceof ZapStatusError && isFinal(err.status)) {
           options.onConnectionChange?.('unsupported')
           return
         }
@@ -640,7 +642,7 @@ export async function subscribeZapTopic(options: SubscribeZapTopicOptions): Prom
           for (const ev of replayed.events) deliver(ev)
         } catch (replayErr) {
           if (options.signal.aborted) return
-          if (replayErr instanceof ZapStatusError && isUnsupportedStatus(replayErr.status)) {
+          if (replayErr instanceof ZapStatusError && isFinal(replayErr.status)) {
             options.onConnectionChange?.('unsupported')
             return
           }
