@@ -426,22 +426,22 @@ function createStatefulBackend() {
     if (method === 'GET' && path === '/v1/legal/esign/documents') {
       return json({ documents: Object.values(esignDocs) })
     }
-    const esignDocMatch = /^\/v1\/esign\/documents\/([^/]+)$/.exec(path)
+    const esignDocMatch = /^\/v1\/legal\/esign\/documents\/([^/]+)$/.exec(path)
     if (method === 'GET' && esignDocMatch) {
       return json(esignDocs[esignDocMatch[1]!] ?? {})
     }
-    const esignAuditMatch = /^\/v1\/esign\/documents\/([^/]+)\/audit$/.exec(path)
+    const esignAuditMatch = /^\/v1\/legal\/esign\/documents\/([^/]+)\/audit$/.exec(path)
     if (method === 'GET' && esignAuditMatch) {
       return json({ auditLogs: esignDocs[esignAuditMatch[1]!]?.auditTrail ?? [] })
     }
-    const esignFieldsMatch = /^\/v1\/esign\/documents\/([^/]+)\/fields$/.exec(path)
+    const esignFieldsMatch = /^\/v1\/legal\/esign\/documents\/([^/]+)\/fields$/.exec(path)
     if (method === 'POST' && esignFieldsMatch) {
       const doc = esignDocs[esignFieldsMatch[1]!]!
       const created = { id: `fld_new_${fieldCounter++}`, ...body }
       doc.fields.push(created)
       return json(created, 201)
     }
-    const esignVoidMatch = /^\/v1\/esign\/documents\/([^/]+)\/void$/.exec(path)
+    const esignVoidMatch = /^\/v1\/legal\/esign\/documents\/([^/]+)\/void$/.exec(path)
     if (method === 'POST' && esignVoidMatch) {
       const doc = esignDocs[esignVoidMatch[1]!]!
       doc.status = 'VOIDED'
@@ -462,7 +462,7 @@ function createStatefulBackend() {
         fields: doc.fields,
       })
     }
-    const pubFieldMatch = /^\/v1\/esign\/o\/hanzo\/sign\/tok_board_grace\/fields\/([^/]+)$/.exec(path)
+    const pubFieldMatch = /^\/v1\/legal\/esign\/o\/hanzo\/sign\/tok_board_grace\/fields\/([^/]+)$/.exec(path)
     if (method === 'POST' && pubFieldMatch) {
       const fld = esignDocs.env_live!.fields.find((f) => f.id === pubFieldMatch[1])
       if (fld) {
