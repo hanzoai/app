@@ -382,7 +382,7 @@ describe('event-driven SSE parser & subscribeWorkflowEvents (zero polling)', () 
     })
   })
 
-  test('streams binary ZAP v2 workflow.events over /v1/ws with IAM Bearer token and ZERO polling timers', async () => {
+  test('streams binary ZAP workflow.events over /v1/ws with IAM Bearer token and ZERO polling timers', async () => {
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval')
     const encoder = new TextEncoder()
     const decoder = new TextDecoder()

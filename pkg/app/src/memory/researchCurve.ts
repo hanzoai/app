@@ -354,7 +354,7 @@ function decodeWorkflowPush(push: ZapEventPush, defaultNs: string): WorkflowStre
   }
 }
 
-/** Pure event-driven binary ZAP v2 stream over `/v1/ws` + `POST /v1/zap` (`workflow.events`, zero polling). */
+/** Pure event-driven binary ZAP stream over `/v1/ws` + `POST /v1/zap` (`workflow.events`, zero polling). */
 export async function subscribeWorkflowEvents(
   apiBase: string, token: string | null, onEvent: (event: WorkflowStreamEvent) => void, signal: AbortSignal,
   options: { fetchImpl?: typeof fetch; WebSocketImpl?: typeof WebSocket; namespace?: string; org?: string | null; onOpen?: () => void } = {},

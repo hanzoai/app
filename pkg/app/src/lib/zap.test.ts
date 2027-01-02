@@ -152,8 +152,8 @@ afterEach(() => {
   resetSharedZapClients()
 })
 
-describe('binary ZAP v2 wire codec (hanzoai/cloud/sdk/zap parity)', () => {
-  test('encodes and decodes ZAP v2 envelopes with exact header layout and zero-copy body view', () => {
+describe('binary ZAP wire codec (hanzoai/cloud/sdk/zap parity)', () => {
+  test('encodes and decodes ZAP envelopes with exact header layout and zero-copy body view', () => {
     const req = buildZapRequestEnvelope({
       method: ZapMethod.SUBSCRIBE,
       promiseId: 7,

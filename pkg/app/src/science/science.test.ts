@@ -834,7 +834,7 @@ describe('Hanzo Science routes, epistemic rigor, and full transport', () => {
     await triggerSchedule('sweep-evo')
     await deleteSchedule('sweep-evo')
 
-    // Live binary ZAP v2 workflow.events stream consumption
+    // Live binary ZAP workflow.events stream consumption
     class MockZapWs {
       binaryType = 'blob'
       readyState = 0

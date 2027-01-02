@@ -1,4 +1,4 @@
-// Binary ZAP v2 wire envelope & zero-JSON little-endian payload codecs for `@hanzo/app`.
+// Binary ZAP wire envelope & zero-JSON little-endian payload codecs for `@hanzo/app`.
 //
 // Wire-identical to `hanzoai/cloud/sdk/zap` (`zap-proto.io/go/rpc` v2 envelope +
 // `sdk/zap/ts/codecs.ts`, HIP-1501). Zero external dependencies.
@@ -92,7 +92,7 @@ export class ZapStatusError extends Error {
 }
 
 /**
- * Encodes one ZAP v2 RPC request envelope into a single exact-sized `Uint8Array`,
+ * Encodes one ZAP RPC request envelope into a single exact-sized `Uint8Array`,
  * bit-for-bit identical to `zap-proto.io/go/rpc.BuildRequest`.
  */
 export function buildZapRequestEnvelope(call: ZapRpcCall): Uint8Array {
@@ -102,7 +102,7 @@ export function buildZapRequestEnvelope(call: ZapRpcCall): Uint8Array {
   const buf = new Uint8Array(total)
   const dv = new DataView(buf.buffer)
 
-  // 16-byte ZAP v2 header: "ZAP\0", ver=2, flags=200<<8, root=16, total
+  // 16-byte ZAP header: "ZAP\0", ver=2, flags=200<<8, root=16, total
   buf[0] = 0x5a // 'Z'
   buf[1] = 0x41 // 'A'
   buf[2] = 0x50 // 'P'
@@ -135,7 +135,7 @@ export function buildZapRequestEnvelope(call: ZapRpcCall): Uint8Array {
 }
 
 /**
- * Encodes one ZAP v2 RPC response envelope, matching `zap-proto.io/go/rpc.BuildResponse`.
+ * Encodes one ZAP RPC response envelope, matching `zap-proto.io/go/rpc.BuildResponse`.
  */
 export function buildZapResponseEnvelope(
   status: number,
@@ -168,7 +168,7 @@ export function buildZapResponseEnvelope(
   return buf
 }
 
-/** Decodes a ZAP v2 RPC response envelope with zero copy (body is a subarray view). */
+/** Decodes a ZAP RPC response envelope with zero copy (body is a subarray view). */
 export function parseZapResponseEnvelope(raw: Uint8Array): ZapRpcResponse {
   if (raw.byteLength < RESP_HEADER_SIZE) {
     throw new RangeError('zap: truncated response envelope')
@@ -198,7 +198,7 @@ export function parseZapResponseEnvelope(raw: Uint8Array): ZapRpcResponse {
 
 /**
  * Parses a binary `POST /v1/zap` response body, which is either:
- * - a single raw ZAP v2 response envelope (`"ZAP\0"...`), or
+ * - a single raw ZAP response envelope (`"ZAP\0"...`), or
  * - a batch of length-prefixed `[u32 LE len][ZAP response envelope]...` frames
  *   (returned by `MethodSubscribe` with cursor replay).
  */

@@ -88,7 +88,7 @@ export function AutonomyTab({
   const [notice, setNotice] = useState<string | null>(null)
   const [filedRecords, setFiledRecords] = useState<EvidenceRecord[]>([])
 
-  // Live binary ZAP v2 event stream state (`workflow.events` over `/v1/ws`)
+  // Live binary ZAP event stream state (`workflow.events` over `/v1/ws`)
   const [sseState, setSseState] = useState<'connected' | 'reconnecting' | 'unsupported'>('reconnecting')
   const [events, setEvents] = useState<WorkflowSseEvent[]>([])
 

@@ -1,4 +1,4 @@
-// Shared native binary ZAP v2 client (`/v1/ws` + `POST /v1/zap`) for `@hanzo/app`.
+// Shared native binary ZAP client (`/v1/ws` + `POST /v1/zap`) for `@hanzo/app`.
 //
 // Wire-identical to `hanzoai/cloud/sdk/zap` (HIP-1501):
 //   - Binary duplex WebSocket (`/v1/ws`, `binaryType = "arraybuffer"`)
@@ -554,7 +554,7 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
- * Subscribes to a canonical Hanzo Cloud topic over binary ZAP v2 (`/v1/ws`,
+ * Subscribes to a canonical Hanzo Cloud topic over binary ZAP (`/v1/ws`,
  * with one-shot `POST /v1/zap` cursor replay fallback when WebSocket is unavailable)
  * and keeps the subscription active until `signal` aborts.
  */

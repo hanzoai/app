@@ -439,7 +439,7 @@ export function Science({
     })
   }, [])
 
-  // Real live binary ZAP v2 stream (workflow.events over /v1/ws) — zero polling loops
+  // Real live binary ZAP stream (workflow.events over /v1/ws) — zero polling loops
   useEffect(() => {
     if (!liveWatch || !bearer()) {
       setSseState('offline')

@@ -564,7 +564,7 @@ function Watch({ id }: { id: string }) {
   const { plus, carried, composeText, clearCarried, hasCarried } = usePromptPlus(setDraft)
   const [note, setNote] = useState<string | null>(null)
 
-  // The live feed over shared binary ZAP v2 (`agents.events` on `/v1/ws`),
+  // The live feed over shared binary ZAP (`agents.events` on `/v1/ws`),
   // narrowed to this run's tree via `root` so its sub-agents' turns arrive with it.
   useEffect(() => {
     const token = bearer()

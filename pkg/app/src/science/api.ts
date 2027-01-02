@@ -2378,7 +2378,7 @@ export async function cancelWorkflowActivity(
 }
 
 /**
- * Subscribe to Cloud workflow & flow lifecycle events over native binary ZAP v2
+ * Subscribe to Cloud workflow & flow lifecycle events over native binary ZAP
  * (`workflow.events` via `/v1/ws` with `POST /v1/zap` cursor replay and
  * automatic exponential-backoff reconnect until `signal` aborts).
  */
