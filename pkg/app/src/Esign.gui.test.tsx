@@ -120,11 +120,11 @@ describe('Hanzo eSign (@hanzo/gui workspace)', () => {
       if (method === 'GET' && path === '/v1/legal/esign/documents') {
         return json({ documents: Object.values(docs) })
       }
-      const docMatch = /^\/v1\/esign\/documents\/([^/]+)$/.exec(path)
+      const docMatch = /^\/v1\/legal\/esign\/documents\/([^/]+)$/.exec(path)
       if (method === 'GET' && docMatch) {
         return json(docs[docMatch[1]!] ?? {})
       }
-      const auditMatch = /^\/v1\/esign\/documents\/([^/]+)\/audit$/.exec(path)
+      const auditMatch = /^\/v1\/legal\/esign\/documents\/([^/]+)\/audit$/.exec(path)
       if (method === 'GET' && auditMatch) {
         return json({ events: (docs[auditMatch[1]!]?.auditTrail as unknown[]) ?? [] })
       }

@@ -59,7 +59,7 @@ describe('resolveRuntime', () => {
 describe('a runtime that will not pair', () => {
   test('a machine on plain http is never offered, and a skipped machine falls through to the cloud cell', async () => {
     serve({
-      '/v1/devices': { devices: [{ id: 'dgx', zap: 'http://dgx.test', state: 'online' }, { id: 'm2', zap: 'm2.tunnel.test', state: 'online' }] },
+      '/v1/devices': { devices: [{ id: 'm1', zap: 'http://m1.test', state: 'online' }, { id: 'm2', zap: 'm2.tunnel.test', state: 'online' }] },
       '/v1/dev/sessions': { id: 'c1', zap: 'https://cell.test/zap', sandbox: 'sb1' },
     })
     expect(await resolveRuntime(signal)).toMatchObject({ kind: 'machine', id: 'm2' })

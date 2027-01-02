@@ -1,5 +1,12 @@
 # @hanzo/app
 
+## Canonical Standards (HIP-1528)
+
+- **Naming:** Plain CS/systems nouns only (`db`, `lease`, `id`, `idempotency`, `redact`, `geo`, `meter`, `drain`, `rpc`, `cluster`, `testutil`) in flat namespaces with hidden internals. Never introduce poetic/thesaurus-Latin identifiers (`locus`, `tenure`, `mint`, `once`, `scrub`, `locate`, `supply`, `plane`, `coord`, `kit`, `seam`, `wire`, `forge`).
+- **Data Topology:** 1 DB per service (`<service>.db` SQLite locally; `<service>` Postgres DB on the shared `hanzo-sql` cluster in production) with `org_id` + fail-closed Postgres RLS (`USING (org_id = NULLIF(current_setting('app.org_id', true), ''))`). Never create per-tenant `s_<52>` schemas outside lazy `base` custom tables. Offload heavy append-only/index data (`audit_log`, telemetry, search indices, CI logs) to `hanzo-datastore` + `s3`.
+- **Transport & Ports:** All native binary traffic runs on unified Pure-PQ mTLS 1.3 ZAP `:9999` (`zap://<host>.zt`, zero port numbers in config) over the network and ZAP over UDS locally. Zero HTTP for consensus/P2P/bootstrap/state-sync; legacy ports `:9182`, `:2380`, `:9631`, `:19653` are retired. Optional HTTP JSON-RPC is bounded to `127.0.0.1:3690` (`hanzod`), `:9630` (`luxd`), and `:2000` (`zood`).
+- **Multi-Agent Coordination & Factory:** Coordinate via `hanzo-mcp` (`memory`, `tracker`, `think`, `research`). Push, open PRs, track issues, and run CI strictly on Hanzo Factory (`git@git.zt` / `https://factory.hanzo.ai`) — never push to GitHub. Keep `LLM.md` as the sole tracked repo memory file; symlink `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, and `QWEN.md` → `LLM.md` locally (gitignored, never tracked).
+
 The workspace's apps — Home, Chat, Inbox, Contacts, Meet, Cal, Drive, Board,
 Work, Bots, Settings — and the one shell that holds them (`Shell`, behind the
 `Gate`), once, for every surface. hanzo.ai and hanzo.team import them; neither
@@ -139,7 +146,7 @@ repository or a site from any surface.
   and the account at the foot. Tabs is drawn in the app at /tabs (Terminals.tsx:
   @hanzo/tabs `Workspace` and `useFleet` with the reader's bearer, the pane
   edge to edge, no sidebar); nothing on the rail leaves for tabs.hanzo.ai.
-  @hanzo/tabs is taken from its git commit (hanzo-inc/tabs, pinned in the
+  @hanzo/tabs is taken from its pinned git commit in the
   catalog) until it publishes to npm. The rail moves
   the app, and Shell's sidebar wears the product's name alone; there is no
   Chat | Dev switch anywhere (owner, 2026-11-08): a phone's drawer holds the
@@ -179,7 +186,7 @@ repository or a site from any surface.
 - Skills for a person's work are @hanzo/build's alone (`Roles`; `WORK` and
   `RECOMMENDED` in its roles.ts are the one map). Chat's opening draws
   `<Roles first />` once, for a signed-in admin who has not said what they work
-  on (hanzo-inc/app issues 462 and 323), and Customize › Skills always carries
+  on, and Customize › Skills always carries
   it. This package keeps no role list or picker of its own.
 - The apps and models in beta are one list, `lib/betas.ts` (`BETAS`, `GROUPS`):
   every app or model no one has yet on hanzo.ai or platform.hanzo.ai, with its id,
@@ -354,7 +361,7 @@ Paths below are under `pkg/app`.
   outline or border (owner, 2026-10-29: "don't do an outline, just a background
   highlight"), and lucide's arrow opens before the name (`data-lit`): this goes
   back to the site. Keyboard focus keeps its ring as well. A
-  finger's tap navigates and does not light it. hanzo-inc/pay draws its own
+  finger's tap navigates and does not light it. Hanzo Pay draws its own
   bar to the same measure (`.pay-bar`, `.pay-mark`). Then the host's `back`;
   at the end a host's own account control when it hands one in (`account`;
   null draws none: hanzo.ai passes the account pill its marketing bar wears),
@@ -506,7 +513,7 @@ sign-in page is its own (a switch through `getSigninUrl` goes to the SDK's
 own origin says so with `configure({ answers: (hostname) => boolean })` (where.ts):
 `lib/signout` `here()` is then true there, so lib/accounts reads `/v1/iam/accounts`
 from the page's origin and `useClient` posts the credential calls there. hanzo.ai
-(hanzo-inc/app `components/auth/choose.tsx`, `components/shell/account-widget.tsx`)
+(the hosted app `components/auth/choose.tsx`, `components/shell/account-widget.tsx`)
 and hanzo.market (`src/choose.tsx`, `src/menu.tsx`) are the two callers; the bar's
 own menu (Header.tsx) and the Accounts section keep their markup.
 
@@ -517,8 +524,8 @@ page gets neither (`isTauri()` is false), and Dev offers the cloud workspace and
 
 - `lib/local-fs.ts` `desktopLocal()`: the folders the window opened, its folder dialog, a run of the `dev` agent
   in one folder (`local_workspace_run_dev`), and the computer's hostname (`host`, the os plugin's `hostname`), by
-  which Settings → Machines finds this computer's machine to share a folder of it with the web (hanzo-inc/app#310).
-- `lib/local-site.ts` `desktopSite()` (hanzo-inc/app issue 312): opening a site from the computer's own connection and
+  which Settings → Machines finds this computer's machine to share a folder of it with the web.
+- `lib/local-site.ts` `desktopSite()`: opening a site from the computer's own connection and
   saving a copy of it into a folder for the agent (`local_site_capture`: the page, its words, its stylesheets, a picture
   when a paired browser can take one), naming a new folder under Documents/Hanzo (`local_site_folder`), serving the
   folder's `redesign/` live with reload on every file change (`local_preview_start`, `local_preview_stop`) and showing
@@ -755,7 +762,7 @@ catalog files under Enso or Zen (`house`).
   PERSONA.md body word for word, or one paragraph saying who it is where none is
   written) and the face's description (agents.ts `draft`).
 - A face is drawn by Hanzo's own image model, `zen-image` (agents.ts `PAINTER`,
-  hanzo-inc/zen catalog.yaml), named on every `/v1/images/generations` call: the
+  Zen `catalog.yaml`), named on every `/v1/images/generations` call: the
   endpoint refuses a call with no model. One call per press of Draw or
   Regenerate, and one on Create when no picture or emoji was chosen; a drawing
   that fails on Create says why and the next press creates without one. Every
