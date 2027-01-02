@@ -47,6 +47,7 @@ import {
   ListChecks,
   Lock,
   Megaphone,
+  MessagesSquare,
   Mic,
   Monitor,
   Music,
@@ -374,6 +375,15 @@ export function useNavEntries({
   const granted = rawGranted
   const localTeamHref = typeof window !== 'undefined' && !apex(window.location.hostname) ? '/home' : WORKSPACE
   const localBotsHref = typeof window !== 'undefined' && !apex(window.location.hostname) ? '/bots' : 'https://hanzo.bot'
+  const communityHref = (() => {
+    if (typeof window !== 'undefined') {
+      const h = window.location.hostname.toLowerCase()
+      if (h === 'lux.network' || h.endsWith('.lux.network') || h === 'lux.id' || h === 'lux.app') return 'https://lux.community'
+      if (h === 'zoo.ngo' || h.endsWith('.zoo.ngo') || h === 'zoo.network' || h.endsWith('.zoo.network') || h === 'zoo.app') return 'https://zoo.community'
+      if (h === 'pars.network' || h.endsWith('.pars.network') || h === 'pars.app') return 'https://pars.community'
+    }
+    return 'https://hanzo.community'
+  })()
 
   const allEntries: NavEntry[] = [
     {
@@ -617,6 +627,16 @@ export function useNavEntries({
             on: false,
             icon: <Compass size={17} aria-hidden />,
             onPress: () => out('https://hanzo.market'),
+          },
+          {
+            id: 'ext-community',
+            slot: 'rail-ext-community',
+            label: t('Community'),
+            href: communityHref,
+            external: true,
+            on: false,
+            icon: <MessagesSquare size={17} aria-hidden />,
+            onPress: () => out(communityHref),
           },
           ...granted.map(
             (b): NavEntry => ({

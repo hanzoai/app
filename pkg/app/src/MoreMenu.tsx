@@ -36,7 +36,12 @@ const LIST_MAX_H = 220
 const ORDER: readonly Heading[] = ['Workspace', ...GROUPS]
 
 /** Built-ins are the Workspace; a hosted or beta app files under its own betas.ts group. Team and Marketplace have none (Business: the company and what it sells), Bot is Agents. */
-const EXTERNAL: Record<string, Heading> = { 'ext-team': 'Business', 'ext-market': 'Business', 'ext-bots': 'Agents' }
+const EXTERNAL: Record<string, Heading> = {
+  'ext-team': 'Business',
+  'ext-market': 'Business',
+  'ext-bots': 'Agents',
+  'ext-community': 'Workspace',
+}
 const headingOf = (id: string): Heading => EXTERNAL[id] ?? BETAS.find((b) => id === `app-${b.id}` || id === `beta-${b.id}`)?.group ?? 'Workspace'
 
 /** The entries under their headings, in ORDER, optionally filtered by name, id, or group label. */

@@ -381,7 +381,7 @@ describe('the contextual desktop sidebar (beside the stationary icon rail)', () 
   test('mobile drawer More is one row under Recents that opens a menu: every other place in it, each pinnable, none listed inline', () => {
     const html = drawerColumn('chat')
     expect(html.match(/data-slot="place-more"/g)).toHaveLength(1)
-    for (const k of ['scheduled', 'customize', 'betas', 'ext-team', 'ext-bots', 'ext-market', 'beta-finance']) {
+    for (const k of ['scheduled', 'customize', 'betas', 'ext-team', 'ext-bots', 'ext-market', 'ext-community', 'beta-finance']) {
       expect(html, k).toContain(`data-item="${k}"`)
     }
     // One pin button per row, as the row's own control (no "Pin X to top" rows), named for the sidebar.
