@@ -4,3 +4,9 @@ dist
 pkg/app/assets/personas
 test-results
 playwright-report
+
+# Local agent memory symlinks (only LLM.md is tracked; HIP-1528)
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+QWEN.md
