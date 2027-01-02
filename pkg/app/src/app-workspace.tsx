@@ -3,13 +3,13 @@
 /**
  * React store provider, unified monochrome workspace chrome, collapsible side
  * panel / responsive mobile drawer, right-click ContextMenu, topbar FloatingMenu,
- * and `hanzo.app.bridge.v1` postMessage MCP bridge (`@hanzo/app/app-workspace`).
+ * and the app's tool panel (`@hanzo/app/app-workspace`).
  *
  * Follows `/ui` substrate rules:
  * - `@hanzo/ui` & `@hanzo/gui` primitives (`YStack`, `XStack`, `Box`, `View`, `Button`, `Text`)
  * - `@hanzo/font` (`Zen` + `Zen Mono`) via `--font-sans` / `--font-mono`
  * - Monochrome dark / light / Liquid Glass semantic tokens (zero blue accents)
- * - Web-native, AI-native, and MCP-native (`hanzo.app.bridge.v1` + `/v1/mcp`)
+ * - An app's tools run only from its own page: no window message reaches them
  *
  * Licensed under Apache-2.0 OR MIT.
  */
@@ -41,8 +41,6 @@ import {
 import { CatalogAppIcon } from './CatalogAppIcon'
 import {
   createDefaultMcpTools,
-  executeLocalMcpTool,
-  HANZO_APP_BRIDGE_PROTOCOL,
   type McpToolDefinition,
 } from './app-mcp'
 import {
@@ -648,14 +646,6 @@ export function ContextMenu({
   )
 }
 
-interface BridgeMessage {
-  readonly protocol?: string
-  readonly type?: string
-  readonly appId?: string
-  readonly requestId?: string
-  readonly payload?: Record<string, unknown>
-}
-
 export function AppWorkspaceFrame({
   appId,
   appName,
@@ -689,60 +679,6 @@ export function AppWorkspaceFrame({
       }),
     [mcpTools, appId, appName, suite, hip],
   )
-
-  // MCP-native bridge (`hanzo.app.bridge.v1`) so Desktop, Mobile, Chat, and Agents can drive this app
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const onMsg = async (event: MessageEvent) => {
-      const msg = event.data as BridgeMessage | null
-      if (!msg || msg.protocol !== HANZO_APP_BRIDGE_PROTOCOL) return
-      if (msg.appId && msg.appId !== appId) return
-
-      const reply = (payload: { ok: boolean; result?: unknown; error?: string }) => {
-        const target = event.source as { postMessage?: (data: unknown, origin: string) => void } | null
-        target?.postMessage?.(
-          {
-            protocol: HANZO_APP_BRIDGE_PROTOCOL,
-            type: 'hanzo:mcp:result',
-            appId,
-            requestId: msg.requestId,
-            payload,
-          },
-          '*',
-        )
-      }
-
-      if (msg.type === 'hanzo:mcp:list') {
-        reply({ ok: true, result: { appId, tools: resolvedMcpTools } })
-        return
-      }
-
-      if (msg.type === 'hanzo:mcp:invoke') {
-        const toolName = String(msg.payload?.tool ?? '')
-        const args = (msg.payload?.args as Record<string, unknown>) ?? {}
-        try {
-          if (!toolName || toolName === 'list_tools') {
-            reply({ ok: true, result: { appId, tools: resolvedMcpTools } })
-            return
-          }
-          if (onInvokeMcpTool) {
-            const result = await onInvokeMcpTool(toolName, args)
-            reply({ ok: true, result })
-            return
-          }
-          const local = executeLocalMcpTool(store, appId, toolName, args)
-          reply(local.ok ? { ok: true, result: local.data } : { ok: false, error: local.error })
-        } catch (err) {
-          reply({
-            ok: false,
-            error: err instanceof Error ? err.message : String(err),
-          })
-        }
-      }
-    }
-    window.addEventListener('message', onMsg)
-    return () => window.removeEventListener('message', onMsg)
-  }, [appId, resolvedMcpTools, onInvokeMcpTool, store])
 
   const menuItems: WorkspaceMenuItem[] = useMemo(
     () => [
@@ -959,11 +895,7 @@ export function AppWorkspaceFrame({
             {inspectorContent ?? (
               <YStack gap="$2.5">
                 <Text fontSize="$2" color="$soft">
-                  Web-native, AI-native, MCP-native workspace bound to Hanzo Cloud (
-                  <Text fontFamily="$mono" color="$ink">
-                    {HANZO_APP_BRIDGE_PROTOCOL}
-                  </Text>
-                  ).
+                  What the assistant can do in this app.
                 </Text>
                 <Text fontSize="$1" fontWeight="600" color="$faint">
                   Registered MCP Tools ({resolvedMcpTools.length})

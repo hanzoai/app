@@ -307,7 +307,7 @@ describe('app-workspace & app-preview React rendering', () => {
     act(() => root.unmount())
   })
 
-  test('AppWorkspaceFrame renders chrome, toggles MCP panel, and answers hanzo.app.bridge.v1 postMessage', async () => {
+  test('AppWorkspaceFrame renders chrome, toggles MCP panel, and ignores window messages from any sender', async () => {
     const store = createMemoryStore({ note: 'alpha' })
     const onNavigate = vi.fn()
     const root = createRoot(host)
@@ -362,7 +362,7 @@ describe('app-workspace & app-preview React rendering', () => {
     })
     expect(host.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull()
 
-    // Dispatch hanzo.app.bridge.v1 postMessage MCP list + invoke
+    // A message that lists and one that invokes a tool
     const replies: unknown[] = []
     const fakeSource = { postMessage: (data: unknown) => replies.push(data) }
     await act(async () => {
@@ -391,22 +391,9 @@ describe('app-workspace & app-preview React rendering', () => {
       await Promise.resolve()
     })
 
-    expect(store.get('note', '')).toBe('beta')
-    expect(replies).toHaveLength(2)
-    expect(replies[0]).toMatchObject({
-      protocol: HANZO_APP_BRIDGE_PROTOCOL,
-      type: 'hanzo:mcp:result',
-      appId: 'notes',
-      requestId: 'req_list',
-      payload: { ok: true },
-    })
-    expect(replies[1]).toMatchObject({
-      protocol: HANZO_APP_BRIDGE_PROTOCOL,
-      type: 'hanzo:mcp:result',
-      appId: 'notes',
-      requestId: 'req_1',
-      payload: { ok: true, result: { key: 'note', value: 'beta' } },
-    })
+    // Another site can hold this window and message it: nothing may run or answer.
+    expect(store.get('note', '')).toBe('alpha')
+    expect(replies).toEqual([])
 
     act(() => root.unmount())
   })
